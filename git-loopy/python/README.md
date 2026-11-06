@@ -82,6 +82,15 @@ death before the required Release-line result can be identified is a refusal,
 not permission to repeat the Release advance. Do not delete the record merely to
 bypass a refusal: it is the publication's durable identity, not a disposable log.
 
+Publication also refuses when base has commits the verified stage lacks, such
+as an operator's `git pull` or commit in the base worktree while the stage was
+gated: merging onto them would publish a tree no gate ran on. The contribution
+ends unpublished through **Recovery handoff**, keeping its Lane branch and
+leaving the issue open, so keep base still while a Run is live. A record left by
+an earlier Runner that did merge onto such commits is named at restart. That
+merge can never be proved, so verify the merged base, its upstream and the issue
+yourself before retiring the record.
+
 This is distinct from private-stage **Recovery** and residue **Sweep**. It adds
 no recovery claim for serial publication or historical, unrecorded work. Clean
 pre-upgrade checkouts continue normally; an unrecorded unfinished merge is

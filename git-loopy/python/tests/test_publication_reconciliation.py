@@ -17,6 +17,7 @@ from git_loopy import loop as loop_module
 from git_loopy.config import RunConfig
 from git_loopy.git import SubprocessGitClient
 from git_loopy.issue_lease import LeaseTransport
+from git_loopy.publication import PendingPublication, PublicationJournal
 from git_loopy.lease_lifecycle import LeaseLifecycle
 from git_loopy.run_control import RunControlArtifact
 from tests import test_loop_parallel as lp
@@ -572,3 +573,68 @@ def test_dirty_base_before_publication_never_falls_back_to_an_agent(tmp_path, mo
     assert "base is not clean" in diagnostics(tmp_path)
     assert (tmp_path / "work").read_text() == "operator edit\n"
     assert before == (source.head_sha(), git(tmp_path, "ls-files", "--stage"))
+
+
+class OutsidePullGate(FakeGateRunner):
+    """A green gate during which an operator's ``git pull`` lands a commit on base."""
+
+    def __init__(self, root):
+        super().__init__()
+        self.root = root
+        self.pulled = None
+
+    def run(self, worktree):
+        if self.pulled is None:
+            (self.root / "pulled").write_text("pulled while the gate ran\n")
+            git(self.root, "add", "pulled")
+            git(self.root, "commit", "-m", "pulled onto base")
+            self.pulled = git(self.root, "rev-parse", "HEAD")
+        return super().run(worktree)
+
+
+def test_base_moved_outside_the_run_is_not_published_as_an_unverified_merge(
+    tmp_path, monkeypatch,
+):
+    source = repository(tmp_path)
+    _, client = wire(tmp_path, monkeypatch)
+    tracker = Tracker(tmp_path)
+    monkeypatch.setattr(loop_module, "_make_github_client", lambda: tracker)
+    gate = OutsidePullGate(tmp_path)
+    monkeypatch.setattr(loop_module, "_make_gate_runner", lambda **kw: gate)
+
+    assert run() == 0
+
+    assert len(client.created) == 1
+    assert source.head_sha() == gate.pulled
+    assert not (tmp_path / ".git-loopy/publication.json").exists()
+    assert tracker.issue_view(42).state == "OPEN"
+    assert "commit(s) the verified stage lacks" in diagnostics(tmp_path)
+
+
+def test_restart_names_an_unverified_merge_onto_base_moved_outside_the_run(
+    tmp_path, monkeypatch,
+):
+    """A record left by a Runner that merged its stage onto an outside base move."""
+    source = repository(tmp_path)
+    git(tmp_path, "checkout", "-b", "stage")
+    (tmp_path / "contribution").write_text("verified contribution\n")
+    git(tmp_path, "add", "contribution")
+    git(tmp_path, "commit", "-m", "verified stage")
+    git(tmp_path, "checkout", "main")
+    (tmp_path / "pulled").write_text("pulled while the gate ran\n")
+    git(tmp_path, "add", "pulled")
+    git(tmp_path, "commit", "-m", "pulled onto base")
+    before, stage = source.head_sha(), git(tmp_path, "rev-parse", "stage")
+    git(tmp_path, "merge", "--no-ff", "--no-edit", "stage")
+    PublicationJournal(source).write(PendingPublication(
+        version=1, run_id="01DEADRUN", issue=42, close_requested=False,
+        repository="x/y", branch="main", before=before, stage=stage,
+        release_required=False, leased=False, upstream=None, final=source.head_sha(),
+    ))
+    _, client = wire(tmp_path, monkeypatch)
+
+    assert run() == 1
+
+    assert "does not contain recorded base" in diagnostics(tmp_path)
+    assert (tmp_path / ".git-loopy/publication.json").exists()
+    assert not client.created

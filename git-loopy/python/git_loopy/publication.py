@@ -158,6 +158,13 @@ class PublicationJournal:
             if git.commit_identity(commit.sha) == (stage_tree, (record.before, record.stage))
         ]
         if len(matches) != 1:
+            if not matches and not git.is_merged_into(record.before, record.stage):
+                raise PublicationError(
+                    f"verified stage {record.stage[:12]} does not contain recorded base "
+                    f"{record.before[:12]}, so no merge of it is the verified result; "
+                    "base moved outside the Run, or the stage was rewritten, after the "
+                    "stage was cut"
+                )
             raise PublicationError("final base merge is unresolved or contradictory")
         final = matches[0]
         if record.release_required:
