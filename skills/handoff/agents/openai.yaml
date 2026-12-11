@@ -1,5 +1,5 @@
 interface:
   display_name: "Handoff"
-  short_description: "Launch a /next recommendation as a background agent"
+  short_description: "Compact a conversation into a handoff"
 policy:
   allow_implicit_invocation: false
