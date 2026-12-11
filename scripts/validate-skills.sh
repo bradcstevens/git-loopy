@@ -6,6 +6,7 @@ set -euo pipefail
 #   - has YAML frontmatter with a name and a description
 #   - has a frontmatter name matching its directory name
 #   - names its GitHub Copilot model, effort and context in that frontmatter
+#   - writes no unbraced positional parameter ($1), which the skill loader rewrites
 # Also checks docs links and alignment of scorecard roles with profiles/.
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -63,6 +64,14 @@ while IFS= read -r skill_md; do
     err "$skill_md frontmatter 'effort' must be a reasoning effort, not '$effort'"
   [[ "$context" =~ ^[0-9]+[KM]$ || ( "$model" == auto && -z "$context" ) ]] ||
     err "$skill_md frontmatter 'context' must be a context size such as 200K or 1M, not '$context'"
+
+  # Before an agent reads a SKILL.md, the skill loader replaces $0, $1, ... with the
+  # words typed after the slash command, or with nothing when there are none, so a
+  # shell positional parameter written as "$1" reaches the agent as "". The loader
+  # leaves the braced form ${1} alone.
+  while IFS=: read -r line token; do
+    err "$skill_md:$line uses $token, which the skill loader replaces with the invocation's words; write \${${token#\$}} instead"
+  done < <(grep -noE '\$[0-9]+' "$skill_md" || true)
 done < <(find skills -name SKILL.md -not -path '*/node_modules/*' | sort)
 
 [ "$count" -gt 0 ] || err "no skills found under skills/"

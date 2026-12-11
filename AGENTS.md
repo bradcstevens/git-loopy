@@ -58,6 +58,14 @@ not an agent runtime setting: each agent includes an exact CLI launch command ap
 all three settings. Preserve hand-written agent instructions outside the generated
 `model-scorecard` block. The `*-agent` chain carriers remain independently managed.
 
+## Positional parameters in `SKILL.md`
+
+Before an agent reads a `SKILL.md`, the skill loader replaces `$0`, `$1`, ... with the
+words typed after the slash command, or with nothing when there are none, and
+`$ARGUMENTS` with all of them. Shell in a `SKILL.md` must therefore write a positional
+parameter braced, as `"${1}"`, which the loader leaves alone, or live in a bundled
+script the skill copies. `scripts/validate-skills.sh` rejects an unbraced `$1`.
+
 ## Agent skills
 
 ### Issue tracker

@@ -180,7 +180,7 @@ fi
 payload="$(cat)"
 logger="$(dirname "${BASH_SOURCE[0]}")/git-loopy-hook-log.sh"
 log_invocation() {
-  local exit_status="$1" decision="$2"
+  local exit_status="${1}" decision="${2}"
   [ -x "$logger" ] || return 0
   "$logger" --event "$event" --exit-status "$exit_status" --decision "$decision" \
     <<< "$payload" >/dev/null 2>&1 || :
@@ -216,7 +216,7 @@ event=""
 exit_status=""
 decision=""
 while [ "$#" -gt 0 ]; do
-  case "$1" in
+  case "${1}" in
     --event) event="${2:?missing event}"; shift 2 ;;
     --exit-status) exit_status="${2:?missing exit status}"; shift 2 ;;
     --decision) decision="${2?missing decision}"; shift 2 ;;

@@ -27,7 +27,7 @@ Jev sends visible page text and the task goal to TypeSafe; text entry also sends
 4. Run the helper through the installed project, for example:
 
    ```bash
-   zsh -c 'if [[ -f "$1/.env" ]]; then exec uv run --project "$1" --no-sync --env-file "$1/.env" python "$2" "$3" "$4" "${@:5}"; fi; exec uv run --project "$1" --no-sync python "$2" "$3" "$4" "${@:5}"' jev "$JEV_ULTRAFAST_HOME" "$SKILL_DIR/scripts/run_jev.py" "$URL" "$GOAL" $HEADLESS_FLAG
+   zsh -c 'if [[ -f "${1}/.env" ]]; then exec uv run --project "${1}" --no-sync --env-file "${1}/.env" python "${2}" "${3}" "${4}" "${@:5}"; fi; exec uv run --project "${1}" --no-sync python "${2}" "${3}" "${4}" "${@:5}"' jev "$JEV_ULTRAFAST_HOME" "$SKILL_DIR/scripts/run_jev.py" "$URL" "$GOAL" $HEADLESS_FLAG
    ```
 
    Headless is the default. Pass `--no-headless` as `HEADLESS_FLAG` (or `--headless` explicitly) when the user asks to watch the browser or a headless page misbehaves; it only applies to the Edge the helper launches, not to an explicit `BU_CDP_URL`.
