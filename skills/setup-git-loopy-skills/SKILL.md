@@ -9,6 +9,8 @@ disable-model-invocation: true
 
 # Setup Git Loopy Skills
 
+Call the Skill tool `github-repo-setup` to initialize the repository if the directory is not already a GitHub repository.
+
 Scaffold the per-repo configuration that the engineering skills assume:
 
 - **Issue tracker**: where issues live (GitHub by default; local markdown is also supported out of the box)
