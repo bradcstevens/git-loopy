@@ -9,8 +9,8 @@ disable-model-invocation: true
 
 # Ask
 
-Use `/ask` to choose a workflow for a goal. For the next action on an active issue, PR, or
-worktree, run `/next`: it reads live state, while this guide does not.
+Use `/ask` to choose a workflow for a goal. This guide does not inspect live issues, PRs, or
+worktrees; use the configured tracker and Git to confirm their state before acting.
 
 Read the selected skill's `SKILL.md` before recommending it. Give the user the invocation and
 any missing prerequisite; do not run the workflow from this skill.

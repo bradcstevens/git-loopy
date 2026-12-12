@@ -13,8 +13,8 @@ The portable skill is named `handoff`, not the retired `to-handoff`.
 ## When to reach for it
 
 Use it when context must travel. Pass the next session's focus as arguments.
-At a phase boundary, [next](./next.md) uses its ordered boundary procedure before
-recommending a context transition.
+Use the [phase-boundary guide](../skills/ask/PHASE-BOUNDARIES.md) to decide
+whether a handoff fits.
 
 For detached work that must outlive the current session, invoke
 [ghcp-handoff](./ghcp-handoff.md) instead.

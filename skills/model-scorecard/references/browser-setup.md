@@ -1,6 +1,10 @@
-# Setup
+# Browser setup
 
 Resolve only the missing prerequisites; preserve existing checkouts, environments, and credentials.
+Set `JEV_ULTRAFAST_HOME` to an absolute path to the existing Jev checkout. From
+that checkout, verify `zsh -c "uv run --no-sync python -c 'from jev_ultrafast import Agent'"`.
+Use the browser runner only on the public leaderboard; Jev sends page text
+and its goal to TypeSafe.
 
 ## Runtime
 

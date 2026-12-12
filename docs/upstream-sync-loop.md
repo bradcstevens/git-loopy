@@ -109,7 +109,7 @@ In CI the catalog is copied, never linked, into the agent's skill root, so a tic
 
 ### Merge
 
-Deterministic. The workflow merges only when `skills/next/scripts/chain.sh gate` allows: GitHub reports
+Deterministic. The workflow merges only when `skills/setup-git-loopy-skills/scripts/chain.sh gate` allows: GitHub reports
 the pull request mergeable, the ticket carries a `review-clean` record for the exact head, and
 every check is green. Making a pull request a draft pauses it.
 

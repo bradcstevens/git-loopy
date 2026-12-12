@@ -14,7 +14,7 @@ If the user passes a ticket reference, fetch it from the issue tracker and state
 Read the configured tracker instructions when a ticket is involved. For a
 GitHub ticket, before any write, check its holders from the caller's current
 checkout with
-`python3 <installed next skill>/scripts/target-holders.py --target <ticket>`.
+`python3 <installed setup-git-loopy-skills directory>/scripts/target-holders.py --target <ticket>`.
 A failed lookup is a blocker. A foreign holder means wait, coordinate, or review
 its existing work; a holder marked `own: true` permits this checkout to continue.
 For Local markdown or GitLab, use that tracker's ownership evidence and inspect

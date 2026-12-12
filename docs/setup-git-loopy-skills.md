@@ -27,8 +27,10 @@ A folder counts only when it contains `SKILL.md`; missing dependencies are
 reported rather than installed. Sibling discovery uses the invoked installation
 path, preserving symlinks so an uninstalled source-clone companion is not counted.
 
-Configuration is separate from chain readiness. Setup does not install `/next`,
+Configuration is separate from chain readiness. Setup does not install skills,
 scaffold hooks, launch git-loopy, or establish that a Planner supports your tracker.
+Its bundled scripts support existing hooks, worktree ownership checks, and
+exact-head review records.
 
 ## Decisions and confirmations
 

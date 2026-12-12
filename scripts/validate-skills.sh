@@ -18,10 +18,6 @@ err() {
   fail=1
 }
 
-for reference in PHASE-BOUNDARIES.md SKILL-SELECTION.md; do
-  [ -f "skills/next/references/$reference" ] || err "skills/next/references/$reference must be co-installed with next"
-done
-
 count=0
 while IFS= read -r skill_md; do
   dir="$(dirname "$skill_md")"
@@ -108,17 +104,15 @@ bash scripts/test-chain-hook.sh || fail=1
 bash scripts/test-hook-log.sh || fail=1
 bash scripts/test-review-clean-record.sh || fail=1
 bash scripts/test-handoff.sh || fail=1
-python3 scripts/test-next-runtime.py || fail=1
-python3 scripts/test-next-guidance.py || fail=1
+python3 scripts/test-skill-runtime.py || fail=1
 python3 scripts/test-plan-handoff.py || fail=1
 python3 scripts/test-planning-guidance.py || fail=1
 python3 scripts/test-execution-contracts.py || fail=1
-python3 scripts/test-design-control-loop.py || fail=1
 python3 scripts/test-set-task-models.py || fail=1
 python3 scripts/test-model-scorecard.py || fail=1
 python3 scripts/validate-profile-roles.py || fail=1
 python3 scripts/test-profile-roles.py || fail=1
-python3 scripts/test-next-sessions.py || fail=1
+python3 scripts/test-worktree-sessions.py || fail=1
 python3 scripts/test-upstream-sync.py || fail=1
 python3 scripts/test-load-guidance.py || fail=1
 python3 scripts/test-implement-spec.py || fail=1

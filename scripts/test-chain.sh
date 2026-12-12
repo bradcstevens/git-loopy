@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-CHAIN="$REPO/skills/next/scripts/chain.sh"
+CHAIN="$REPO/skills/setup-git-loopy-skills/scripts/chain.sh"
 RECORD="$REPO/scripts/review-clean-record.py"
 tmp_dir="$(python3 -c 'import os; import sys; print(os.path.realpath(sys.argv[1]))' "$(mktemp -d)")"
 fail=0
@@ -186,7 +186,7 @@ SH
 chmod +x "$fake_bin/gh"
 export PATH="$fake_bin:$PATH"
 
-PYTHONPATH="$REPO/skills/next/scripts" python3 - <<'PY'
+PYTHONPATH="$REPO/skills/setup-git-loopy-skills/scripts" python3 - <<'PY'
 import subprocess
 from unittest.mock import patch
 
@@ -228,7 +228,7 @@ assert tracker_run.call_args.kwargs["timeout"] == 30
 PY
 
 timezone_stable_start="$(TZ=UTC ps -o lstart= -p "$$" | xargs)"
-if [ "$(TZ=America/Denver python3 "$REPO/skills/next/scripts/claim-recovery.py" owner-gone "$$" "$timezone_stable_start")" != "false" ]; then
+if [ "$(TZ=America/Denver python3 "$REPO/skills/setup-git-loopy-skills/scripts/claim-recovery.py" owner-gone "$$" "$timezone_stable_start")" != "false" ]; then
   err "claim recovery treated a live parent as gone after a timezone change"
 fi
 
@@ -248,7 +248,7 @@ from unittest.mock import patch
 
 repo = Path(sys.argv[1])
 helper_path = repo / "skills/setup-git-loopy-skills/git-loopy-agent-stop.py"
-recovery_path = repo / "skills/next/scripts/claim-recovery.py"
+recovery_path = repo / "skills/setup-git-loopy-skills/scripts/claim-recovery.py"
 utc_env = {**os.environ, "TZ": "UTC"}
 ps_command = ["ps", "-o", "lstart=", "-p", str(os.getpid())]
 utc_start = " ".join(subprocess.check_output(ps_command, text=True, env=utc_env).split())
@@ -337,7 +337,7 @@ chmod +x "$claim_ps_bin/ps"
 for claim_ps_mode in failure empty malformed impossible inconsistent; do
   if [ "$(
     PATH="$claim_ps_bin:$PATH" CLAIM_PS_MODE="$claim_ps_mode" \
-      python3 "$REPO/skills/next/scripts/claim-recovery.py" \
+      python3 "$REPO/skills/setup-git-loopy-skills/scripts/claim-recovery.py" \
         owner-gone "$$" "$timezone_stable_start"
   )" != "false" ]; then
     err "claim recovery treated a live parent as gone after a $claim_ps_mode ps result"
@@ -345,14 +345,14 @@ for claim_ps_mode in failure empty malformed impossible inconsistent; do
 done
 
 if [ "$(
-  python3 "$REPO/skills/next/scripts/claim-recovery.py" \
+  python3 "$REPO/skills/setup-git-loopy-skills/scripts/claim-recovery.py" \
     owner-gone "$$" "not a recorded process start"
 )" != "false" ]; then
   err "claim recovery treated a malformed recorded parent identity as pid reuse"
 fi
 
 if [ "$(
-  python3 "$REPO/skills/next/scripts/claim-recovery.py" \
+  python3 "$REPO/skills/setup-git-loopy-skills/scripts/claim-recovery.py" \
     owner-gone "$$" "Tue Jan 01 00:00:00 2001"
 )" != "false" ]; then
   err "claim recovery treated an inconsistent recorded parent identity as pid reuse"
@@ -626,7 +626,7 @@ if [ "$("$CHAIN" owner --worktree "$tmp_dir/worktree-1")" != '{"alive":true}' ];
   err "owner did not read a live owner from the marker reserve wrote"
 fi
 
-# The second producer: a worktree an agent makes for itself on a /next prompt.
+# The second producer: a worktree an agent makes for itself during a manual claim.
 claim_ledger="$tmp_dir/.git-loopy/claim.jsonl"
 prompt_worktree="$tmp_dir/worktree-prompt-made"
 "$CHAIN" claim --ledger "$claim_ledger" --worktree "$prompt_worktree" \
@@ -2273,8 +2273,8 @@ serial_reentry="$(
   python3 "$REPO/skills/setup-git-loopy-skills/git-loopy-agent-stop.py" \
     <<< '{"cwd":"'"$serial_repo"'","timestamp":"2026-08-22T00:12:00Z","stop_hook_active":false}'
 )"
-if [ "$serial_reentry" != '{"decision":"block","reason":"A completed run is unrouted. Run /next now.","targets":["issue-serial-hop"]}' ]; then
-  err "serial completion did not re-enter /next through agentStop"
+if [ "$serial_reentry" != '{"decision":"block","reason":"A run completed. Read its evidence and report the outcome without starting another run.","targets":["issue-serial-hop"]}' ]; then
+  err "serial completion did not request reporting through agentStop"
 fi
 if ! python3 - "$serial_ledger" <<'PY'
 import json
@@ -3749,7 +3749,7 @@ reentry_decision="$(
   python3 "$REPO/skills/setup-git-loopy-skills/git-loopy-agent-stop.py" \
     <<< '{"sessionId":"session-reentry","cwd":"'"$reentry_repo"'","timestamp":"2026-08-22T00:12:00Z","stop_hook_active":false}'
 )"
-if [ "$reentry_decision" != '{"decision":"block","reason":"A completed run is unrouted. Run /next now.","targets":["issue-reentry"]}' ]; then
+if [ "$reentry_decision" != '{"decision":"block","reason":"A run completed. Read its evidence and report the outcome without starting another run.","targets":["issue-reentry"]}' ]; then
   err "agentStop did not see a real completion as an unrouted run"
 fi
 

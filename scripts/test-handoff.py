@@ -50,11 +50,7 @@ class HandoffTests(unittest.TestCase):
             self.assertIn("--prompt=" + content, args)
             self.assertIn("--no-ask-user", args)
 
-    def test_docs_and_next_use_the_live_skill_names(self):
-        next_text = (ROOT / "skills/next/SKILL.md").read_text()
-        self.assertIn("`/handoff` (HITL)", next_text)
-        self.assertIn("`/ghcp-handoff` (HITL)", next_text)
-        self.assertNotIn("/to-handoff", next_text)
+    def test_docs_keep_distinct_handoff_entry_points(self):
         for name in ("handoff", "ghcp-handoff"):
             self.assertTrue((ROOT / "docs" / f"{name}.md").is_file())
         archive = (ROOT / "docs/to-handoff.md").read_text()

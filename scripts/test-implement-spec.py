@@ -41,7 +41,7 @@ class ImplementSpecTests(unittest.TestCase):
             "Never force-remove dirty worktrees",
             "sole copy of the work",
             "retained worktree",
-            "user-only router is not invoked automatically",
+            "rather than starting another skill",
         ):
             with self.subTest(required=required):
                 self.assertTrue(required in text, f"Missing guidance: {required}")
@@ -56,7 +56,7 @@ class ImplementSpecTests(unittest.TestCase):
         text = doc.read_text(encoding="utf-8")
         for required in (
             "--skill=implement-spec", "## Common questions", "## It's working if",
-            "./setup-git-loopy-skills.md", "evidence comment", "cleanup", "/next",
+            "./setup-git-loopy-skills.md", "evidence comment", "cleanup", "remaining gate",
         ):
             self.assertTrue(required in text, f"Missing docs guidance: {required}")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

@@ -72,12 +72,9 @@ Rows marked **user-selected** record explicit selections in `skill-headers.json`
 | capacity | copilot:task | `gpt-6.1-sol` | low | 272K default | 79 | 94K (copilot:task p95 of 27 runs) | claude-sonnet-5.5 low 200K |
 | chief-of-staff | git-loopy:planning | `auto` | max | auto default | user-selected | 170K (git-loopy:planning profile estimate) | auto max |
 | code-review | copilot:code-review | `claude-opus-5.5` | high | 200K default | 53 | 88K (copilot:code-review p95 of 215 runs) | claude-opus-5.5 medium 200K |
-| codebase-audit | copilot:code-review | `claude-opus-5.5` | xhigh | 1050K long_context | user-selected | 88K (copilot:code-review p95 of 215 runs) | claude-opus-5.5 xhigh 1050K |
 | codebase-design | git-loopy:planning | `claude-opus-5.5` | high | 1050K long_context | user-selected | 170K (git-loopy:planning profile estimate) | claude-opus-5.5 high 1050K |
-| create-readme | git-loopy:docs | `gpt-6.1-terra` | low | 272K default | user-selected | 101K (git-loopy:docs p95 of 11 runs) | gpt-6.1-terra low 272K |
 | customize | git-loopy:chore | `gpt-6.1-sol` | low | 272K default | 79 | 72K (git-loopy:chore p95 of 14 runs) | claude-sonnet-5.5 low 200K |
 | deploy-model | git-loopy:chore | `gpt-6.1-sol` | low | 272K default | 79 | 72K (git-loopy:chore p95 of 14 runs) | claude-sonnet-5.5 low 200K |
-| design-control-loop | git-loopy:planning | `gpt-6-astra` | medium | 272K default | 71 | 170K (git-loopy:planning profile estimate) | claude-opus-5.5 medium 1M |
 | diagnosing-bugs | git-loopy:bugfix | `claude-opus-5.5` | xhigh | 1050K long_context | user-selected | 174K (git-loopy:bugfix p95 of 19 runs) | claude-opus-5.5 xhigh 1050K |
 | domain-modeling | git-loopy:planning | `gpt-6-astra` | medium | 272K default | 71 | 170K (git-loopy:planning profile estimate) | claude-opus-5.5 medium 1M |
 | ghcp-handoff | copilot:task | `gpt-6.1-sol` | low | 272K default | 79 | 94K (copilot:task p95 of 27 runs) | — |
@@ -90,15 +87,12 @@ Rows marked **user-selected** record explicit selections in `skill-headers.json`
 | implement | git-loopy:implementation | `gpt-6.1-terra` | low | 272K default | user-selected | 401K (p95 of 54 /implement runs) | gpt-6.1-terra low 272K |
 | implement-spec | git-loopy:implementation | `claude-opus-5.5` | xhigh | 1M long_context | user-selected | 204K (git-loopy:implementation p95 of 319 runs) | claude-opus-5.5 xhigh 1M |
 | improve-codebase-architecture | git-loopy:planning | `gpt-6-astra` | medium | 272K default | 71 | 170K (git-loopy:planning profile estimate) | claude-opus-5.5 medium 1M |
-| jev-ultrafast | copilot:task | `gpt-6.1-sol` | low | 272K default | 79 | 94K (copilot:task p95 of 27 runs) | claude-sonnet-5.5 low 200K |
 | loop-me | git-loopy:planning | `gpt-6-astra` | medium | 272K default | 71 | 170K (git-loopy:planning profile estimate) | claude-opus-5.5 medium 1M |
 | mermaid-diagrams | git-loopy:docs | `gpt-6-astra` | low | 272K default | 77 | 101K (git-loopy:docs p95 of 11 runs) | claude-sonnet-5.5 medium 200K |
 | microsoft-code-reference | copilot:research | `gpt-6.1-terra` | low | 272K default | user-selected | 233K (copilot:research profile estimate) | gpt-6.1-terra low 272K |
 | microsoft-docs | copilot:research | `gpt-6.1-terra` | low | 922K long_context | user-selected | 233K (copilot:research profile estimate) | gpt-6.1-terra low 922K |
 | microsoft-foundry | copilot:general-purpose | `gpt-6.1-sol` | medium | 272K default | 71 | 124K (copilot:general-purpose p95 of 52 runs) | gpt-6-astra medium 272K |
 | model-scorecard | copilot:task | `gpt-6.1-sol` | low | 272K default | 79 | 94K (copilot:task p95 of 27 runs) | claude-sonnet-5.5 low 200K |
-| narrow-react-prop-types | git-loopy:implementation | `gpt-6.1-sol` | medium | 272K default | 71 | 204K (git-loopy:implementation p95 of 319 runs) | gpt-6-astra medium 272K |
-| next | copilot:explore | `claude-opus-5.5` | xhigh | 1M long_context | user-selected | 398K (p95 of 27 /next runs) | claude-opus-5.5 xhigh 1M |
 | perfect-docs | git-loopy:docs | `gpt-6-astra` | low | 272K default | 77 | 101K (git-loopy:docs p95 of 11 runs) | — |
 | playwright-cli | copilot:task | `gpt-6.1-sol` | low | 272K default | 79 | 94K (copilot:task p95 of 27 runs) | claude-sonnet-5.5 low 200K |
 | pr | git-loopy:docs | `gpt-6.1-terra` | low | 272K default | user-selected | 101K (git-loopy:docs p95 of 11 runs) | gpt-6.1-terra low 272K |
@@ -111,7 +105,6 @@ Rows marked **user-selected** record explicit selections in `skill-headers.json`
 | setup-git-loopy-skills | git-loopy:chore | `gpt-6.1-sol` | low | 272K default | 79 | 72K (git-loopy:chore p95 of 14 runs) | claude-sonnet-5.5 low 200K |
 | show-me | git-loopy:docs | `gpt-6-astra` | low | 272K default | 77 | 101K (git-loopy:docs p95 of 11 runs) | claude-sonnet-5.5 medium 200K |
 | software-factory | git-loopy:planning | `gpt-6-astra` | medium | 272K default | 71 | 170K (git-loopy:planning profile estimate) | — |
-| sync-branches | git-loopy:chore | `gpt-6.1-terra` | low | 272K default | user-selected | 72K (git-loopy:chore p95 of 14 runs) | gpt-6.1-terra low 272K |
 | sync-model-roster | git-loopy:chore | `gpt-6.1-sol` | low | 272K default | 79 | 72K (git-loopy:chore p95 of 14 runs) | claude-sonnet-5.5 low 200K |
 | tdd | git-loopy:test | `gpt-6.1-sol` | low | 272K default | user-selected | 162K (git-loopy:test p95 of 27 runs) | gpt-6.1-sol low 272K |
 | teach | git-loopy:docs | `gpt-6-astra` | low | 272K default | 77 | 101K (git-loopy:docs p95 of 11 runs) | claude-sonnet-5.5 medium 200K |

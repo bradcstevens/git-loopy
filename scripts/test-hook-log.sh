@@ -24,8 +24,8 @@ init_repo() {
 }
 
 home="$tmp_dir/home"
-mkdir -p "$home/skills/next/scripts"
-cat > "$home/skills/next/scripts/chain.sh" <<'CHAIN'
+mkdir -p "$home/skills/setup-git-loopy-skills/scripts"
+cat > "$home/skills/setup-git-loopy-skills/scripts/chain.sh" <<'CHAIN'
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -44,7 +44,7 @@ case "$payload" in
     ;;
 esac
 CHAIN
-chmod +x "$home/skills/next/scripts/chain.sh"
+chmod +x "$home/skills/setup-git-loopy-skills/scripts/chain.sh"
 
 payload() {
   python3 - "$1" <<'PY'

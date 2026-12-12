@@ -20,9 +20,9 @@ read. Apostrophes, dollar signs and backticks remain data. The successor receive
 the target checkout, refresh instructions, artifact pointers, package-feed
 configuration and permission limits.
 
-A runtime supplied by the user or a [next](./next.md) recommendation carries its
-model, reasoning effort and context together. Otherwise configured defaults
-apply. Additional tool permissions require the user's approval.
+A runtime supplied by the user carries its model, reasoning effort and context
+together. Otherwise configured defaults apply. Additional tool permissions
+require the user's approval.
 
 ## It's working if
 

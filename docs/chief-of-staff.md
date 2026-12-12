@@ -42,6 +42,6 @@ After friction, it asks what would have made the task easier and offers changes 
 
 `chief-of-staff` is a goal-driven coordinator, not another automatically spawned route in the git-loopy chain.
 
-[design-control-loop](./design-control-loop.md) designs recurring workflows. `chief-of-staff` instead carries a goal through a long session, delegating tasks and retaining findings in its wiki. [handoff](./handoff.md) prepares a portable file for another conversation; [ghcp-handoff](./ghcp-handoff.md) owns an explicitly requested detached Copilot launch. This skill keeps its agents inside the coordinating session.
+`chief-of-staff` carries a goal through a long session and retains findings in its wiki. [handoff](./handoff.md) prepares a portable file for another conversation; [ghcp-handoff](./ghcp-handoff.md) owns an explicitly requested detached Copilot launch. This skill keeps its agents inside the coordinating session.
 
-[codebase-design](./codebase-design.md) provides vocabulary for improving interfaces and boundaries. [code-review](./code-review.md) checks the resulting work and applies the review standards that help build the pit of success. When you are unsure which skill fits the current gate, [next](./next.md) routes you.
+[codebase-design](./codebase-design.md) provides vocabulary for improving interfaces and boundaries. [code-review](./code-review.md) checks the resulting work and applies the review standards that help build the pit of success. When you are unsure which skill fits the current gate, [/ask](../skills/ask/SKILL.md) can help.

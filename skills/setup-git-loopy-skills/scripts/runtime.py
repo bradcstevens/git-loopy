@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Name the runtime a /next route runs on, read from the routed skill's SKILL.md header.
+"""Resolve the runtime for a skill from its SKILL.md header or model catalog.
 
     runtime.py ROUTE [--skills-dir DIR] [--catalog PATH]
 

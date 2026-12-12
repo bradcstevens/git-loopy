@@ -8,16 +8,17 @@ All git state and tracker responses stay in disposable fixture directories.
 import json
 import os
 from pathlib import Path
-import re
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CHAIN = ROOT / "skills/next/scripts/chain.sh"
+CHAIN = ROOT / "skills/setup-git-loopy-skills/scripts/chain.sh"
 RECORD = ROOT / "scripts/review-clean-record.py"
 
 
@@ -135,24 +136,6 @@ class ExecutionContracts(unittest.TestCase):
         self.assertEqual(json.loads(confirmed.stdout)["decision"], "allow")
         self.assertTrue(json.loads(ledger.read_text())["routed"])
 
-    def test_setup_without_hook_reaches_manual_decomposition_not_setup_again(self):
-        (self.repo / "docs/agents").mkdir(parents=True)
-        (self.repo / "docs/agents/issue-tracker.md").write_text("Local markdown\n")
-        text = skill("next")
-        section = text.split("## Decomposition handoff\n", 1)[1]
-        probe = re.search(r"```bash\n(.*?)\n```", section, re.S).group(1)
-        self.assertNotEqual(
-            self.run_command("bash", "-c", probe, check=False).returncode, 0,
-        )
-        refresh = " ".join(text.split("## 1.", 1)[1].split("## 2.", 1)[0].split())
-        self.assertIn("manual routing", refresh)
-        self.assertIn("setup does not install hooks", refresh)
-        self.assertIn("missing hook is not a request to repeat setup", refresh)
-        self.assertIn("GitHub-only helper", refresh)
-        self.assertIn("skip chain plan/spawn", refresh)
-        self.assertIn("approve `/to-tickets`", section)
-        self.assertIn("tracker compatibility", section)
-
     def test_implementation_conflicts_preserve_both_intents(self):
         self.resolve_conflict("merge")
 
@@ -231,7 +214,7 @@ class ExecutionContracts(unittest.TestCase):
         self.assertIn("recommend `/implement` (HITL)", publication)
 
     def test_single_skill_gate_uses_its_bundled_canonical_helper(self):
-        installed = self.repo / "installed/skills/next/scripts"
+        installed = self.repo / "installed/skills/setup-git-loopy-skills/scripts"
         shutil.copytree(
             CHAIN.parent, installed, ignore=shutil.ignore_patterns("__pycache__"),
         )
@@ -258,6 +241,18 @@ class ExecutionContracts(unittest.TestCase):
         self.assertEqual(log.read_text(), calls)
         self.assertIn("review-clean-helper-unavailable", skill("code-review"))
 
+    def test_upstream_sync_can_gate_a_reviewed_candidate_without_the_router(self):
+        reviewed = self.git("rev-parse", "HEAD")
+        (self.repo / "review.txt").write_text(
+            self.run_command(sys.executable, str(RECORD), "emit", reviewed).stdout
+        )
+        (self.repo / "pr-head.txt").write_text(reviewed)
+        run_gate = runpy.run_path(str(ROOT / "scripts/upstream-sync.py"))["run_gate"]
+        with patch.dict(os.environ, self.env):
+            decision = run_gate("fixture/repo", 7, 42, ROOT)
+        self.assertEqual(decision["exit_status"], 0)
+        self.assertEqual(decision["headRefOid"], reviewed)
+
     def test_spec_frontier_review_and_cleanup_have_single_owners(self):
         text = " ".join(skill("implement-spec").split())
         for required in (
@@ -269,7 +264,7 @@ class ExecutionContracts(unittest.TestCase):
             "new head is unreviewed",
             "Never force-remove dirty worktrees",
             "sole copy of the work",
-            "user-only router is not invoked automatically",
+            "rather than starting another skill",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, text)

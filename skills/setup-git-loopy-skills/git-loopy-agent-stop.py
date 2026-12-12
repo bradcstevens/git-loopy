@@ -2,8 +2,9 @@
 import os
 import sys
 directory = os.path.dirname(__file__)
-roots = [os.path.join(os.environ.get("COPILOT_HOME") or os.path.expanduser("~/.copilot"), "skills"), os.path.join(directory, ".."), os.path.join(directory, "../..", "skills")]
-scripts = next((os.path.join(root, "next/scripts") for root in roots if os.access(os.path.join(root, "next/scripts/chain.sh"), os.X_OK)), os.path.join(roots[-1], "next/scripts"))
+suffix = "skills/setup-git-loopy-skills/scripts"
+roots = (os.path.join(os.environ.get("COPILOT_HOME") or os.path.expanduser("~/.copilot"), suffix), os.path.join(directory, "scripts"), os.path.join(directory, "../..", suffix))
+scripts = next((root for root in roots if os.access(os.path.join(root, "chain.sh"), os.X_OK)), roots[1])
 if __name__ == "__main__":
     os.execv(os.path.join(scripts, "chain.sh"), ["chain.sh", "reenter"])
 sys.path.insert(0, scripts)

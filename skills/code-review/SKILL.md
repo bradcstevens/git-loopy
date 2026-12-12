@@ -118,11 +118,11 @@ commit; cite it as context, not as the reviewed head.
 
 Only a fully reviewed committed candidate with both axes complete and no
 blocking findings earns clean evidence. A skipped Spec axis or work-in-progress
-review is incomplete, not clean. For a tracked clean candidate, locate the
-installed `next` skill directory as `NEXT_SKILL_DIR` without invoking the
-router. When working in the skills source checkout, use `skills/next/`.
+review is incomplete, not clean. For a tracked clean candidate, set
+`SETUP_SKILL_DIR` to the installed `setup-git-loopy-skills` directory or to
+`skills/setup-git-loopy-skills` in the skills source checkout.
 Include the canonical output of
-`python3 "$NEXT_SKILL_DIR/scripts/review-clean-record.py" emit "$reviewed_head"`
+`python3 "$SETUP_SKILL_DIR/scripts/review-clean-record.py" emit "$reviewed_head"`
 in the evidence comment. If the helper is missing or cannot emit, return the
 findings, report `review-clean-helper-unavailable` and stop the clean handoff.
 

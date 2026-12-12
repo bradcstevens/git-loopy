@@ -169,7 +169,7 @@ class PlanningGuidanceTests(unittest.TestCase):
             "Planning without `/triage` still needs roles",
             "Wait for approval of the draft", "destination is absent",
             "If migration is declined", "preserve existing remotes",
-            "does not install `/next`", "read back",
+            "does not install skills", "read back",
         ):
             with self.subTest(rule=rule):
                 self.assertIn(rule.lower(), " ".join(setup.lower().split()))

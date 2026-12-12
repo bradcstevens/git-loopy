@@ -2150,7 +2150,7 @@ PY
 }
 
 # The second producer of an ownership marker: a worktree an agent made for itself
-# on a /next prompt, which never passes through reserve and would otherwise be
+# from a manual worktree prompt, which never passes through reserve and would otherwise be
 # indistinguishable from abandoned clutter. With --create-branch the worktree is
 # made here rather than by the caller, so creating and marking it is one pending-worktree
 # transaction and no interruption can leave a worktree nothing vouches for.

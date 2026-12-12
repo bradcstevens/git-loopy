@@ -57,13 +57,13 @@ reviewed before it replaces an older PR head. If the reviewed target moved, the 
 is stale; remediation and conflict resolution always require a new review.
 
 Record findings on the ticket. When there are no blocking defects, the evidence comment
-includes the canonical output from [`next`'s bundled helper](../skills/next/scripts/review-clean-record.py):
+includes the canonical output from the [bundled helper](../skills/setup-git-loopy-skills/scripts/review-clean-record.py):
 `review-clean: head=<full-sha>`. The merge gate uses the same script to match the record.
 A clean head recommends [push](./push.md); findings recommend a human invocation
 of [implement](./implement.md). A skipped Spec axis or work-in-progress review
 does not earn a clean record.
 
-Install `next` alongside `code-review` when you need a tracked clean-review
+Install `setup-git-loopy-skills` alongside `code-review` when you need a tracked clean-review
 receipt. Without the helper, the reviewer returns the findings and reports
 `review-clean-helper-unavailable` rather than certifying the candidate.
 
@@ -140,4 +140,4 @@ review; later edits require a new candidate and review.
 - [to-spec](./to-spec.md) and [to-tickets](./to-tickets.md) produce the document the Spec axis checks against, so a vague spec makes that axis vague.
 - [improve-codebase-architecture](./improve-codebase-architecture.md) is the whole-codebase counterpart, because this skill only looks at one diff.
 
-[next](./next.md) routes across the whole set when you are unsure which skill the situation wants.
+Use [/ask](../skills/ask/SKILL.md) to choose a workflow.

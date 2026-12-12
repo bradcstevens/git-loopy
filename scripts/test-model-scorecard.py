@@ -178,6 +178,17 @@ class WeightsAndNames(unittest.TestCase):
 
 
 class Capture(unittest.TestCase):
+    def test_helper_runs_from_a_standalone_scorecard_install(self):
+        with tempfile.TemporaryDirectory() as directory:
+            scripts = Path(directory) / "model-scorecard/scripts"
+            shutil.copytree(SKILL / "scripts", scripts)
+            result = subprocess.run(
+                [sys.executable, str(scripts / "run_jev.py"), "--help"],
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("--headless", result.stdout)
+
     MODELS = [row("Model A (high)", 57.6, cost=5.98, tps=99.0, ttfa=704.18, e2e=709.24),
               row("Model B (low)", 41.2, cost=None, tps=None, ttfa=None, e2e=None)]
 

@@ -18,7 +18,7 @@ Every ticket is a **tracer bullet**: a narrow but complete path through every la
 
 ## When to reach for it
 
-You can invoke the Skill with `/to-tickets`, or the workflow can call it through the Skill tool. Its former interactive persona and shell wrapper are retired. [to-spec](./to-spec.md) and [next](./next.md) instead hand configured repositories with `git-loopy` on `PATH` to `git-loopy plan <spec>`: a fresh interactive Planner session that uses this Skill and the published spec. The same-conversation Skill remains the non-git-loopy fallback.
+You can invoke the Skill with `/to-tickets`, or the workflow can call it through the Skill tool. Its former interactive persona and shell wrapper are retired. [to-spec](./to-spec.md) instead hands configured repositories with `git-loopy` on `PATH` to `git-loopy plan <spec>`: a fresh interactive Planner session that uses this Skill and the published spec. The same-conversation Skill remains the non-git-loopy fallback.
 
 | Where you are | What to run |
 | --- | --- |
@@ -116,7 +116,7 @@ A very large spec may need several tracker reads. The fresh Planner must read th
 The template asks for criteria and says nothing about whether they can fail, so this happens. Three shapes recur: a criterion already true at the base commit, a criterion that only work in another ticket can satisfy, and one that restates the request rather than deriving from the artifact. Vertical slicing prevents most of it, because a slice that delivers new behaviour fails at the base commit by construction. The check is still worth doing by hand. For each criterion, name the observation that would show it false, and confirm it fails at the commit the implementer starts from.
 
 **The tickets are published. How do I actually run them?**
-This repo's Skill ends after recording the graph. Invoke [next](./next.md) when you want to choose the next route. Decomposition itself does not implement tickets. The git-loopy runner can pick up executable tickets, or you can give [implement](./implement.md) one ticket per fresh session. Eligibility still depends on the saved blocking edges, not just a body label.
+This repo's Skill ends after recording the graph. Decomposition itself does not implement tickets. The git-loopy runner can pick up executable tickets, or you can give [implement](./implement.md) one ticket per fresh session. Eligibility still depends on the saved blocking edges, not just a body label.
 
 ## It's working if
 
@@ -135,4 +135,4 @@ This repo's Skill ends after recording the graph. Invoke [next](./next.md) when 
 grill-with-docs → to-spec → to-tickets → implement → code-review → retro
 ```
 
-Upstream is [to-spec](./to-spec.md), which hands it a settled spec to slice against through the fresh Planner or the same-conversation fallback. Downstream is [implement](./implement.md), which builds one ticket per fresh session, driving [tdd](./tdd.md) for the tests and closing with [code-review](./code-review.md). [implement-spec](../skills/implement-spec/SKILL.md) is the other way down. It reads the same blocking edges as a task graph and builds every ready ticket in parallel on one integration branch. When you're unsure which skill or flow fits, [next](./next.md) routes you.
+Upstream is [to-spec](./to-spec.md), which hands it a settled spec to slice against through the fresh Planner or the same-conversation fallback. Downstream is [implement](./implement.md), which builds one ticket per fresh session, driving [tdd](./tdd.md) for the tests and closing with [code-review](./code-review.md). [implement-spec](../skills/implement-spec/SKILL.md) is the other way down. It reads the same blocking edges as a task graph and builds every ready ticket in parallel on one integration branch. When you're unsure which skill or flow fits, [/ask](../skills/ask/SKILL.md) can help.

@@ -105,5 +105,5 @@ merge boundary to record.
 `push` is the publication transition after implementation and review. It makes a
 candidate durable and puts a non-default-branch result in front of a human; it is
 not a substitute for [code-review](./code-review.md) or a merge decision.
-At the conclusion of the session it returns the durable result. The human can
-invoke [next](./next.md); a chain completion lets the routing session refresh it.
+At the conclusion of the session it returns the durable result and any
+remaining human decision.

@@ -203,7 +203,7 @@ class TrustTests(unittest.TestCase):
 
 class ScopeTests(unittest.TestCase):
     def setUp(self):
-        self.local = ["implement", "next", "loop-me", "handoff", "ghcp-handoff", "retired-skill", "tdd"]
+        self.local = ["implement", "loop-me", "handoff", "ghcp-handoff", "retired-skill", "tdd"]
         self.base = {
             "implement": {"bucket": "engineering", "tree": "t1"},
             "tdd": {"bucket": "engineering", "tree": "t2"},
@@ -233,7 +233,8 @@ class ScopeTests(unittest.TestCase):
         rows = self.classify(head)
         self.assertNotIn("implement", rows)
         self.assertEqual(rows["tdd"]["change"], "modified")
-        self.assertEqual(rows["ask-matt"]["local"], "next")
+        self.assertIsNone(rows["ask-matt"]["local"])
+        self.assertFalse(rows["ask-matt"]["in_scope"])
         self.assertEqual(rows["retired-skill"]["change"], "removed")
         self.assertTrue(rows["retired-skill"]["in_scope"])
         self.assertEqual((rows["implement-spec"]["change"], rows["implement-spec"]["from_bucket"]), ("moved", "in-progress"))

@@ -18,7 +18,7 @@ It reads the tickets as a **task graph**, not a list. Blocking edges decide what
 
 Copilot execution respects the harness limit and caps the run at ten in-flight subagents, including exploration and mergers. Additional ready tickets wait for a slot.
 
-Here, landing means integration, not merging to the default branch. Each ticket gets an evidence comment naming its merge commit. The spec gets one evidence comment with the integration branch or draft PR, review outcome and cleanup results, then the run recommends a human invocation of `/next`.
+Here, landing means integration, not merging to the default branch. Each ticket gets an evidence comment naming its merge commit. The spec gets one evidence comment with the integration branch or draft PR, review outcome and cleanup results, then the run names the first remaining gate for the human.
 
 ## When to reach for it
 
@@ -65,7 +65,7 @@ No, not any more. One user who liked the in-progress version had exactly this co
 
 Both happen when `code-review` runs anywhere other than the one point the skill gives it. It compares the code against the whole spec, so it only makes sense once every ticket has landed. If it runs mid-run, every unbuilt ticket reads as a failure. The agent then builds that ticket, and that triggers another review. One user reported a five-ticket feature where "the review and fix loop took roughly four hours".
 
-Here the run requests one read-only review of the integration head against the starting base, with findings returned to the orchestrator rather than a nested transition. It sends every finding to one fix subagent, merges the fixes, runs focused checks plus the declared feedback loops, and stops the broad review loop. If fixes changed the head, the spec evidence says that the new head has not yet been reviewed. `/next` decides the next gate; a clean review of the old head never authorizes the changed one.
+Here the run requests one read-only review of the integration head against the starting base, with findings returned to the orchestrator rather than a nested transition. It sends every finding to one fix subagent, merges the fixes, runs focused checks plus the declared feedback loops, and stops the broad review loop. If fixes changed the head, the spec evidence says it still needs review. A clean review of the old head never authorizes the changed one.
 
 **Does it drive tdd like implement does?**
 
@@ -97,14 +97,14 @@ The orchestrator inventories everything it creates, including merger, exploratio
 - A ticket starts as soon as its last blocker lands and passes checks on the integration branch, not when the whole run ends.
 - Every ticket's trace shows `tdd` running, with a failing test before the code.
 - Merges into the integration branch are serialized, checked, and recorded by SHA in per-ticket evidence comments.
-- The run ends with one integration deliverable, one spec evidence comment and a `/next` recommendation; cleanup removes run-owned artifacts or explicitly reports what could not safely be removed.
+- The run ends with one integration deliverable, one spec evidence comment and the first remaining gate; cleanup removes run-owned artifacts or reports what could not safely be removed.
 
 ## Where it fits
 
 `implement-spec` is the build step of the main chain, as the parallel alternative to running [implement](./implement.md) once per ticket:
 
 ```txt
-grill-with-docs → to-spec → Planner (or to-tickets) → implement-spec → next
+grill-with-docs → to-spec → Planner (or to-tickets) → implement-spec
 ```
 
-Its neighbours are the git-loopy Planner and [to-tickets](./to-tickets.md), which declare the blocking edges it reads as a task graph, and [code-review](./code-review.md), which it runs over the integration branch before closing out. [next](./next.md) is the router over the whole set when you are not sure which flow you are in. Adding incoming routing from `/next` is separate work; this skill remains user-invoked.
+Its neighbours are the git-loopy Planner and [to-tickets](./to-tickets.md), which declare the blocking edges it reads as a task graph, and [code-review](./code-review.md), which it runs over the integration branch before closing out. The skill remains user-invoked.

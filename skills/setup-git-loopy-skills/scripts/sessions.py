@@ -10,7 +10,7 @@ PID running anything else is not). ``workspace.yaml`` records the directory
 the session started in, which places it in one of the repository's worktrees.
 
 Each scan prints JSON to stdout and, unless ``--no-record`` is given, appends
-one line to the /next session log (default
+one line to the session scan log (default
 ``<repository root>/.git-loopy/next/sessions.jsonl``). Every line names the
 sessions that scan saw, so the next scan reports which are ``new`` since the
 previous one and which have ``ended``.

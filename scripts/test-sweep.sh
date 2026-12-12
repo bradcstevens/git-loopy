@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-export SWEEP="$REPO/skills/next/scripts/sweep.sh"
+export SWEEP="$REPO/skills/setup-git-loopy-skills/scripts/sweep.sh"
 python3 - "$@" <<'PY'
 import errno
 import json

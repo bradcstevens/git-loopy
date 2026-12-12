@@ -89,5 +89,5 @@ base: preserve its changes and create a correctly based worktree instead.
 
 10. Leave one evidence comment on the spec naming the integration deliverable,
     ticket outcomes, exact checks, reviewed head and current head, remaining
-    gates and cleanup results. Return a `/next` recommendation to the human:
-    this user-only router is not invoked automatically.
+    gates and cleanup results. Name the first remaining gate and leave it
+    to the human rather than starting another skill.

@@ -28,7 +28,7 @@ class RetroTests(unittest.TestCase):
             "~/.copilot/copilot-instructions.md",
             "~/.copilot/instructions/",
             ".github/copilot-instructions.md",
-            "[next](./next.md)",
+            "[/ask](../skills/ask/SKILL.md)",
             "[writing-for-agents](./writing-for-agents.md)",
             "Nothing changes until you pick a candidate.",
         ):

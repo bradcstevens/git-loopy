@@ -56,9 +56,8 @@ here does not activate them in a Run. See
 
 Two entry points orient the workflow:
 
-- **[`next`](docs/next.md)** — the router. It reads the live state of your work and names the one
-  action to take now, the skill that performs it, and the exact invocation. Run `/next` directly.
-  Use `/ask` to choose a workflow for a goal without a live state check.
+- **[`/ask`](skills/ask/SKILL.md)** — choose a workflow for a goal. Use the
+  tracker and Git to confirm the state of active work.
 - **[`/setup-git-loopy-skills`](docs/setup-git-loopy-skills.md)** — run once per repo before
   tracker-dependent work. It records where issues live, what the roles are called, and where
   domain docs sit. It does not install the other skills or activate git-loopy.
@@ -82,10 +81,7 @@ situation matches. The rest you invoke by name.
 | ask | `/ask` | Choose a skill or workflow for your goal. |
 | [chief-of-staff](docs/chief-of-staff.md) | `/chief-of-staff` | Delegate the work to fresh subagents and remember what it taught you in a dated wiki, so the next session picks up the thread. |
 | [code-review](docs/code-review.md) | automatic | Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). |
-| [codebase-audit](docs/codebase-audit.md) | automatic | Deep audit before GitHub push: removes junk files, dead code, security holes, and optimization issues. |
 | [codebase-design](docs/codebase-design.md) | automatic | Shared vocabulary for designing deep modules. |
-| [create-readme](docs/create-readme.md) | automatic | Create a README.md file for the project |
-| [design-control-loop](docs/design-control-loop.md) | automatic | interview the user to design an agentic control loop (sensor, controller, actuator under disturbances) tailored to their codebase, then build it as locally-runnable components plus a scheduled GitHub Copilot CLI workflow |
 | [diagnosing-bugs](docs/diagnosing-bugs.md) | automatic | Diagnosis loop for hard bugs and performance regressions. |
 | [domain-modeling](docs/domain-modeling.md) | automatic | Build and sharpen a project's domain model. |
 | [ghcp-handoff](docs/ghcp-handoff.md) | `/ghcp-handoff` | Hand the current conversation off to a fresh background agent that picks up the work immediately. |
@@ -98,15 +94,12 @@ situation matches. The rest you invoke by name.
 | [implement](docs/implement.md) | `/implement` | Implement a piece of work based on a spec or set of tickets. |
 | [implement-spec](docs/implement-spec.md) | `/implement-spec` | Implement the result of /to-spec and /to-tickets in code. |
 | [improve-codebase-architecture](docs/improve-codebase-architecture.md) | `/improve-codebase-architecture` | Scan a codebase for deepening opportunities, present them as a visual HTML report, then grill through whichever one you pick. |
-| jev-ultrafast | automatic | Run fast goal-driven browser automation with Jev Ultrafast for navigating, searching, and interacting with visible web pages. |
 | [loop-me](docs/loop-me.md) | `/loop-me` | Grill me about specs for the workflows I want to build, within this workspace. |
 | mermaid-diagrams | automatic | Comprehensive guide for creating software diagrams using Mermaid syntax. |
 | microsoft-code-reference | automatic | Look up Microsoft API references, find working code samples, and verify SDK code is correct. |
 | microsoft-docs | automatic | Understand Microsoft technologies by querying official documentation. |
 | microsoft-foundry | automatic | Deploy, evaluate, and manage Foundry agents end-to-end: Docker build, ACR push, hosted/prompt agent create, container start, batch eval, continuous eval, prompt optimizer workflows, agent.yaml, dataset curation from traces. |
 | [model-scorecard](docs/model-scorecard.md) | `/model-scorecard` | Score Copilot models 1–100 for every SDLC task type, Copilot built-in subagent and git-loopy task type from the live Artificial Analysis leaderboard, and rewrite the scorecard reference. |
-| [narrow-react-prop-types](docs/narrow-react-prop-types.md) | automatic | narrow React component prop types to match live code paths |
-| [next](docs/next.md) | `/next` | Route the engineering workflow or choose a skill for the current situation. |
 | perfect-docs | automatic | The target state for a library's documentation site: quick starts, Learn, Guides and Reference, one home per fact, concepts taught in learning-graph order, every code example checked against the source, every export covered, rigorous cross-links, redirects for every moved URL. |
 | playwright-cli | automatic | Automates browser interactions for web testing, form filling, screenshots, and data extraction. |
 | [pr](docs/pr.md) | automatic | Use when writing a PR body. |
@@ -118,7 +111,6 @@ situation matches. The rest you invoke by name.
 | [setup-git-loopy-skills](docs/setup-git-loopy-skills.md) | `/setup-git-loopy-skills` | Configure this repo for the engineering skills: set up its issue tracker, triage label vocabulary, and domain doc layout. |
 | [show-me](docs/show-me.md) | automatic | Help the user understand the current topic visually with concise diagrams, code-shape sketches, and focused HTML artifacts. |
 | software-factory | `/software-factory` | Shared language for designing a software factory: the tasks it runs and the services it plugs into. |
-| [sync-branches](docs/sync-branches.md) | `/sync-branches` | Two-way sync every local branch with its GitHub upstream: fast-forward, push, rebase clean divergence, and prune merged branches. |
 | [sync-model-roster](docs/sync-model-roster.md) | `/sync-model-roster` | Reconcile git-loopy's pinned model roster and one config.toml scope with authenticated harness evidence. |
 | [tdd](docs/tdd.md) | automatic | Test-driven development. |
 | [teach](docs/teach.md) | `/teach` | Teach the user a new skill or concept, within this workspace. |
@@ -227,7 +219,7 @@ before sourcing or per invocation; `GIT_LOOPY_CLI` overrides which CLI is launch
 engineering set here (the idea → ship flow, the grill/spec/tickets/implement/review chain, and the
 deep-module and domain vocabulary that runs underneath it) is primarily inspired by that repo, which
 is MIT licensed. Skills have been renamed, rewritten, and extended for this toolchain. The
-state-reading [`next`](docs/next.md) complements its `/ask` chooser, and
+[`/ask`](skills/ask/SKILL.md) guides you through the available workflows, and
 [`setup-git-loopy-skills`](docs/setup-git-loopy-skills.md) configures this toolchain. Anything Azure,
 Microsoft, or Copilot-CLI specific originates here rather than upstream.
 

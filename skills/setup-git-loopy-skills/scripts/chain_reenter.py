@@ -70,7 +70,7 @@ def owns_route(row: dict, session: object) -> bool:
 
     A row's `session_id` is the routing session that reserved and bound the
     run, the same session `subagentStop` reports it under, so only that
-    session's `agentStop` can take the `/next` turn the freed slot needs. Any
+    session's `agentStop` can report the finished run. Any
     other stop — a parallel routing session, or a subagent, whose own
     `agentStop` names its own id — has no fill to run. A row recorded without an
     owner, or a payload naming no session (ADR-0005 keeps `sessionId`
@@ -263,11 +263,11 @@ def main() -> None:
     else:
         reason = ""
     if len(requested_targets) == 1:
-        reason += "A completed run is unrouted. Run /next now."
+        reason += "A run completed. Read its evidence and report the outcome without starting another run."
     else:
         reason += (
-            f"{len(requested_targets)} completed runs are unrouted. "
-            "Run /next now and refill every freed slot."
+            f"{len(requested_targets)} completed runs need reporting. "
+            "Read their evidence and report the outcomes without starting another run."
         )
     print(
         json.dumps(

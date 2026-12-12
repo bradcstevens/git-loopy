@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline tests for skills/next/scripts/runtime.py: a route's runtime, read from its skill header."""
+"""Offline tests for skills/setup-git-loopy-skills/scripts/runtime.py: a route's runtime, read from its skill header."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRIPT = os.path.join(REPO, "skills", "next", "scripts", "runtime.py")
+SCRIPT = os.path.join(REPO, "skills", "setup-git-loopy-skills", "scripts", "runtime.py")
 
 CATALOG = {
     "schema_version": 1,
@@ -204,13 +204,13 @@ class RuntimeTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stdout)
                 self.assertEqual(result.stdout, "")
 
-    def test_every_skill_in_this_repository_resolves_from_the_skills_beside_next(self) -> None:
+    def test_every_top_level_skill_resolves_from_the_catalog(self) -> None:
         skills_root = os.path.join(REPO, "skills")
         names = sorted(
             name for name in os.listdir(skills_root)
             if os.path.isfile(os.path.join(skills_root, name, "SKILL.md"))
         )
-        self.assertIn("next", names)
+        self.assertIn("setup-git-loopy-skills", names)
         for name in names:
             with self.subTest(skill=name):
                 result = self.run_script(f"/{name}")

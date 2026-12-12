@@ -1,8 +1,8 @@
 # Skill connections
 
 Start with [`/ask`](../skills/ask/SKILL.md) to choose a workflow for a goal.
-Use [`/next`](./next.md) to choose **one** action on work already in flight.
-These are entry points, not two steps to run in sequence.
+For work already in flight, confirm the state in the issue tracker and Git,
+then follow the first unmet gate below.
 
 ## From setup to shipping
 
@@ -28,21 +28,23 @@ chain's GitHub issue/PR and ledger paths are not the local Markdown fallback.
 | **Runs inside** | A nested helper returns to its caller, which owns any evidence or successor. For example, `/implement` calls `/tdd`; its test work does not start another transition. |
 | **Reads config from** | A consumer uses the artifact produced earlier: tracker rules, triage roles, domain paths, or model picks. |
 | **Publishes to** | Evidence names completed work and its exact target. Post it after the durable artifact exists; an intent or a running process is not completion. |
-| **Spawns** | `/next` reserves, starts and binds an in-session agent. This agent owns the transition, and records evidence on its ticket. That is different from a nested review or a detached handoff. |
+| **Spawns** | An explicitly launched in-session chain agent owns its transition and records evidence on its ticket. This is separate from a nested review or a detached handoff. |
 
 The allowlisted chain routes are `/code-review`, `/research` and `/push`.
 An allowlisted route still needs an AFK-safe gate and an accepted reservation; a HITL decision stays with
 the user. `/implement` is user-invoked, even on a ready ticket. The `*-agent` carriers are separate
 from the same-named skill personas. A recommendation already marked running must not be launched again.
 
-`subagentStop` closes the bound spawn ledger row. `agentStop` requests re-entry to `/next` in the
-launching session for its completed, unrouted batch; the following hook-active turn confirms it.
-Neither a detached launch nor a portable summary participates in this hook protocol.
+The setup skill bundles the chain commands for existing integrations.
+`subagentStop` closes the bound spawn ledger row. `agentStop` asks the
+launching session to report the outcome without starting another run; the
+following hook-active turn confirms the notice. Detached launches and portable
+summaries do not use this hook protocol.
 
 At a context boundary use `/handoff` for a **document** that travels to a different directory,
 harness or person. Use `/ghcp-handoff` only for an explicitly requested **detached Copilot CLI
-session**. Use the phase-boundary decision in `/next` for continuing, clearing, compacting or
-delegating bounded work. A prototype may need a handoff in both directions.
+session**. Use [`/ask`'s phase-boundary guide](../skills/ask/PHASE-BOUNDARIES.md)
+for other context choices. A prototype may need a handoff in both directions.
 
 ## Skill inventory and dependencies
 
@@ -52,7 +54,7 @@ Links point to the installed procedure's source. Read only the row for the route
 
 | Skill | Required or conditional inputs | Artifact or next consumer |
 | --- | --- | --- |
-| [`ask`](../skills/ask/SKILL.md) | User's goal; reads the selected skill. No tracker query. | Workflow recommendation; `/next` instead for live state. |
+| [`ask`](../skills/ask/SKILL.md) | User's goal; reads the selected skill. No tracker query. | Workflow recommendation. |
 | [`chief-of-staff`](../skills/chief-of-staff/SKILL.md) | Subagent tools, source pointers and an agreed wiki. Reads `/retro` for retrospectives; `/to-spec`, Planner or `/to-tickets`, and `/implement-spec` for multi-ticket work. | Bounded delegation, results and dated lessons; approvals stay with the parent. |
 | [`domain-modeling`](../skills/domain-modeling/SKILL.md) | Domain layout from setup if configured, repository vocabulary and prior decisions. | Glossary, map and ADRs used by planning, implementation and explanation. |
 | [`github-repo-setup`](../skills/github-repo-setup/SKILL.md) | Explicit repository, visibility, GitHub account and publish approval; Git and `gh`. | GitHub remote before configured issue tracker use; not a chain installer. |
@@ -60,7 +62,6 @@ Links point to the installed procedure's source. Read only the row for the route
 | [`grill-with-docs`](../skills/grill-with-docs/SKILL.md) | `/grilling` and `/domain-modeling`; tracker config if acting on a tracked target. | Decisions and domain docs for `/to-spec` or a small `/implement`; tracked evidence when applicable. |
 | [`grilling`](../skills/grilling/SKILL.md) | Human answers and inspected facts; optional delegated fact lookup. | Empty decision frontier and confirmed understanding, returned to its caller. |
 | [`loop-me`](../skills/loop-me/SKILL.md) | `/grilling` and the current workspace. | A spec for a recurring personal workflow; does not start a scheduled job. |
-| [`next`](../skills/next/SKILL.md) | Live tracker, Git, config, worktrees and optional spawn ledger. Reads the selected skill's runtime. | One route, target and runtime, or one bound chain agent. |
 | [`setup-git-loopy-skills`](../skills/setup-git-loopy-skills/SKILL.md) | Repo or workspace, installed-skill inventory, tracker and layout choices. | Confirmed tracker operations, label vocabulary and domain paths; probes reachability before claiming hosted setup. |
 | [`to-questionnaire`](../skills/to-questionnaire/SKILL.md) | A decision that needs someone else's input. | A questionnaire; answers feed `/grill-with-docs` or `/to-spec`. |
 | [`to-spec`](../skills/to-spec/SKILL.md) | Confirmed discussion, tracker config and label roles. | A durable spec and a Planner or `/to-tickets` handoff. |
@@ -72,39 +73,33 @@ Links point to the installed procedure's source. Read only the row for the route
 
 | Skill | Required or conditional inputs | Artifact or next consumer |
 | --- | --- | --- |
-| [`code-review`](../skills/code-review/SKILL.md) | Fixed point, candidate, standards and spec. Uses `next`'s bundled helper for a tracked clean-review receipt, and Microsoft reference skills for applicable changes. | Findings or clean evidence for a specific head; nested read-only review returns to the caller. |
-| [`codebase-audit`](../skills/codebase-audit/SKILL.md) | Repository tree and its existing tools. No required skill. | Pre-push cleanup and audit findings; not a head-pinned `/code-review`. |
+| [`code-review`](../skills/code-review/SKILL.md) | Fixed point, candidate, standards and spec. Uses setup's bundled helper for a tracked clean-review receipt, and Microsoft reference skills for applicable changes. | Findings or clean evidence for a specific head; nested read-only review returns to the caller. |
 | [`codebase-design`](../skills/codebase-design/SKILL.md) | Module shape or test seam; no tracker needed for the vocabulary. | Design vocabulary and interface alternatives for `/tdd` and architecture work. |
 | [`diagnosing-bugs`](../skills/diagnosing-bugs/SKILL.md) | A failing behavior and a reproducible feedback loop. | Reproduction, cause, fix and regression check; structural causes can feed `/improve-codebase-architecture`. |
 | [`git-workflow-and-versioning`](../skills/git-workflow-and-versioning/SKILL.md) | Git and the project's checks and release conventions. | Branch, commit and versioning discipline; `/code-review` checks the candidate separately. |
 | [`implement`](../skills/implement/SKILL.md) | A scoped brief and, for a ticket, holder and prerequisite checks that fit the tracker. Uses `/tdd` and `/code-review`. | Committed candidate and evidence for review and publication; no automatic spawn. |
 | [`implement-spec`](../skills/implement-spec/SKILL.md) | Spec and ticket graph, owners' worktrees, `/tdd` implementers and final read-only `/code-review`. | Serialized, verified integration and per-ticket evidence. A failed merge does not unblock dependents. |
 | [`improve-codebase-architecture`](../skills/improve-codebase-architecture/SKILL.md) | `/codebase-design`; `/grilling` and `/domain-modeling` after a candidate is picked. | Candidate report and design decision for planning, not an implementation. |
-| [`narrow-react-prop-types`](../skills/narrow-react-prop-types/SKILL.md) | A React/TypeScript component's live callers and project checks. | Narrower prop types with preserved behavior for the implementation review. |
 | [`pr`](../skills/pr/SKILL.md) | Diff, evidence, repository requirements. Called by `/push` for applicable PRs. | Summary, Evidence and Merge Danger sections; no publishing on its own. |
 | [`prototype`](../skills/prototype/SKILL.md) | One design question, a reversible boundary and a cheap feedback path. | A runnable artifact cited in grilling, wayfinder or the build ticket; not production code. |
 | [`push`](../skills/push/SKILL.md) | Intended changes, validation, destination and `/pr` for a GitHub PR; exact review head when routing from review. | Verified remote head and PR. Reconcile divergence with `/implement`, not force-push. |
-| [`sync-branches`](../skills/sync-branches/SKILL.md) | Git, GitHub and branch ownership/state. | Verified sync and safe pruning; conflicts go to `/implement`, not unattended rewriting. |
 | [`tdd`](../skills/tdd/SKILL.md) | Agreed test seam and a red signal; `/codebase-design` when the interface shape is uncertain. | Focused red/green evidence for the implementer and reviewers. |
 
 ### Agent and tool support
 
 | Skill | Required or conditional inputs | Artifact or next consumer |
 | --- | --- | --- |
-| [`create-readme`](../skills/create-readme/SKILL.md) | Project entry points and conventions. | Project README; does not operate the skill catalog generator. |
-| [`design-control-loop`](../skills/design-control-loop/SKILL.md) | Set point and human steering via `/grilling` and `/domain-modeling`; GitHub and Copilot CLI for activation. | Sensor, controller, actuator and scheduled workflow design. An actuator needs chosen trackable routes and explicit activation. |
 | [`ghcp-handoff`](../skills/ghcp-handoff/SKILL.md) | Conversation summary, a suitable working directory, Copilot CLI and authorized detachment. | Verified new session name and resume instructions; no watcher or implicit chain spawn. |
 | [`handoff`](../skills/handoff/SKILL.md) | Conversation and durable context pointers. | Timestamped portable document; no launch or tracker mutation. |
-| [`jev-ultrafast`](../skills/jev-ultrafast/SKILL.md) | Jev checkout, existing Python environment, Edge and provider configuration. | Goal-driven browser evidence; `/model-scorecard` uses it to verify leaderboard rows. |
 | [`mermaid-diagrams`](../skills/mermaid-diagrams/SKILL.md) | Source data and a Mermaid renderer only if rendering is necessary. | Mermaid source for a document, diagram or PR. |
-| [`model-scorecard`](../skills/model-scorecard/SKILL.md) | `/jev-ultrafast`, licensed harness listings, logs and the scorecard's role map. | Role picks, generated skill headers and personas; built-in settings are advice until `/set-task-models` applies them. |
-| [`perfect-docs`](../skills/perfect-docs/SKILL.md) | Library exports, concepts, examples and existing URLs; reads its own references by docs section. | Source-checked documentation and redirects. Use `/create-readme` for a project README, not as a site substitute. |
+| [`model-scorecard`](../skills/model-scorecard/SKILL.md) | Bundled browser runner, licensed harness listings, logs and the scorecard's role map. | Role picks, generated skill headers and personas; built-in settings are advice until `/set-task-models` applies them. |
+| [`perfect-docs`](../skills/perfect-docs/SKILL.md) | Library exports, concepts, examples and existing URLs; reads its own references by docs section. | Source-checked documentation and redirects. |
 | [`playwright-cli`](../skills/playwright-cli/SKILL.md) | The `playwright-cli` executable from `@playwright/cli`, a browser and permission to interact. | Targeted snapshots and web checks; independent of Jev. |
 | [`research`](../skills/research/SKILL.md) | Primary sources and a fresh research agent; Microsoft reference skills for Microsoft questions. | Cited findings for `/grill-with-docs`, `/wayfinder` or the current work. |
 | [`retro`](../skills/retro/SKILL.md) | A session record and `/writing-for-agents`. | Approved environment and process improvements, rather than product work. |
 | [`set-task-models`](../skills/set-task-models/SKILL.md) | Current licensed model listings, research, and `/model-scorecard` role and context data for projecting skills. | Reviewed decision and scoped Copilot/git-loopy configuration; `research-only` does not apply it. |
 | [`show-me`](../skills/show-me/SKILL.md) | Current question and domain vocabulary when available. | A focused visual explanation, not a delivery transition. |
-| [`software-factory`](../skills/software-factory/SKILL.md) | Desired tasks, triggers and service boundaries; bundled service references. | Factory design vocabulary; use `/design-control-loop` for a specific runnable control loop. |
+| [`software-factory`](../skills/software-factory/SKILL.md) | Desired tasks, triggers and service boundaries; bundled service references. | Factory design vocabulary. |
 | [`sync-model-roster`](../skills/sync-model-roster/SKILL.md) | Authenticated SDK/CLI evidence and one approved git-loopy config scope. | Pinned roster and compatible config; not a scorecard refresh. |
 | [`teach`](../skills/teach/SKILL.md) | User learning goal and workspace records. | Persistent lessons, resources and learning records. |
 | [`wait-what`](../skills/wait-what/SKILL.md) | The message that did not land and the applicable glossary. | A clearer explanation in the current conversation. |

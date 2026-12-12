@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline tests for skills/next/scripts/sessions.py: live-session scan and the /next session log."""
+"""Offline tests for worktree session discovery and its append-only scan log."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import time
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRIPT = os.path.join(REPO, "skills", "next", "scripts", "sessions.py")
+SCRIPT = os.path.join(REPO, "skills", "setup-git-loopy-skills", "scripts", "sessions.py")
 
 
 def git(cwd: str, *args: str) -> None:

@@ -4,7 +4,6 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 RECORD="$REPO/scripts/review-clean-record.py"
 PRODUCER="$REPO/skills/code-review/SKILL.md"
-CONSUMER="$REPO/skills/next/SKILL.md"
 head="0123456789abcdef0123456789abcdef01234567"
 
 emitted="$(python3 "$RECORD" emit "$head")"
@@ -42,7 +41,7 @@ commands = re.findall(r'`(python3 [^`\n]+ emit "\$reviewed_head")`', producer)
 if len(commands) != 1:
     sys.exit("error: producer must document one emit command")
 command = [
-    argument.replace("$NEXT_SKILL_DIR", str(repo / "skills/next"))
+    argument.replace("$SETUP_SKILL_DIR", str(repo / "skills/setup-git-loopy-skills"))
     .replace("$reviewed_head", head)
     for argument in shlex.split(commands[0])
 ]
@@ -53,12 +52,13 @@ with tempfile.TemporaryDirectory(prefix="review-clean-") as outside:
     if result.stdout != f"review-clean: head={head}\n":
         sys.exit("error: documented emit command did not emit the canonical record")
 
-gate = (repo / "skills/next/scripts/chain.sh").read_text()
+scripts = repo / "skills/setup-git-loopy-skills/scripts"
+gate = (scripts / "chain.sh").read_text()
 gate_path = re.search(r'^review_clean_record="([^"]+)"$', gate, re.M)
 if gate_path is None:
     sys.exit("error: merge gate does not name its record source")
 gate_record = Path(
-    gate_path[1].replace("$script_dir", str(repo / "skills/next/scripts"))
+    gate_path[1].replace("$script_dir", str(scripts))
 )
 if not Path(command[1]).samefile(gate_record):
     sys.exit("error: documented emitter and merge gate resolve to different scripts")
@@ -66,9 +66,6 @@ PY
 
 grep -Fq 'scripts/review-clean-record.py' "$PRODUCER" ||
   { echo "error: producer does not cite the canonical record source" >&2; exit 1; }
-grep -Fq 'scripts/review-clean-record.py' "$CONSUMER" ||
-  { echo "error: merge gate does not cite the canonical record source" >&2; exit 1; }
-
 capture_line="$(grep -nF 'reviewed_head="$(git rev-parse HEAD)"' "$PRODUCER" | cut -d: -f1)"
 guard_line="$(grep -nF 'current_head="$(git rev-parse HEAD)"' "$PRODUCER" | cut -d: -f1)"
 [ -n "$capture_line" ] && [ -n "$guard_line" ] && [ "$capture_line" -lt "$guard_line" ] ||

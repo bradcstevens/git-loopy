@@ -41,7 +41,7 @@ SDK-pinned roster and Config drift, rather than general model ranking.
 
 ## Inputs and build
 
-The skill first loads `jev-ultrafast` and completes its preparation: an absolute
+Follow the [bundled browser setup](../skills/model-scorecard/references/browser-setup.md): an absolute
 `JEV_ULTRAFAST_HOME` that imports `jev_ultrafast.Agent` and working provider
 credentials. It also resolves the git-loopy checkout, defaulting to
 `~/code/github/bradcstevens/git-loopy` and asking for a path if absent. That

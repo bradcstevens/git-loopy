@@ -110,8 +110,8 @@ decomposition, never implementation of the whole parent in one run.
 Publish every decision the decomposition needs in the spec issue before handing
 off: the next session must be able to draft from that durable spec alone.
 
-From the repository root, check `/next`'s existing configuration test (tracker
-instructions and chain hook present), plus `git-loopy` on `PATH`:
+From the repository root, check for tracker instructions, chain hook
+configuration, and `git-loopy` on `PATH`:
 
 ```bash
 test -f docs/agents/issue-tracker.md &&

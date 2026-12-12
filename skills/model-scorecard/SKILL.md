@@ -15,7 +15,10 @@ Rebuild [`references/scorecard.md`](references/scorecard.md), the **scorecard**:
 
 ## 1. Prepare
 
-Load `jev-ultrafast` and complete its **Prepare** section: an absolute `JEV_ULTRAFAST_HOME` and working provider credentials. Resolve the git-loopy checkout — `~/code/github/bradcstevens/git-loopy` by default; ask for the path when it is absent. Its environment carries the Copilot SDK, and its Run logs and `config.toml` feed the scorecard.
+Prepare the bundled leaderboard browser runner using [Browser setup](references/browser-setup.md).
+Resolve the git-loopy checkout: `~/code/github/bradcstevens/git-loopy` by default;
+ask for the path when it is absent. Its environment carries the Copilot SDK, and
+its Run logs and `config.toml` feed the scorecard.
 
 **Done:** `JEV_ULTRAFAST_HOME` imports `jev_ultrafast.Agent`, and `<git-loopy>/git-loopy/python/.venv` exists.
 

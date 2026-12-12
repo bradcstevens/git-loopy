@@ -9,8 +9,7 @@ npx skills add bradcstevens/git-loopy-skills --skill=implement
 ## What it does
 
 `/implement` builds the spec, ticket or small change the user has selected.
-It is **user-invoked only**. [next](./next.md) can recommend it as HITL, but
-neither the router nor a chain carrier invokes it automatically.
+It is **user-invoked only**; chain carriers do not invoke it automatically.
 
 It uses [tdd](./tdd.md) at pre-agreed seams, checks the work, commits the intended
 change on the current branch, then calls [code-review](./code-review.md) with
@@ -24,7 +23,7 @@ fetched from the configured tracker and its title is stated before work begins.
 An ambiguous reference needs clarification.
 
 Before writing a GitHub ticket, implementation checks its live holders through
-next's `target-holders.py` from the caller's checkout. A foreign holder means
+setup's `scripts/target-holders.py` from the caller's checkout. A foreign holder means
 wait, coordinate or inspect its existing work; a failed lookup is a blocker.
 Local markdown and GitLab use tracker ownership plus local session/worktree
 inspection instead. These manual fallbacks do not use GitHub holder lookups

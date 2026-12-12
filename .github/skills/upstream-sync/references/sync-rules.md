@@ -5,14 +5,14 @@ rules for the upstream-sync loop; spec #85 recorded the same decisions for the f
 
 ## Scope
 
-- In scope: upstream's `engineering/` and `productivity/` buckets, and the upstream skills
-  `.github/upstream-sync.json` lists under `also_in_scope` or maps through `renames`.
+- In scope: upstream's `engineering/` and `productivity/` buckets and skills listed
+  under `also_in_scope` or linked to local counterparts through `renames`. The
+  `excluded_skills` list in `.github/upstream-sync.json` takes precedence.
 - Out of scope: the rest of `misc/` and `in-progress/`. A spec names them under *Out of Scope*;
   nothing tickets them.
-- Not synced: skills with no upstream counterpart (`set-task-models`, `sync-model-roster`,
-  `codebase-audit`, `create-readme`, `mermaid-diagrams`, `playwright-cli`, `jev-ultrafast`, the
-  `microsoft-*` skills, `design-control-loop`, `narrow-react-prop-types`, `show-me`, and any later
-  local-only skill). `/push` changes only where a ticket says so.
+- Not synced: skills with no upstream counterpart, such as `set-task-models`,
+  `sync-model-roster`, `mermaid-diagrams`, `playwright-cli`, the `microsoft-*` skills,
+  and `show-me`. `/push` changes only where a ticket says so.
 - Upstream repository machinery is never copied: changesets, publishing, bucket READMEs, `SCOPE.md`,
   `.out-of-scope/`.
 
@@ -21,11 +21,11 @@ rules for the upstream-sync loop; spec #85 recorded the same decisions for the f
 These are the only differences a synced file may keep. An evidence comment names each remaining
 hunk by one of these headings.
 
-- **Skill names.** `next` (upstream `ask-matt`), `setup-git-loopy-skills` (upstream
-  `setup-matt-pocock-skills`), and `ghcp-handoff` (upstream's `claude-handoff` re-platformed).
+- **Skill names.** `setup-git-loopy-skills` (upstream `setup-matt-pocock-skills`)
+  and `ghcp-handoff` (upstream's `claude-handoff` re-platformed).
   `handoff` keeps upstream's name and writes a portable document without launching a session.
 - **The chain overlay.** The *Record the ...* and *Owning the transition* sections, evidence
-  comments, and closing hand-offs through `/next`, plus what the chain depends on: code-review's
+  comments and explicit hand-offs, plus what the chain depends on: code-review's
   `reviewed_head` pin and `review-clean` record, and implement committing a candidate before review.
   `/push` publishes that reviewed candidate.
 - **git-loopy runner integration.** to-tickets gives each ticket `ready-for-agent`, exactly one
@@ -64,7 +64,7 @@ hunk by one of these headings.
 | Claude Code session transcripts | `~/.copilot/session-state/<id>/events.jsonl`, `/chronicle` |
 | Scheduled tasks | Copilot CLI `/every` schedules |
 | "Claude" as a harness in examples | "Copilot CLI" |
-| `/setup-matt-pocock-skills`, `/ask-matt` | `/setup-git-loopy-skills`, `/next` |
+| `/setup-matt-pocock-skills` | `/setup-git-loopy-skills` |
 
 Copilot CLI honours `disable-model-invocation` and `argument-hint`, so frontmatter carries over.
 

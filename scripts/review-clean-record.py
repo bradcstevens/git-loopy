@@ -5,7 +5,7 @@ from pathlib import Path
 from runpy import run_path
 
 
-_helper = Path(__file__).resolve().parents[1] / "skills/next/scripts/review-clean-record.py"
+_helper = Path(__file__).resolve().parents[1] / "skills/setup-git-loopy-skills/scripts/review-clean-record.py"
 _api = run_path(str(_helper))
 record = _api["record"]
 valid_head = _api["valid_head"]

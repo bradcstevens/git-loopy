@@ -145,9 +145,10 @@ names. Return their exact repository-relative paths and any unsupported tracker
 operations or missing skill dependencies. Domain files themselves are created
 lazily by `/domain-modeling`, not as empty scaffolding.
 
-Report config completion separately from chain readiness: this procedure does
-not install `/next`, scaffold its hooks, or launch git-loopy. A tracker doc alone
-does not make the Planner handoff ready.
+Report config completion separately from chain readiness. This procedure does
+not install skills, scaffold hooks, or launch git-loopy. A tracker doc alone
+does not make the Planner handoff ready. The bundled scripts support existing
+repository hooks and tracked reviews; configuration does not activate them.
 
 The user can edit `docs/agents/*.md` later or re-run setup to preview a refresh.
 Preserve local customizations rather than replacing them wholesale with seeds.

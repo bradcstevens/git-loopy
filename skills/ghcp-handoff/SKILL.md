@@ -11,7 +11,7 @@ disable-model-invocation: true
 Write a handoff summary of the current conversation so a fresh agent can continue the work. Save it to a file in the user's OS temporary directory, or a user-approved location when temporary storage is restricted. Start with a timestamp and instruct the successor to refresh branches, issues and PRs before acting.
 
 Include the destination checkout, desired outcome, unresolved gates and any
-runtime explicitly chosen by the user or resolved in a `/next` recommendation.
+runtime explicitly chosen by the user.
 Preserve configured package feeds and permission boundaries. A worktree creation
 instruction must run before edits; another session's checkout is not free space.
 
