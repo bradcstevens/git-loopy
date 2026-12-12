@@ -166,6 +166,40 @@ No Skill is added, renamed, or retired, so the catalog still has **45
 top-level Skills**, the README catalog table and both `PROMPT.md` copies are
 unchanged, and the profiles' Required and Permitted Skills are unchanged.
 
+### Catalog retirement compatibility (#1063)
+
+The front door describes commands that survive the revised catalog. The
+unchanged `d08c50a` pin still contains these historical entries; the links
+document its contents, not actions to take in the revised workflow.
+
+| Skill at the old pin | Former use |
+| --- | --- |
+| [`/codebase-audit`](https://github.com/bradcstevens/git-loopy-skills/tree/d08c50a517cb4334b6c047b88e6a03514a8fe6c1/skills/codebase-audit) | Repository audit |
+| [`/create-readme`](https://github.com/bradcstevens/git-loopy-skills/tree/d08c50a517cb4334b6c047b88e6a03514a8fe6c1/skills/create-readme) | README authoring |
+| [`/design-control-loop`](https://github.com/bradcstevens/git-loopy-skills/tree/d08c50a517cb4334b6c047b88e6a03514a8fe6c1/skills/design-control-loop) | Control-loop scaffolding |
+| [`/jev-ultrafast`](https://github.com/bradcstevens/git-loopy-skills/tree/d08c50a517cb4334b6c047b88e6a03514a8fe6c1/skills/jev-ultrafast) | Browser automation |
+| [`/narrow-react-prop-types`](https://github.com/bradcstevens/git-loopy-skills/tree/d08c50a517cb4334b6c047b88e6a03514a8fe6c1/skills/narrow-react-prop-types) | React prop cleanup |
+| [`/next`](https://github.com/bradcstevens/git-loopy-skills/tree/d08c50a517cb4334b6c047b88e6a03514a8fe6c1/skills/next) | Workflow routing |
+| [`/release`](https://github.com/bradcstevens/git-loopy-skills/tree/d08c50a517cb4334b6c047b88e6a03514a8fe6c1/skills/release) | Release publication |
+| [`/release-assessment`](https://github.com/bradcstevens/git-loopy-skills/tree/d08c50a517cb4334b6c047b88e6a03514a8fe6c1/skills/release-assessment) | Advisory packet display |
+
+Offline on 2026-12-12, the current pin and the clean, unpublished
+`80d9208e31e7ea92ed94d9a53199995cb22449a7` both passed `git_loopy.skill_candidate`.
+All seven profiles are unchanged. A local `file://` install moved between the
+two revisions, removed the retired router, and repaired a damaged Planner
+profile. Both completion hook fixtures (`test-hook-log.sh` and
+`test-chain-hook.sh`) passed against this repository's hooks; an install with
+only the legacy router stood down on both events.
+
+The clean upstream snapshot passed `test-execution-contracts.py`,
+`test-plan-handoff.py`, `test-review-clean-record.sh`, `test-chain-entry.py`,
+`test-target-holders.py`, and `test-model-scorecard.py`. Its uncommitted draft
+still passed the directory proof, but failed the first three checks: it drops
+manual conflict guidance, the spec-to-Planner handoff, and production of
+the exact-head review record. Those are upstream gaps, not a reason to bypass
+review or assign or close issues here. The pin stays unchanged until the exact
+revised commit is published and passes the [candidate proof](#judging-a-candidate-before-the-pin-moves).
+
 ---
 
 ## Acquiring it by hand
@@ -347,12 +381,10 @@ A repository still on those legacy names should accept the `git mv` migration
 that `/setup-git-loopy-skills` offers. Declining it keeps the legacy paths in
 that repository's `docs/agents/domain.md`, which the Run prompt reads first.
 
-The current catalog includes 45 Skills. `/next` handles both workflow routing
-and skill selection, replacing `/skill-router`; its skill-selection and
-phase-boundary references travel with a standalone installation. An earlier
-upgrade also adopted the upstream retirement of `/loose-ends` and the addition
-of `/sync-model-roster`, alongside the newer chain and merge-gate guidance.
-`writing-great-skills` remains retired in favor of `writing-for-agents`.
+The current pin still includes 45 top-level Skills, including commands being
+retired from the interactive catalog. Choose the task's skill directly; see the
+[manual workflow](workflow.md#where-implement-fits) and
+[completion hook migration](agents/chain-hooks.md).
 
 The installed catalog is replaced wholesale, but saved Skill policies are not
 rewritten. If a policy still enables `writing-great-skills`, use
@@ -362,20 +394,23 @@ retired name and select `writing-for-agents` only if wanted. Check custom
 [Skill-policy troubleshooting](skill-policy.md#troubleshooting) for missing-name
 diagnostics.
 
-Remove `skill-router` and `loose-ends` from saved policies and custom prompts
-as well; use `/next` for skill selection. The policy repair remains an explicit
-operator action rather than an automatic rewrite.
+Remove `skill-router`, `loose-ends`, and `build-iterated-agentic-loop` from
+saved policies and custom prompts as well. The policy repair remains an
+explicit operator action rather than an automatic rewrite.
 
-Remove `build-iterated-agentic-loop` from saved policies and custom prompts
-too; use `/design-control-loop`, which absorbed its scaffolding.
+When moving to the revised catalog, remove enabled names from the
+[retirement list](#catalog-retirement-compatibility-1063) in the affected policy
+and custom prompts. Retiring the release skills does not change
+[Promotion](releases/README.md#release-target-and-promotion) or remove the
+[assessment service](release-assessment.md).
 
 Replace `model-fit` with `set-task-models` in saved policies and custom
 prompts; the Skill was renamed, not changed.
 
 Remove `batch-grill-me` and `resolving-merge-conflicts` from saved policies and
-custom prompts. Interactive sessions may use `implement` for conflict resolution;
-in-Run profiles permit no conflict-resolution Skill. Run and Recovery instructions
-carry that procedure directly, so `implement` is no longer Required in a Run.
+custom prompts. Resolve interactive conflicts with the project's Git workflow
+and review the resolved head. Run and Recovery instructions carry their
+conflict procedure directly; no in-Run profile requires `implement`.
 
 New catalog members do not automatically enter an existing allowlist.
 `implement-spec` orchestrates an entire spec's ticket graph and `retro` needs a

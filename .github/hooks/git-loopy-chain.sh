@@ -21,8 +21,8 @@ log_invocation() {
     <<< "$payload" >/dev/null 2>&1 || :
 }
 candidates=(
-  "${COPILOT_HOME:-$HOME/.copilot}/skills/next/scripts/chain.sh"
-  "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/skills/next/scripts/chain.sh"
+  "${COPILOT_HOME:-$HOME/.copilot}/skills/setup-git-loopy-skills/scripts/chain.sh"
+  "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/skills/setup-git-loopy-skills/scripts/chain.sh"
 )
 for candidate in "${candidates[@]}"; do
   if [ -x "$candidate" ]; then

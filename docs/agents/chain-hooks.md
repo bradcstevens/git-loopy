@@ -1,20 +1,24 @@
 # Chain hooks
 
-`.github/hooks/git-loopy-chain.json` registers two hooks for `/next`, both
+`.github/hooks/git-loopy-chain.json` registers two completion hooks, both
 through the repository-relative resolver `.github/hooks/git-loopy-chain.sh`.
 `subagentStop` runs `chain.sh complete`, closing the finished chain hop in the
-per-clone `.git-loopy/` ledger. `agentStop` runs `reenter`
-(`.github/hooks/git-loopy-agent-stop.py`), which holds the parent agent open
-with "Run /next now" while a completed hop is still unrouted, and gives up on a
-hop after three unconfirmed requests.
+per-clone `.git-loopy/` ledger. `agentStop` delegates `reenter` through
+`.github/hooks/git-loopy-agent-stop.py` to ask the parent to report the outcome.
+It stops asking after three unconfirmed requests. Reporting a completion does
+not start another run.
 
-The resolver finds the `/next` script at
-`${COPILOT_HOME:-$HOME/.copilot}/skills/next/scripts/chain.sh`. If it is
-missing, the resolver reports `no chain.sh found` on stderr and exits `0`,
-rather than failing an agent that has nothing to do with the chain.
+The resolver looks for `skills/setup-git-loopy-skills/scripts/chain.sh` in
+`${COPILOT_HOME:-$HOME/.copilot}`, then in the checkout. It never falls back to
+the retired router's scripts. If neither location has an executable helper,
+the resolver reports `no chain.sh found` on stderr and exits `0`.
 `.github/hooks/git-loopy-hook-log.sh` appends every invocation, including that
-stand-down, to `.git-loopy/hook-invocations.jsonl`, so a chain that closes
-nothing still leaves a record. Copilot runs repository hooks only in trusted
-folders. All four files are written by `/setup-git-loopy-skills`; the
-`agentStop` helper is a copy of the one bundled with that Skill, so re-run it
-rather than editing the copy.
+stand-down, to `.git-loopy/hook-invocations.jsonl`. Copilot runs repository
+hooks only in trusted folders.
+
+The revised `/setup-git-loopy-skills` configures the tracker and does not
+install or repair hooks. This repository tracks its own hook files. When
+updating copied hooks in another checkout, use the revised helper paths in
+both the resolver and the `agentStop` shim; keep unrelated hooks and existing
+ledger records. Updating the pinned Run catalog alone does not update Copilot
+CLI's copy of the shared helpers.

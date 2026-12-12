@@ -221,7 +221,7 @@ CLI](https://www.skills.sh):
 npx skills add bradcstevens/git-loopy-skills -g -a github-copilot
 
 # Or just the one you want.
-npx skills add bradcstevens/git-loopy-skills --skill=next -g -a github-copilot
+npx skills add bradcstevens/git-loopy-skills --skill=tdd -g -a github-copilot
 
 # See what the catalog carries without installing anything.
 npx skills add bradcstevens/git-loopy-skills --list
@@ -284,8 +284,11 @@ copilot
 
 `/setup-git-loopy-skills` is the **entry point** for skill configuration in a new repo. Run it **before** any of the planning or implementation skills. It does two things:
 
-1. **Populates the `## Agent skills` block at the bottom of `AGENTS.md`** with concrete pointers to the per-repo config below.
+1. **Updates the `## Agent skills` block** in the selected harness instructions (`.github/copilot-instructions.md` or `AGENTS.md` in a typical Copilot checkout).
 2. **Writes `docs/agents/{issue-tracker,triage-labels,domain}.md`** — the per-repo config files every downstream skill reads to learn which issue tracker, label vocabulary, and context layout this project uses.
+
+The revised skill previews the writes for approval. It does not install
+skills, launch the Planner, or manage [existing completion hooks](agents/chain-hooks.md).
 
 Skip it and `/to-spec`, `/to-tickets`, `/triage`, `/wayfinder`,
 `/diagnosing-bugs`, `/tdd`, and `/codebase-design` may guess at the wrong
@@ -314,7 +317,7 @@ For the last two, **accepting the defaults is the right move** unless you have a
 
 ### What it writes
 
-- **`AGENTS.md` → `## Agent skills` block** (at the bottom): pointers the other skills follow to find the config below. This block is owned by the skill — don't hand-edit it the first time around.
+- **`## Agent skills` block** in the selected instruction file: pointers the other skills follow to find the config below.
 - **`docs/agents/issue-tracker.md`**: where issues live and, optionally, whether pull requests are a request surface (`PRs as a request surface: yes`).
 - **`docs/agents/triage-labels.md`**: the label vocabulary `/triage` drives.
 - **`docs/agents/domain.md`**: single- vs multi-context layout for `GLOSSARY.md` / ADRs.
@@ -359,7 +362,9 @@ record consequential decisions under `docs/adr/`. Once the
 planning context has reached shared understanding, `/to-spec` synthesizes that
 discussion and publishes the destination to the configured issue tracker. A
 spec carries the problem, solution, user stories, implementation and testing
-decisions, and explicit exclusions; `/to-tickets` then turns it into the route.
+decisions, and explicit exclusions. Pass the published spec to
+[`git-loopy plan`](../git-loopy/python/README.md#planning-git-loopy-plan),
+which uses `/to-tickets` to draft the graph for approval.
 
 ### `git-loopy/PROMPT.md`
 
@@ -368,7 +373,7 @@ Usually leave the defaults; only touch it to change skill routing or commit-mess
 Deeper tailoring — repo structure, editing `PROMPT.md`, re-running `/setup-git-loopy-skills`, the skills reference — lives in [`docs/customization.md`](customization.md).
 
 You are now set up. From here, walk the [workflow](workflow.md):
-`/grill-with-docs` (or `/wayfinder`) -> `/to-spec` -> `/to-tickets` ->
+`/grill-with-docs` (or `/wayfinder`) -> `/to-spec` -> `git-loopy plan <spec>` ->
 `/triage` -> a git-loopy Run -> human review.
 
 ---
@@ -408,15 +413,14 @@ That's the signal you skipped Part 2. Run `/setup-git-loopy-skills` now.
 `docs/agents/issue-tracker.md` doesn't exist yet — `/setup-git-loopy-skills` hasn't run for this repo. Open `copilot` interactively and run `/setup-git-loopy-skills` (if you added the First-run bootstrap directive, it auto-triggers), then re-run the loop.
 
 **`/setup-git-loopy-skills` (or any `/skillname`) isn't recognized.**
-The catalog install in Part 1 did not land in the intended scope. Re-run
-`git-loopy init --project` or `git-loopy init --global` and relaunch
-`copilot`. Note that `git-loopy init` installs the catalog **git-loopy** reads;
-a slash command you type yourself comes from Copilot CLI's own sources, so
-install it there too with
-[`npx skills add`](#13-also-give-copilot-cli-the-slash-commands).
+Check the [Copilot CLI install](#13-also-give-copilot-cli-the-slash-commands)
+and relaunch `copilot`. `git-loopy init` and `git-loopy doctor --apply` repair
+the separate catalog that git-loopy reads, not the slash commands you type.
 
 **I want to switch issue trackers, rename labels, or move to multi-context.**
-`/setup-git-loopy-skills` is idempotent — re-run it. It edits the `## Agent skills` block in place and rewrites `docs/agents/*.md`. If you've hand-edited those files substantially, diff before accepting the rewrite.
+Re-run `/setup-git-loopy-skills` to preview the changes to the existing
+`## Agent skills` block and `docs/agents/*.md`. Preserve custom instructions
+and approve only the intended edits.
 
 **Which issue trackers are supported?**
 GitHub, GitLab, local markdown, or "other" (free-form). There's no plugin to hunt for — say what you use during setup and the skill adapts. More detail lives in [`docs/customization.md`](customization.md#setup-git-loopy-skills--the-entry-point-skill).

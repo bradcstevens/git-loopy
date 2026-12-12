@@ -155,21 +155,10 @@ and ensure the compiled `git-loopy-tui` binary is available on `PATH` or placed 
 
 ## Release target and Promotion
 
-### Releasing a completed batch with `/release`
-
-The user-invoked
-[`/release` skill](https://github.com/bradcstevens/git-loopy-skills/blob/main/docs/release.md)
-operates in the repository where git-loopy completed the work. It groups all
-unreleased, integrated issue completions into one release and follows that
-project's own versioning and publication procedure. Install it in your agent from
-the external skills catalog; this does not change git-loopy's pinned Run catalog
-or add publication authority to an Agent.
-
-For this repository, `/release` promotes the existing Release target through the
-Promotion path below. It does not bump again per issue, invent a milestone, or
-bypass candidate proof. Its stable batch includes the development fragments
-since the previous stable release. Missing prerequisites are reported as blockers,
-and an already-published batch is a no-op.
+Follow the target repository's release procedure. For this repository, a human
+promotes the existing Release target through the Promotion path below. The
+stable batch includes the development fragments since the previous stable
+release; it does not require a second per-issue bump.
 
 ### Advancing the target
 

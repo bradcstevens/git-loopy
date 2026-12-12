@@ -419,6 +419,11 @@ This is **not a Run**: it creates no Run records, picks up no issue, and opens
 no SDK session. The Planner drafts a complete graph for the Loop engineer's
 approval; launching it grants no execution approval (ADR-0071).
 
+After `/to-spec` publishes a planning document, pass its issue reference or
+file path to `git-loopy plan` from the configured repository. The installed
+Planner and its `to-tickets` Skill handle the handoff; it does not need
+completion hooks or a separate planning persona.
+
 `--yolo` forwards Copilot's permission mode for this session: tools, paths and
 URLs are allowed without confirmation. Omit it to retain your harness's normal
 permission settings. It changes permissions, not the Planner's interactive

@@ -14,8 +14,8 @@ on, so it is the surface that has to say so. These guards hold the routing:
   tree is nobody's source of record, the link is already prone to naming a
   Skill that no supported install provides.
 * **The catalog table names the catalog.** Every Skill the front door lists
-  resolves in the pinned external repository, so a reader can install what
-  they just read about.
+  resolves in the pinned external repository. A retired Skill still present at
+  the pin belongs in its historical inventory, not in the front door's routes.
 * **The supported install and update flow is the external catalog's own.**
   Guidance names the `skills` CLI, and relates it to `git-loopy init` rather
   than presenting the two as alternatives to each other.
@@ -37,7 +37,11 @@ from pathlib import Path
 
 import pytest
 
-from tests.pinned_catalog import local_pinned_catalog
+from tests.pinned_catalog import (
+    documented_skill_links,
+    documented_skills_at_pin,
+    local_pinned_catalog,
+)
 
 #: The external catalog: the one source of record for git-loopy's Skills.
 SKILL_CATALOG_REPOSITORY = "bradcstevens/git-loopy-skills"
@@ -129,17 +133,6 @@ _CATALOG_SKILL_URL = re.compile(
 )
 
 
-def _documented_skills(repo_root: Path) -> dict[str, str]:
-    """Skill name -> link target, for every Skill the front door's table lists."""
-    text = (repo_root / "README.md").read_text(encoding="utf-8")
-    documented: dict[str, str] = {}
-    for line in text.splitlines():
-        row = re.match(r"\|\s*\[`/([a-z0-9-]+)`\]\(([^)]+)\)\s*\|", line)
-        if row:
-            documented[row.group(1)] = row.group(2)
-    return documented
-
-
 def test_the_front_door_documents_every_required_skill(repo_root: Path) -> None:
     """A Run cannot start without these, so the front door has to name them."""
     from git_loopy.skill_install import installed_required_skills
@@ -147,7 +140,7 @@ def test_the_front_door_documents_every_required_skill(repo_root: Path) -> None:
     required = installed_required_skills()
     assert required, "the installed profiles declare no Required Skills"
 
-    documented = _documented_skills(repo_root)
+    documented = documented_skill_links(repo_root / "README.md")
     assert documented, "no Skill table found in README.md -- the scan looks broken"
 
     missing = sorted(name for name in required if name not in documented)
@@ -161,7 +154,7 @@ def test_every_documented_skill_links_to_the_external_catalog(
     repo_root: Path,
 ) -> None:
     """The table is a route to the source of record, not a route to this tree."""
-    documented = _documented_skills(repo_root)
+    documented = documented_skill_links(repo_root / "README.md")
     assert documented, "no Skill table found in README.md -- the scan looks broken"
 
     stray = sorted(
@@ -202,17 +195,17 @@ def test_every_documented_skill_exists_in_the_pinned_catalog(
     ).skills)
     assert catalog, "the acquired catalog carries no Skills"
 
-    documented = _documented_skills(repo_root)
-    unknown = sorted(name for name in documented if name not in catalog)
+    documented = documented_skills_at_pin(repo_root, pin)
+    unknown = sorted(documented - catalog)
     assert not unknown, (
         f"documented but absent from {pin.repository} @ {pin.short_revision}, so "
         f"no supported install provides them: {unknown}"
     )
 
-    undocumented = sorted(catalog - set(documented))
+    undocumented = sorted(catalog - documented)
     assert not undocumented, (
         f"carried by {pin.repository} @ {pin.short_revision} but missing from the "
-        f"front door's table: {undocumented}"
+        f"front door's table and the historical inventory for this pin: {undocumented}"
     )
 
 
