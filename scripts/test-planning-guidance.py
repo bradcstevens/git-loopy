@@ -102,6 +102,12 @@ def emit_fixture(destination):
 
 
 class PlanningGuidanceTests(unittest.TestCase):
+    def test_wayfinder_persona_reports_the_unresolved_frontier(self):
+        persona = (ROOT / ".github/agents/wayfinder.agent.md").read_text()
+        finish = " ".join(persona.split("## Before you finish", 1)[1].split())
+        self.assertIn("report the frontier and what still blocks it, then stop", finish)
+        self.assertNotIn('Skill tool with "next"', finish)
+
     def skill(self, name):
         return (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
 

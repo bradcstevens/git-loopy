@@ -131,6 +131,7 @@ class ChainEntryTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), {
             "decision": "allow", "reason": "repository-not-found",
         })
+        self.assertLessEqual(len(helper.read_text().splitlines()), 10)
 
     def test_separate_git_dir_anchor_is_shared_with_a_linked_worktree(self):
         main = self.root / "separate"
