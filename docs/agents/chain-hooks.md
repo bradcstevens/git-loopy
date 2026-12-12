@@ -9,9 +9,11 @@ It stops asking after three unconfirmed requests. Reporting a completion does
 not start another run.
 
 The resolver looks for `skills/setup-git-loopy-skills/scripts/chain.sh` in
-`${COPILOT_HOME:-$HOME/.copilot}`, then in the checkout. It never falls back to
-the retired router's scripts. If neither location has an executable helper,
-the resolver reports `no chain.sh found` on stderr and exits `0`.
+`${COPILOT_HOME:-$HOME/.copilot}`, then in the checkout. For `subagentStop`
+only, it can fall back to the older `skills/next/scripts/chain.sh complete`
+to finish outstanding ledger entries. `agentStop` never uses that helper,
+whose re-entry would request the retired router. If an event has no
+executable helper, the resolver reports `no chain.sh found` and exits `0`.
 `.github/hooks/git-loopy-hook-log.sh` appends every invocation, including that
 stand-down, to `.git-loopy/hook-invocations.jsonl`. Copilot runs repository
 hooks only in trusted folders.

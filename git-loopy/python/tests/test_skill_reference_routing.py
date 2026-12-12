@@ -39,8 +39,8 @@ import pytest
 
 from tests.pinned_catalog import (
     documented_skill_links,
-    documented_skills_at_pin,
     local_pinned_catalog,
+    retired_skill_links_at_pin,
 )
 
 #: The external catalog: the one source of record for git-loopy's Skills.
@@ -195,7 +195,10 @@ def test_every_documented_skill_exists_in_the_pinned_catalog(
     ).skills)
     assert catalog, "the acquired catalog carries no Skills"
 
-    documented = documented_skills_at_pin(repo_root, pin)
+    routes = documented_skill_links(repo_root / "README.md").keys()
+    retired = retired_skill_links_at_pin(repo_root, pin)
+    assert not routes & retired, "retired entries must not be front-door routes"
+    documented = routes | retired
     unknown = sorted(documented - catalog)
     assert not unknown, (
         f"documented but absent from {pin.repository} @ {pin.short_revision}, so "

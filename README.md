@@ -247,7 +247,7 @@ CLI — see [`docs/skills-setup.md`](docs/skills-setup.md#13-also-give-copilot-c
 | [`/to-spec`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/to-spec) | Synthesize the agreed destination into a durable spec on the configured issue tracker. |
 | [`/to-tickets`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/to-tickets) | Slice a plan or spec into dependency-aware tracer-bullet tickets sized for focused execution. |
 | [`/triage`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/triage) | Verify issue readiness and move executable work into the `ready-for-agent` Pool. |
-| [`/implement`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/implement) | Implement a human-selected spec or ticket, commit to the current branch, and review the change. |
+| [`/implement`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/implement) | Implement a human-selected spec or ticket, or resolve an active Git conflict. Commit and review the resulting change. |
 | [`/implement-spec`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/implement-spec) | Coordinate a spec's ticket graph through worktree-isolated implementers onto one integration branch. |
 | [`/tdd`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/tdd) | Build one behavior at a time with a red-to-green vertical slice at a public seam. |
 | [`/diagnosing-bugs`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/diagnosing-bugs) | Reproduce, minimize, hypothesize, instrument, fix, and regression-test a difficult bug. |

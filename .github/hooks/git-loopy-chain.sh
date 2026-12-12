@@ -20,10 +20,16 @@ log_invocation() {
   "$logger" --event "$event" --exit-status "$exit_status" --decision "$decision" \
     <<< "$payload" >/dev/null 2>&1 || :
 }
+copilot_skills="${COPILOT_HOME:-$HOME/.copilot}/skills"
+checkout_skills="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/skills"
 candidates=(
-  "${COPILOT_HOME:-$HOME/.copilot}/skills/setup-git-loopy-skills/scripts/chain.sh"
-  "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/skills/setup-git-loopy-skills/scripts/chain.sh"
+  "$copilot_skills/setup-git-loopy-skills/scripts/chain.sh"
+  "$checkout_skills/setup-git-loopy-skills/scripts/chain.sh"
 )
+if [ "$subcommand" = "complete" ]; then
+  # Older installs can still finish ledger entries, but must not re-enter the retired router.
+  candidates+=("$copilot_skills/next/scripts/chain.sh" "$checkout_skills/next/scripts/chain.sh")
+fi
 for candidate in "${candidates[@]}"; do
   if [ -x "$candidate" ]; then
     set +e

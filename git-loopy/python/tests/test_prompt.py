@@ -30,7 +30,7 @@ import git_loopy
 from git_loopy import loop as loop_module
 from git_loopy import settings
 from git_loopy.skill_source import read_skill_source_pin
-from tests.pinned_catalog import documented_skills_at_pin
+from tests.pinned_catalog import documented_skill_links, retired_skill_links_at_pin
 
 
 def _global_env(global_home: Path) -> dict[str, str]:
@@ -311,7 +311,10 @@ def test_the_pinned_catalog_revision_is_the_one_this_repository_pins() -> None:
 def test_documented_skills_match_the_pinned_catalog_offline() -> None:
     """Keep the pinned inventory honest even without an acquired catalog."""
     repo_root = Path(__file__).resolve().parents[3]
-    assert documented_skills_at_pin(repo_root, read_skill_source_pin()) == _PINNED_CATALOG_SKILLS
+    routes = documented_skill_links(repo_root / "README.md").keys()
+    retired = retired_skill_links_at_pin(repo_root, read_skill_source_pin())
+    assert not routes & retired, "retired entries must not be front-door routes"
+    assert routes | retired == _PINNED_CATALOG_SKILLS
 
 
 def test_new_catalog_skills_have_bounded_prompt_guidance() -> None:

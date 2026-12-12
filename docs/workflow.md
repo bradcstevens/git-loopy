@@ -215,7 +215,8 @@ gate again. Autonomous execution does not outsource accountability.
 A human invokes [`/implement`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/implement)
 on a selected spec or ticket. It uses `/tdd` at agreed seams, validates and
 commits to the current branch, and runs `/code-review` against the starting
-point. Resolve any review findings before publication.
+point. An active merge, rebase, or cherry-pick conflict can also be handed to
+`/implement`; review the resolved head before publication.
 
 When ready to publish, invoke `/push` separately. It uses `/pr` for a pull
 request body when needed and leaves the merge decision to a human. For a

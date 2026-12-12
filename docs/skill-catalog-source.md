@@ -183,22 +183,12 @@ document its contents, not actions to take in the revised workflow.
 | [`/release`](https://github.com/bradcstevens/git-loopy-skills/tree/d08c50a517cb4334b6c047b88e6a03514a8fe6c1/skills/release) | Release publication |
 | [`/release-assessment`](https://github.com/bradcstevens/git-loopy-skills/tree/d08c50a517cb4334b6c047b88e6a03514a8fe6c1/skills/release-assessment) | Advisory packet display |
 
-Offline on 2026-12-12, the current pin and the clean, unpublished
-`80d9208e31e7ea92ed94d9a53199995cb22449a7` both passed `git_loopy.skill_candidate`.
-All seven profiles are unchanged. A local `file://` install moved between the
-two revisions, removed the retired router, and repaired a damaged Planner
-profile. Both completion hook fixtures (`test-hook-log.sh` and
-`test-chain-hook.sh`) passed against this repository's hooks; an install with
-only the legacy router stood down on both events.
-
-The clean upstream snapshot passed `test-execution-contracts.py`,
-`test-plan-handoff.py`, `test-review-clean-record.sh`, `test-chain-entry.py`,
-`test-target-holders.py`, and `test-model-scorecard.py`. Its uncommitted draft
-still passed the directory proof, but failed the first three checks: it drops
-manual conflict guidance, the spec-to-Planner handoff, and production of
-the exact-head review record. Those are upstream gaps, not a reason to bypass
-review or assign or close issues here. The pin stays unchanged until the exact
-revised commit is published and passes the [candidate proof](#judging-a-candidate-before-the-pin-moves).
+All seven profiles and the setup label vocabulary are unchanged. Older
+installations keep ledger completion without re-entering the retired router;
+see [completion hooks](agents/chain-hooks.md). See the #1063 change's commit
+messages for offline compatibility results. The pin stays unchanged until
+the exact revised commit is published and passes the
+[candidate proof](#judging-a-candidate-before-the-pin-moves).
 
 ---
 
@@ -408,9 +398,9 @@ Replace `model-fit` with `set-task-models` in saved policies and custom
 prompts; the Skill was renamed, not changed.
 
 Remove `batch-grill-me` and `resolving-merge-conflicts` from saved policies and
-custom prompts. Resolve interactive conflicts with the project's Git workflow
-and review the resolved head. Run and Recovery instructions carry their
-conflict procedure directly; no in-Run profile requires `implement`.
+custom prompts. Use `implement` for human-led conflict resolution and review
+the resolved head. Run and Recovery instructions carry their conflict
+procedure directly; no in-Run profile requires `implement`.
 
 New catalog members do not automatically enter an existing allowlist.
 `implement-spec` orchestrates an entire spec's ticket graph and `retro` needs a
