@@ -1104,17 +1104,17 @@ unresolvable_plan_worktree="$tmp_dir/worktree-unresolvable-plan"
 unresolvable_plan="$(
   CHAIN_TRACKER_MODE=unresolvable "$CHAIN" plan \
     --ledger "$plan_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-unresolvable-plan \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$unresolvable_plan_worktree"
 )"
 assert_plan "unresolvable target" "$unresolvable_plan" \
-  '{"decision":"decline","reason":"target-unresolvable","route":"/implement","target":"issue-unresolvable-plan","error":"GraphQL: Could not resolve to an issue or pull request with the number of issue-unresolvable-plan. (repository.issue)"}'
+  '{"decision":"decline","reason":"target-unresolvable","route":"/research","target":"issue-unresolvable-plan","error":"GraphQL: Could not resolve to an issue or pull request with the number of issue-unresolvable-plan. (repository.issue)"}'
 if [ -e "$plan_ledger" ]; then
   err "plan wrote a ledger row for an unresolvable target"
 fi
@@ -1125,33 +1125,33 @@ fi
 ambiguous_404_plan="$(
   CHAIN_TRACKER_MODE=ambiguous-404 "$CHAIN" plan \
     --ledger "$plan_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-ambiguous-404 \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$tmp_dir/worktree-ambiguous-404"
 )"
 assert_plan "ambiguous 404" "$ambiguous_404_plan" \
-  '{"decision":"decline","reason":"tracker-unavailable","route":"/implement","target":"issue-ambiguous-404","error":"HTTP 404: resource not found"}'
+  '{"decision":"decline","reason":"tracker-unavailable","route":"/research","target":"issue-ambiguous-404","error":"HTTP 404: resource not found"}'
 
 rate_limit_plan_worktree="$tmp_dir/worktree-rate-limit-plan"
 rate_limit_plan="$(
   CHAIN_TRACKER_MODE=rate-limit "$CHAIN" plan \
     --ledger "$plan_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-rate-limit-plan \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$rate_limit_plan_worktree"
 )"
 assert_plan "tracker-unavailable target" "$rate_limit_plan" \
-  '{"decision":"decline","reason":"tracker-unavailable","route":"/implement","target":"issue-rate-limit-plan","error":"HTTP 403: API rate limit exceeded for user."}'
+  '{"decision":"decline","reason":"tracker-unavailable","route":"/research","target":"issue-rate-limit-plan","error":"HTTP 403: API rate limit exceeded for user."}'
 if [ -e "$plan_ledger" ]; then
   err "plan wrote a ledger row while the tracker was unavailable"
 fi
@@ -1163,10 +1163,10 @@ missing_tracker_plan_worktree="$tmp_dir/worktree-missing-tracker-plan"
 missing_tracker_plan="$(
   CHAIN_TRACKER_BIN=/definitely-missing-git-loopy-tracker "$CHAIN" plan \
     --ledger "$plan_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-missing-tracker-plan \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
@@ -1196,10 +1196,10 @@ malformed_target_plan_worktree="$tmp_dir/worktree-malformed-target-plan"
 malformed_target_plan="$(
   CHAIN_TARGET_RESPONSE=malformed-json "$CHAIN" plan \
     --ledger "$plan_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-malformed-target-plan \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
@@ -1262,11 +1262,11 @@ fan_out_ledger="$tmp_dir/.git-loopy/fan-out-subagents.jsonl"
 list_ledger="$tmp_dir/.git-loopy/list-subagents.jsonl"
 if "$CHAIN" plan \
   --ledger "$list_ledger" \
-  --route /implement \
+  --route /research \
   --route /code-review \
   --target issue-fill-list \
   --safety AFK-safe \
-  --agent implement-agent \
+  --agent research-agent \
   --model gpt-5.6-terra \
   --effort high \
   --context-tier default \
@@ -1277,11 +1277,11 @@ then
 fi
 if "$CHAIN" plan \
   --ledger "$list_ledger" \
-  --route /implement \
+  --route /research \
   --target issue-fill-list-one \
   --target issue-fill-list-two \
   --safety AFK-safe \
-  --agent implement-agent \
+  --agent research-agent \
   --model gpt-5.6-terra \
   --effort high \
   --context-tier default \
@@ -1292,10 +1292,10 @@ then
 fi
 if "$CHAIN" plan \
   --ledger "$list_ledger" \
-  --route /implement \
+  --route /research \
   --target issue-fill-list \
   --safety AFK-safe \
-  --agent implement-agent \
+  --agent research-agent \
   --model gpt-5.6-terra \
   --effort high \
   --context-tier default \
@@ -1314,17 +1314,17 @@ for slot in $(seq 1 10); do
   fan_out_decision="$(
     "$CHAIN" plan \
       --ledger "$fan_out_ledger" \
-      --route /implement \
+      --route /research \
       --target "issue-fan-out-$slot" \
       --safety AFK-safe \
-      --agent implement-agent \
+      --agent research-agent \
       --model gpt-5.6-terra \
       --effort high \
       --context-tier default \
       --worktree "$fan_out_worktree"
   )"
   assert_plan "fan-out slot $slot" "$fan_out_decision" \
-    '{"decision":"spawn","route":"/implement","target":"issue-fan-out-'"$slot"'","agent":"implement-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$fan_out_worktree"'"}'
+    '{"decision":"spawn","route":"/research","target":"issue-fan-out-'"$slot"'","agent":"research-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$fan_out_worktree"'"}'
   "$CHAIN" reserve --parent-pid "$$" \
     --ledger "$fan_out_ledger" \
     --route implement \
@@ -1362,17 +1362,17 @@ done
 ceiling_decision="$(
   "$CHAIN" plan \
     --ledger "$fan_out_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-fan-out-eleven \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$tmp_dir/worktree-fan-out-eleven"
 )"
 assert_plan "fan-out ceiling" "$ceiling_decision" \
-  '{"decision":"decline","reason":"concurrency-limit","route":"/implement","target":"issue-fan-out-eleven"}'
+  '{"decision":"decline","reason":"concurrency-limit","route":"/research","target":"issue-fan-out-eleven"}'
 
 concurrency_ledger="$tmp_dir/.git-loopy/concurrency-subagents.jsonl"
 "$CHAIN" reserve --parent-pid "$$" \
@@ -1400,23 +1400,23 @@ fi
 concurrency_limit="$(
   CHAIN_MAX_CONCURRENCY=1 "$CHAIN" plan \
     --ledger "$concurrency_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-concurrency-candidate \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$tmp_dir/worktree-concurrency-candidate"
 )"
 assert_plan "unbound reservation concurrency" "$concurrency_limit" \
-  '{"decision":"decline","reason":"concurrency-limit","route":"/implement","target":"issue-concurrency-candidate"}'
+  '{"decision":"decline","reason":"concurrency-limit","route":"/research","target":"issue-concurrency-candidate"}'
 if CHAIN_MAX_CONCURRENCY=11 "$CHAIN" plan \
   --ledger "$concurrency_ledger" \
-  --route /implement \
+  --route /research \
   --target issue-invalid-concurrency \
   --safety AFK-safe \
-  --agent implement-agent \
+  --agent research-agent \
   --model gpt-5.6-terra \
   --effort high \
   --context-tier default \
@@ -1455,20 +1455,20 @@ if [ -z "$conflicted_before" ]; then
   err "conflicted target fixture has no unmerged entries"
 fi
 conflicted_route="$(plan /implement issue-6 AFK-safe implement-agent gpt-5.6-terra high default "$conflicted_worktree")"
-assert_plan "implement can spawn against a conflicted target" "$conflicted_route" \
-  '{"decision":"spawn","route":"/implement","target":"issue-6","agent":"implement-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$conflicted_worktree"'"}'
+assert_plan "user-only implement remains a human boundary for conflicts" "$conflicted_route" \
+  '{"decision":"decline","reason":"route-not-allowlisted","route":"/implement","target":"issue-6"}'
 if [ "$(git -C "$conflicted_worktree" ls-files --unmerged)" != "$conflicted_before" ]; then
   err "planning changed the conflicted target"
 fi
 
-hitl_route="$(plan /implement issue-6 HITL implement-agent gpt-5.6-terra high default "$tmp_dir/plan-hitl")"
+hitl_route="$(plan /research issue-6 HITL research-agent gpt-5.6-terra high default "$tmp_dir/plan-hitl")"
 assert_plan "HITL route" "$hitl_route" \
-  '{"decision":"decline","reason":"action-not-afk-safe","route":"/implement","target":"issue-6"}'
+  '{"decision":"decline","reason":"action-not-afk-safe","route":"/research","target":"issue-6"}'
 
 afk_worktree="$tmp_dir/plan-afk"
-afk_safe_route="$(plan /implement issue-6 AFK-safe implement-agent gpt-5.6-terra xhigh long_context "$afk_worktree")"
+afk_safe_route="$(plan /research issue-6 AFK-safe research-agent gpt-5.6-terra xhigh long_context "$afk_worktree")"
 assert_plan "AFK-safe route" "$afk_safe_route" \
-  '{"decision":"spawn","route":"/implement","target":"issue-6","agent":"implement-agent","model":"gpt-5.6-terra","effort":"xhigh","context_tier":"long_context","worktree":"'"$afk_worktree"'"}'
+  '{"decision":"spawn","route":"/research","target":"issue-6","agent":"research-agent","model":"gpt-5.6-terra","effort":"xhigh","context_tier":"long_context","worktree":"'"$afk_worktree"'"}'
 
 if [ -e "$plan_ledger" ]; then
   err "plan created a ledger"
@@ -1822,11 +1822,11 @@ PY
 plan_ledger="$canonical_halt_ledger"
 canonical_halted="$(
   PATH="$fake_bin:$PATH" GH_REPO=bradcstevens/git-loopy-skills \
-    plan /implement 15 AFK-safe implement-agent gpt-5.6-terra high default \
+    plan /research 15 AFK-safe research-agent gpt-5.6-terra high default \
       "$tmp_dir/plan-canonical-halted"
 )"
 assert_plan "canonical halted target" "$canonical_halted" \
-  '{"decision":"decline","reason":"target-halted","halt_reason":"no-evidence","route":"/implement","target":"15"}'
+  '{"decision":"decline","reason":"target-halted","halt_reason":"no-evidence","route":"/research","target":"15"}'
 
 canonical_failed_ledger="$tmp_dir/.git-loopy/canonical-failed-subagents.jsonl"
 python3 - "$canonical_failed_ledger" <<'PY'
@@ -1856,11 +1856,11 @@ PY
 plan_ledger="$canonical_failed_ledger"
 canonical_failed="$(
   PATH="$fake_bin:$PATH" GH_REPO=bradcstevens/git-loopy-skills \
-    plan /implement issue-15 AFK-safe implement-agent gpt-5.6-terra high default \
+    plan /research issue-15 AFK-safe research-agent gpt-5.6-terra high default \
       "$tmp_dir/plan-canonical-failed"
 )"
 assert_plan "canonical failed target" "$canonical_failed" \
-  '{"decision":"decline","reason":"target-failed","route":"/implement","target":"issue-15"}'
+  '{"decision":"decline","reason":"target-failed","route":"/research","target":"issue-15"}'
 
 if PATH="$fake_bin:$PATH" GH_REPO=bradcstevens/git-loopy-skills \
   "$CHAIN" reserve --parent-pid "$$" \
@@ -2119,17 +2119,17 @@ for resolution_failure in rate-limited unavailable; do
   canonical_resolution_failure="$(
     PATH="$fake_bin:$PATH" GH_REPO=bradcstevens/git-loopy-skills \
       CHAIN_TARGET_LOOKUP="$resolution_failure" \
-      plan /implement 60 AFK-safe implement-agent gpt-5.6-terra high default \
+      plan /research 60 AFK-safe research-agent gpt-5.6-terra high default \
         "$tmp_dir/plan-canonical-resolution-$resolution_failure"
   )"
   assert_plan "target resolution $resolution_failure" "$canonical_resolution_failure" \
-    '{"decision":"decline","reason":"target-resolution-failed","route":"/implement","target":"60","error":"'"$resolution_detail"'"}'
+    '{"decision":"decline","reason":"target-resolution-failed","route":"/research","target":"60","error":"'"$resolution_detail"'"}'
 done
 
 non_utf8_resolution="$(
   PATH="$fake_bin:$PATH" GH_REPO=bradcstevens/git-loopy-skills \
     CHAIN_TARGET_LOOKUP=non-utf8 \
-    plan /implement 60 AFK-safe implement-agent gpt-5.6-terra high default \
+    plan /research 60 AFK-safe research-agent gpt-5.6-terra high default \
       "$tmp_dir/plan-canonical-resolution-non-utf8"
 )"
 if ! python3 - "$non_utf8_resolution" <<'PY'
@@ -2328,17 +2328,17 @@ assert_plan "fan-out completion" "$refill_completion" \
 refill_decision="$(
   "$CHAIN" plan \
     --ledger "$fan_out_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-fan-out-refill \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$tmp_dir/worktree-fan-out-refill"
 )"
 assert_plan "fan-out refill after completion" "$refill_decision" \
-  '{"decision":"spawn","route":"/implement","target":"issue-fan-out-refill","agent":"implement-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/worktree-fan-out-refill"}'
+  '{"decision":"spawn","route":"/research","target":"issue-fan-out-refill","agent":"research-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/worktree-fan-out-refill"}'
 
 unbound_ledger="$tmp_dir/.git-loopy/unbound-subagents.jsonl"
 unbound_worktree="$tmp_dir/worktree-unbound"
@@ -2561,9 +2561,9 @@ git -C "$tmp_dir" worktree unlock "$tmp_dir/worktree-locked-removal"
 git -C "$tmp_dir" worktree remove --force "$tmp_dir/worktree-locked-removal"
 
 plan_ledger="$complete_ledger"
-no_evidence_target="$(plan /implement issue-no-evidence AFK-safe implement-agent gpt-5.6-terra high default "$tmp_dir/plan-no-evidence")"
+no_evidence_target="$(plan /research issue-no-evidence AFK-safe research-agent gpt-5.6-terra high default "$tmp_dir/plan-no-evidence")"
 assert_plan "no-evidence target" "$no_evidence_target" \
-  '{"decision":"decline","reason":"target-halted","halt_reason":"no-evidence","route":"/implement","target":"issue-no-evidence"}'
+  '{"decision":"decline","reason":"target-halted","halt_reason":"no-evidence","route":"/research","target":"issue-no-evidence"}'
 
 reserve_and_bind \
   --ledger "$complete_ledger" \
@@ -3772,9 +3772,9 @@ if [ ! -e "$stale_worktree" ]; then
   err "stale fixture did not create its worktree"
 fi
 
-stale_target="$(plan /implement issue-stale AFK-safe implement-agent gpt-5.6-terra high default "$tmp_dir/plan-stale")"
+stale_target="$(plan /research issue-stale AFK-safe research-agent gpt-5.6-terra high default "$tmp_dir/plan-stale")"
 assert_plan "stale target before recovery" "$stale_target" \
-  '{"decision":"decline","reason":"target-in-flight","route":"/implement","target":"issue-stale"}'
+  '{"decision":"decline","reason":"target-in-flight","route":"/research","target":"issue-stale"}'
 
 recovery_output="$("$CHAIN" recover --ledger "$recovery_ledger" --stale-after-seconds 1 --now 2026-08-22T00:05:00Z)"
 assert_plan "old in-flight run recovery" "$recovery_output" \
@@ -3804,9 +3804,9 @@ then
   err "recovery modified an in-flight run whose parent is alive"
 fi
 
-recovered_target="$(plan /implement issue-stale AFK-safe implement-agent gpt-5.6-terra high default "$tmp_dir/plan-recovered")"
+recovered_target="$(plan /research issue-stale AFK-safe research-agent gpt-5.6-terra high default "$tmp_dir/plan-recovered")"
 assert_plan "target after recovery" "$recovered_target" \
-  '{"decision":"decline","reason":"target-in-flight","route":"/implement","target":"issue-stale"}'
+  '{"decision":"decline","reason":"target-in-flight","route":"/research","target":"issue-stale"}'
 
 abandoned_run_ledger="$tmp_dir/.git-loopy/abandoned-run-subagents.jsonl"
 abandoned_run_worktree="$tmp_dir/worktree-abandoned-run"
@@ -4052,9 +4052,9 @@ then
 fi
 
 plan_ledger="$abandoned_run_ledger"
-reclaimed_abandoned_target="$(plan /implement issue-abandoned-run AFK-safe implement-agent gpt-5.6-terra high default "$tmp_dir/plan-abandoned-run")"
+reclaimed_abandoned_target="$(plan /research issue-abandoned-run AFK-safe research-agent gpt-5.6-terra high default "$tmp_dir/plan-abandoned-run")"
 assert_plan "reclaimed abandoned run target" "$reclaimed_abandoned_target" \
-  '{"decision":"spawn","route":"/implement","target":"issue-abandoned-run","agent":"implement-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/plan-abandoned-run"}'
+  '{"decision":"spawn","route":"/research","target":"issue-abandoned-run","agent":"research-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/plan-abandoned-run"}'
 
 orphan_ledger="$tmp_dir/.git-loopy/orphan-subagents.jsonl"
 orphan_worktree="$tmp_dir/worktree-orphan"
@@ -4203,17 +4203,17 @@ bash -c '
 automatic_output="$(
   CHAIN_MAX_CONCURRENCY=1 CHAIN_RESERVATION_STALE_SECONDS=3600 "$CHAIN" plan \
     --ledger "$automatic_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-automatic-candidate \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$tmp_dir/worktree-automatic-candidate"
 )"
 assert_plan "automatic orphan recovery before planning" "$automatic_output" \
-  '{"decision":"spawn","route":"/implement","target":"issue-automatic-candidate","agent":"implement-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/worktree-automatic-candidate"}'
+  '{"decision":"spawn","route":"/research","target":"issue-automatic-candidate","agent":"research-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/worktree-automatic-candidate"}'
 if [ -e "$automatic_worktree" ]; then
   err "plan did not reclaim the dead parent's worktree before checking capacity"
 fi

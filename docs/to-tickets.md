@@ -48,7 +48,7 @@ The edges are the point of the artifact. They work in two ways, depending on the
 
 | Tracker | Where the edges live | How you work them |
 | --- | --- | --- |
-| Local markdown | Text in one file per ticket under `.scratch/<feature>/issues/<NN>-<slug>.md`, numbered blockers-first | Top to bottom, by hand |
+| Local markdown | Repository-relative blocker paths in one file per ticket under `.scratch/<feature>/issues/<NN>-<slug>.md`, numbered blockers-first | Any ticket whose blockers are done, by hand |
 | A real tracker (GitHub, Linear) | Native blocking links; a sub-issue link separately records parentage | Any ticket whose blockers are done is on the **frontier** and can be grabbed |
 
 The edges live in the ticket either way. The tracker only decides whether anything can act on them in parallel. `to-tickets` produces the artifact; running it (one session at a time, or a fleet) is your job, not the skill's.
@@ -64,6 +64,21 @@ Every acceptance criterion demanding deliberate host load must state the bounds 
 ## Record the decomposition
 
 Finish publishing and labeling the whole approved graph, then verify that its saved tickets and edges match the approved breakdown. Only then post one evidence comment on the spec parent naming the tickets, or record that evidence alongside the tickets if there is no source issue. A partial graph is not a completed decomposition. Do not close or edit the parent during this session; the evidence comment is the only exception. Closing a delivered parent is later bookkeeping.
+
+Return a draft-number-to-real-URL/path table, blocker-to-dependent edges, and
+initial frontier. On partial failure, report existing IDs and missing edges so a
+retry resumes instead of duplicating tickets.
+Tickets are staged without executable roles until the graph's saved edges have
+been verified, preventing pickup of an incompletely wired dependent.
+
+## Tracker limits
+
+Parallel safety requires explicit human approval per ticket. Native parentage
+and blocking are separate relationships. A known unsupported capability uses an
+approved tracker-specific body fallback; an API permission or network failure is
+a blocker, not proof of no support. GitLab Free blocking and local markdown do
+not establish native-edge support. Custom tracker instructions do not establish
+git-loopy Planner or runner support.
 
 ## The wide-refactor exception
 

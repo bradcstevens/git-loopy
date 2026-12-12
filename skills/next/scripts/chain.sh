@@ -39,7 +39,7 @@ usage:
 
 A PID-less ledger lock is recoverable after CHAIN_LOCK_STALE_SECONDS (default: 300).
 ROUTE is a slash-command name and carries its leading slash. The allowlist is
-/implement, /code-review, /research, and /push; a bare
+/code-review, /research, and /push; /implement is user-invoked only. A bare
 name such as "implement" is not a route and plan declines it as
 route-not-allowlisted.
 --parent-pid names the running process whose death orphans the reservation, which
@@ -68,7 +68,7 @@ EOF
 ledger="${CHAIN_LEDGER:-}"
 claim_recovery="$script_dir/claim-recovery.py"
 target_identity="$script_dir/target-identity.py"
-review_clean_record="$script_dir/../../../scripts/review-clean-record.py"
+review_clean_record="$script_dir/review-clean-record.py"
 tracker_failure="$script_dir/tracker_failure.py"
 tracker_bin="${CHAIN_TRACKER_BIN:-gh}"
 lock_dir=""
@@ -623,7 +623,7 @@ concurrency_limit() {
 
 allowlisted_route() {
   case "$1" in
-    /implement|/code-review|/research|/push) return 0 ;;
+    /code-review|/research|/push) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -981,6 +981,12 @@ gate() {
 
   [ -n "$pull_request" ] && [ -n "$ticket" ] || usage
   [[ "$pull_request" =~ ^[1-9][0-9]*$ ]] && [[ "$ticket" =~ ^[1-9][0-9]*$ ]] || usage
+
+  if [ ! -r "$review_clean_record" ]; then
+    printf '{"decision":"refuse","pull_request":"%s","reason":"review-clean-helper-unavailable"}\n' \
+      "$pull_request"
+    return 2
+  fi
 
   local -a gh_args=(pr view "$pull_request")
   [ -z "$repo" ] || gh_args+=(--repo "$repo")

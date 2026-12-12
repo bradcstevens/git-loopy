@@ -65,7 +65,7 @@ Completion criterion: you can name the repo's package manager, install command, 
 
 This is an interview. Work through each component below, proposing options grounded in Phase A and surfacing trade-offs rather than mandating any choice. Record the decisions as you go.
 
-1. **Set point and scope.** Begin with a focused `/grilling` interview about the property to drive, its target, and the boundaries for files the loop may change or only read. Bring repo-grounded options from Phase A; use the grill's one-question-at-a-time rounds and stop once the target and scope are settled. Examples include an invariant ("no procedures use the old pattern"), a threshold ("test coverage ≥ X in these packages"), or a direction ("reduce occurrences each run"). Carry the settled answers into the remaining design; do not reopen them without new evidence.
+1. **Set point and scope.** Begin with a focused `/grilling` interview about the property to drive, its target, and the boundaries for files the loop may change or only read. Bring repo-grounded options from Phase A; use the grill's frontier rounds (ask the questions whose prerequisites are settled, then wait for answers) and stop once the target and scope are settled. Examples include an invariant ("no procedures use the old pattern"), a threshold ("test coverage ≥ X in these packages"), or a direction ("reduce occurrences each run"). Carry the settled answers into the remaining design; do not reopen them without new evidence.
 
    Use `/domain-modeling` alongside the interview only when project-specific vocabulary blocks a decision or a resolved term belongs in the project's `GLOSSARY.md`. General control-theory terms do not by themselves warrant a domain-modeling session.
 

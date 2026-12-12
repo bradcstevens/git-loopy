@@ -9,7 +9,9 @@ disable-model-invocation: false
 
 This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know.
 
-The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/setup-git-loopy-skills`.
+Read `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, and
+`docs/agents/domain.md`. If tracker or label instructions are absent, stop and
+tell the user to run `/setup-git-loopy-skills`. Use mapped triage strings.
 
 ## Process
 
@@ -19,7 +21,7 @@ The issue tracker and triage label vocabulary should have been provided to you. 
 
 Check with the user that these seams match their expectations.
 
-3. Write the spec using the template below, then publish it to the project issue tracker. A spec is a **planning document**, not work: apply the planning-document triage role, `ready-for-human`. Never apply `ready-for-agent`: an AFK runner refuses a planning document at pickup, so the label would only mint a candidate it re-excludes every iteration and a human has to strip by hand. The tickets sliced out of the spec are what carry `ready-for-agent`, and `/to-tickets` applies it to each of them.
+3. Write the spec using the template below, then publish it to the project issue tracker. A spec is a **planning document**, not work: apply the planning-document triage role, `ready-for-human`. Never apply `ready-for-agent`: an AFK runner refuses a planning document at pickup, so the label would only mint a candidate it re-excludes every iteration and a human has to strip by hand. Title it `Spec: <feature>` so consumers recognize the artifact. Use `.scratch/<feature-slug>/spec.md` for local markdown. Read back the saved body and role, and return its issue URL or repository-relative path before handoff.
 
 ### Bound deliberate host load
 
@@ -96,7 +98,8 @@ next session, human or agent, reads the same answer you did.
 
 **Only record after the spec is durably published.** Post one short evidence comment on that
 issue describing what this transition changed and what it came from
-(`gh issue comment <spec-issue> --body "..."`). Name the successor selected by the
+(`gh issue comment <spec-issue> --body "..."` on GitHub; use the configured note
+operation or append under `## Comments` locally). Name the successor selected by the
 **Decomposition handoff** below, with the published spec issue as its target.
 
 A published spec is a **specification artifact**, not an executable ticket. Its successor is
@@ -116,12 +119,23 @@ test -f .github/hooks/git-loopy-chain.json &&
 command -v git-loopy >/dev/null 2>&1
 ```
 
-If the check succeeds, close by giving the human `git-loopy plan <spec>` with
-`<spec>` replaced by the published spec issue URL. This starts a **fresh,
+This probe detects a possible git-loopy installation, not tracker compatibility.
+Confirm the configured tracker and spec identifier are supported by that installed
+Planner using its local help/configuration. If support is unknown or absent,
+report the limit and offer the human the `/to-tickets` fallback; obtain approval
+before switching. A local spec path is not a GitHub issue URL.
+
+If the check succeeds and the tracker is supported, close by giving the human `git-loopy plan <spec>` with
+`<spec>` replaced by the published identifier accepted by that Planner (the full
+issue URL for GitHub). This starts a **fresh,
 interactive Planner session** in this repository; git-loopy selects its runtime
 through planning Routing. Stop here rather than decomposing in this conversation
 or launching an AFK subagent. A launch failure is a blocker to report, not a
 reason to silently switch to same-session decomposition.
 
-Otherwise, continue in this conversation. Call the Skill tool with "to-tickets"
-on the spec issue, preserving the non-git-loopy flow.
+If the file/PATH check fails, continue in this conversation. Call the Skill tool with "to-tickets"
+on the published spec identifier, preserving the non-git-loopy flow. Verify that
+the skill is available first; if absent, return the spec identifier and report
+the missing dependency. Handing off does not approve the ticket graph: decomposition
+still requires the human's review. If the check passed but tracker support did
+not, use the explicit approval branch above rather than silently falling through.

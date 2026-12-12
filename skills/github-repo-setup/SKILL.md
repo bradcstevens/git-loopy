@@ -1,6 +1,9 @@
 ---
 name: github-repo-setup
 description: Scaffold a project and publish its initial GitHub repository.
+model: gpt-6.1-sol
+effort: low
+context: 272K
 disable-model-invocation: true
 ---
 

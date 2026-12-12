@@ -10,8 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Call the Skill tool with "model-scorecard" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/model-scorecard/SKILL.md) instead.
+Read and follow [SKILL.md](../../skills/model-scorecard/SKILL.md). Outside this repository, read the installed `model-scorecard/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

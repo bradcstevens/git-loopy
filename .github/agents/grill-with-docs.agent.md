@@ -10,8 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Call the Skill tool with "grill-with-docs" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/grill-with-docs/SKILL.md) instead.
+Read and follow [SKILL.md](../../skills/grill-with-docs/SKILL.md). Outside this repository, read the installed `grill-with-docs/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

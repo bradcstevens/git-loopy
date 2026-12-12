@@ -1,6 +1,9 @@
 ---
 name: code-review
 description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
+model: claude-opus-5.5
+effort: high
+context: 200K
 ---
 
 Two-axis review of the changes since a fixed point the user supplies:
@@ -18,9 +21,26 @@ The issue tracker should have been provided to you. If not, tell the user to run
 
 Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
 
-The diff is `git diff --merge-base <fixed-point>` plus the untracked files (`git ls-files --others --exclude-standard`). List the commits with `git log <fixed-point>..HEAD --oneline`.
+Resolve the fixed point to a commit and capture the candidate before dispatch:
 
-Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
+```bash
+fixed_point="$(git rev-parse --verify '<fixed-point>^{commit}')"
+reviewed_head="$(git rev-parse HEAD)"
+git diff "$fixed_point...$reviewed_head"
+git log "$fixed_point..$reviewed_head" --oneline
+```
+
+Replace `<fixed-point>` with the supplied ref. If a candidate SHA was supplied,
+verify it equals `reviewed_head`. Pass the resolved SHAs to both reviewers, so a
+moving branch name cannot change the comparison mid-review.
+
+For an explicitly requested work-in-progress review, also inspect staged,
+unstaged and untracked files (`git diff HEAD` and
+`git ls-files --others --exclude-standard`). Report it as work-in-progress;
+uncommitted content cannot earn a head-only clean record.
+
+A bad ref or no changes across the selected review mode fails before spawning
+reviewers. Untracked files count as changes in work-in-progress mode.
 
 ### 2. Identify the spec source
 
@@ -73,11 +93,49 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
+For Microsoft changes, have the relevant reviewer verify them once. Call the Skill tool with "microsoft-docs" for documented behavior and limits. Call the Skill tool with "microsoft-code-reference" for SDK calls or examples. Cite the primary sources with the findings.
+
 ### 5. Aggregate
 
 Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
 
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
+
+### 6. Record the reviewed candidate
+
+A caller's **read-only** review returns the fixed point, reviewed head, both
+reports and checks to that caller. Both reviewers inherit this boundary: inspect
+only, without modifying files, refs or tracker state, and invoke no successor.
+
+Otherwise, before publishing evidence, capture
+`current_head="$(git rev-parse HEAD)"`; it must equal the captured `reviewed_head`.
+If reviewing a published PR head, read
+`gh pr view <pr-number> --json headRefOid --jq .headRefOid` and require that head
+to match too. A changed head makes the report stale: return the old SHA and
+findings without certifying the new head. If the request names a local candidate,
+review that commit instead. A PR on the same branch may still point to the old
+commit; cite it as context, not as the reviewed head.
+
+Only a fully reviewed committed candidate with both axes complete and no
+blocking findings earns clean evidence. A skipped Spec axis or work-in-progress
+review is incomplete, not clean. For a tracked clean candidate, locate the
+installed `next` skill directory as `NEXT_SKILL_DIR` without invoking the
+router. When working in the skills source checkout, use `skills/next/`.
+Include the canonical output of
+`python3 "$NEXT_SKILL_DIR/scripts/review-clean-record.py" emit "$reviewed_head"`
+in the evidence comment. If the helper is missing or cannot emit, return the
+findings, report `review-clean-helper-unavailable` and stop the clean handoff.
+
+Post one evidence comment through the configured tracker, with the fixed
+point, exact reviewed SHA, findings, checks, and verdict. If the candidate is
+local, say that publication is pending. Without a ticket, return the evidence
+to the user instead.
+
+Name `/push` as the succeeding skill for a clean candidate. With findings,
+recommend `/implement` (HITL), carrying the fixed point, candidate and findings;
+that user-only skill is invoked by the human. Every changed candidate needs its
+own review. The chain carrier returns after recording; its completion lets the
+router refresh state rather than recursively launching another route.
 
 ## Why two axes
 

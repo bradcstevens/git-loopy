@@ -36,7 +36,8 @@ The line between `research` and `grill-with-docs` is the **shelf life of what co
 
 The reading runs as a **background agent**. You keep working while it follows each claim to its primary source, writes one Markdown file, and reports back. Research is legwork you delegate, not thinking you outsource. You get a document to grill, plan, or design against, and you still make the decision.
 
-Nothing stops the background agent from spawning another background agent of its own. This is the skill's best-documented problem.
+The assigned researcher does the reading directly. A chain or Wayfinder researcher
+does not spawn another researcher for the same question.
 
 The repo decides where the file goes, not the skill. It follows whatever convention already exists for notes. If there is none, it picks a sensible place and tells you where. It writes one file per run.
 
@@ -58,12 +59,6 @@ leave the question open for another research session.
 
 ## Common questions
 
-**It spawned a second research agent. Is that meant to happen?**
-
-No. This is an open upstream bug, [mattpocock/skills#530](https://github.com/mattpocock/skills/issues/530). The skill tells its caller to spin up a background agent but does not restrict the agent type. A `general-purpose` agent with delegation tools and the same instructions can follow them again. One reporter measured a single research task costing roughly 450k [tokens](https://www.aihero.dev/ai-coding-dictionary/token) across three overlapping runs, and the duplicate finished half an hour later where the user could not see it. The failure is not specific to one harness; users also confirmed nesting in Codex with GPT-5.6-sol. The pinned upstream skill has no shipped fix. Users have patched their installed copy to tell an agent that is already a [subagent](https://www.aihero.dev/ai-coding-dictionary/subagent) to do the work itself. That helps, but it is only an instruction, not a structural fix. In Copilot CLI, respect the caller's delegation limits and watch the background task list.
-
-The opposite failure also happens. If your own global instructions forbid an agent from re-delegating work, the background agent declines the task, and the skill does nothing without telling you.
-
 **Where should the file live, and should I commit it?**
 
 The skill puts the file where the repo already keeps notes. Upstream leaves retention to the caller, and its community favours keeping ADRs rather than stale research files. This fork's transition overlay needs durable evidence: directly owned tickets commit the findings, and nested research returns the commit and branch carrying them. Use the repo's convention or a throwaway research branch, not an uncommitted file that the next session cannot read. Keep the date and scope visible; facts can go stale even when their pointer remains valid.
@@ -82,11 +77,16 @@ You can, and a two-line prompt saying exactly that was the practice this skill r
 
 **When does it stop reading?**
 
-The skill has no stopping criterion. This shows up as two complaints that look opposite but have the same cause: agents that go far too deep, and agents that cover a topic broadly but miss the one detail that mattered. One practitioner put it as "deep-research skills are a bit too deep sometimes. And telling an agent to research usually results in missing crucial details." You have to set the scope. A narrow, answerable question (one API, one behaviour, one version claim) comes back far better than "research X".
+Stop when the brief's question is answered by primary sources or you can name
+the specific gap that prevented an answer. A narrow question about one API,
+behaviour or version is easier to verify than "research X".
 
 **`/wayfinder` created research tickets. Do I resolve those myself?**
 
-No, it now fires them for you. In the unreleased changes since v1.1, a charting session spawns one `/research` subagent per research ticket and runs them in parallel. Each one records its findings on a throwaway `research/<name>` branch, with a [context pointer](https://www.aihero.dev/ai-coding-dictionary/context-pointer) from the ticket. Research tickets are the one exception to wayfinder's one-ticket-per-session rule, because they are [AFK](https://www.aihero.dev/ai-coding-dictionary/afk): nothing waits on you. One known problem: deleting the branch later breaks the context pointers in the tickets.
+Wayfinder delegates only the approved, unblocked, unassigned research tickets.
+Each such researcher records its findings on a throwaway `research/<name>`
+branch, with a pointer from the ticket and map. Blocked tickets wait for their
+prerequisites; keep a cited branch while its pointer is still needed.
 
 ## It's working if
 

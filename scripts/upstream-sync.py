@@ -134,9 +134,9 @@ _REVIEW_RECORD: list = []
 
 
 def review_record():
-    """scripts/review-clean-record.py, the single source of the record's shape."""
+    """Use the same exact-head receipt helper as the installed chain."""
     if not _REVIEW_RECORD:
-        path = REPO_ROOT / "scripts" / "review-clean-record.py"
+        path = REPO_ROOT / "skills/next/scripts/review-clean-record.py"
         spec = importlib.util.spec_from_file_location("review_clean_record", path)
         module = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
@@ -1122,7 +1122,9 @@ def install_catalog(repo_root: Path, copilot_home: Path) -> list:
             shutil.rmtree(target)
         shutil.copytree(skill, target)
         installed.append(skill.name)
-    record = repo_root / "scripts" / "review-clean-record.py"
+    record = repo_root / "skills/next/scripts/review-clean-record.py"
+    if not record.is_file():
+        record = repo_root / "scripts" / "review-clean-record.py"
     if record.is_file():
         (copilot_home / "scripts").mkdir(parents=True, exist_ok=True)
         shutil.copy2(record, copilot_home / "scripts" / record.name)

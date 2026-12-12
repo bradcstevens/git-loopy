@@ -10,30 +10,37 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ChiefOfStaffTests(unittest.TestCase):
-    def test_model_invoked_coordinator_uses_copilot_background_agents(self):
+    def test_user_invoked_coordinator_delegates_and_retains_dated_sources(self):
         skill = ROOT / "skills/chief-of-staff"
         text = (skill / "SKILL.md").read_text(encoding="utf-8")
         frontmatter = text.split("---", 2)[1]
-        self.assertNotIn("\ndisable-model-invocation: true\n", frontmatter)
+        self.assertIn("\ndisable-model-invocation: true\n", frontmatter)
         metadata = (skill / "agents/openai.yaml").read_text(encoding="utf-8")
-        self.assertNotIn("  allow_implicit_invocation: false\n", metadata)
+        self.assertIn("  allow_implicit_invocation: false\n", metadata)
         for instruction in (
-            "Tactical: how do I complete the immediate task?",
-            "Strategic: how do I modify the environment",
-            "Copilot CLI `/every`",
-            "suggest recurring schedules",
-            "All work should be done in subagents.",
-            "Copilot CLI background `task` agents",
-            "`mode: \"background\"`",
+            "background subagent started with a fresh context window",
             "**context pointers**",
-            "**pit of success**",
-            "**data sources**",
-            '**"no workarounds"**',
+            "agree a location with the user before the first write",
+            "`index.md` lists every page",
+            "Date every claim",
+            "cite the commit",
+            "read `index.md` and the pages it points to",
+            "Every change to your own setup and tools starts as an offer.",
         ):
             with self.subTest(instruction=instruction):
                 self.assertIn(instruction, text)
 
-    def test_documented_slash_command_is_published_in_the_index(self):
+    def test_procedure_pointers_resolve_and_retro_keeps_the_selected_session(self):
+        skill = ROOT / "skills/chief-of-staff"
+        text = (skill / "SKILL.md").read_text(encoding="utf-8")
+        for pointer in re.findall(r"`(\.\./[^`]+/SKILL\.md)`", text):
+            with self.subTest(pointer=pointer):
+                self.assertTrue((skill / pointer).is_file())
+        self.assertIn("selected subagent's session ID", text)
+        self.assertIn("a task-agent ID alone is not a session ID", text)
+        self.assertIn("follow **After friction** before changing the environment", text)
+
+    def test_catalog_matches_the_coordinator_and_wiki_contract(self):
         docs = (ROOT / "docs/chief-of-staff.md").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"^## (.+)$", docs, re.MULTILINE), [
             "What it does",
@@ -42,12 +49,11 @@ class ChiefOfStaffTests(unittest.TestCase):
             "Where it fits",
         ])
         self.assertIn("--skill=chief-of-staff", docs)
-        self.assertIn("`/every`", docs)
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn(
-            "| [chief-of-staff](docs/chief-of-staff.md) | automatic |",
-            readme,
-        )
+        self.assertIn("user-invoked, not automatically selected", docs)
+        self.assertIn("`index.md`", docs)
+        self.assertIn("repository and commit", docs)
+        self.assertIn("remain offers until you accept", docs)
+        self.assertNotIn('`mode: "background"`', docs)
 
 
 if __name__ == "__main__":

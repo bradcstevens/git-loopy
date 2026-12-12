@@ -80,9 +80,10 @@ the `az` verification commands in `/az-mcaps-resource-deployment`.
 The full toolset on a high-capability model, in a separate context window. Use it when the work is
 genuinely multi-step and you want your own conversation to stay clean.
 
-`/implement` is the canonical passenger — take a spec or a ticket and build it, tests and review
-pass included. `/handoff` exists specifically to launch it this way: it takes the prompt and sized
-runtime that `/next` produced and fires it as a background agent.
+`/implement` takes a spec or ticket and builds a tested candidate after a human invocation.
+It can delegate bounded work, but a generic agent does not start that route.
+`/ghcp-handoff` launches a detached Copilot session on request. `/handoff` only writes
+the portable summary.
 
 **Also rides here:** `/prototype` (throwaway by definition, so a disposable context suits it),
 `/wizard`, `/create-readme`, and per-issue `/triage` once a human has settled the category.
@@ -92,17 +93,16 @@ runtime that `/next` produced and fires it as a background agent.
 [ADR-0001](../adr/0001-in-session-subagents-for-the-next-loop.md) triggers the next `/next` from
 `subagentStop`, so a route spawned as `general-purpose` would finish silently and stall the chain
 after one hop. The chain instead uses one of the custom agents below, which emit. Reach for
-`general-purpose` when you are delegating `/implement` by hand.
+`general-purpose` for bounded work inside an already authorized task.
 
 ## Custom chain agents
 
-These are the in-session carriers for the four allowlisted routes. Each invokes the named skill,
+These are the in-session carriers for the three allowlisted routes. Each follows the named skill,
 emits `subagentStop`, and deliberately leaves model, reasoning effort, and context tier to `/next`
-at spawn time.
+at spawn time. The older `implement-agent` no longer owns that transition.
 
 | Route | Custom agent (`agent_type`) | Invoked skill |
 | --- | --- | --- |
-| `/implement` | `implement-agent` | `/implement` |
 | `/code-review` | `code-review-agent` | `/code-review` |
 | `/research` | `research-agent` | `/research` |
 | `/push` | `push-agent` | `/push` |
@@ -178,11 +178,9 @@ its answer in front of you.
 
 **Side-effecting or state-bound.** `/setup-git-loopy-skills` configures the repo once.
 
-Publication and conflict resolution may run through the `/next` chain as `/push`
-and `/implement` — see [ADR-0001](../adr/0001-in-session-subagents-for-the-next-loop.md). The chain
-spawns a route only when it is marked **AFK-safe**, meaning the target is fully specified and needs
-no further judgment, which is a narrower guarantee than refusing every publication outright.
-Delegating either one *outside* that gate is still wrong.
+Publication may run through the `/next` chain as `/push` when it is **AFK-safe**: the target
+is fully specified and needs no further judgment. Conflict resolution is part of the
+user-invoked `/implement` skill, which the chain does not spawn.
 
 
 Reference skills — `/mermaid-diagrams`, `/writing-for-agents`, `/domain-modeling`'s vocabulary —
@@ -201,8 +199,9 @@ are read into whatever session needs them rather than dispatched anywhere.
 | `/diagnosing-bugs` | `task` (+ `explore`) | Loop in agent, hypotheses in main |
 | `/domain-modeling` | — (`explore` to harvest terms) | Main session |
 | `/grill-me`, `/grill-with-docs`, `/grilling` | — (`explore`, `research` for facts) | Main session |
-| `/handoff` | `general-purpose` | Background — it is the launcher |
-| `/implement` | `general-purpose`; `implement-agent` when chain-spawned | Background |
+| `/handoff` | — | Main session; writes a portable context document |
+| `/ghcp-handoff` | — | Explicitly starts a separate Copilot CLI session |
+| `/implement` | — | User-invoked; may delegate bounded independent work |
 | `/implement-spec` | `general-purpose` per ticket and per merge (+ `explore`) | Background, frontier in parallel |
 | `/improve-codebase-architecture` | `explore` | Parallel threads |
 | `/loop-me` | — | Main session |

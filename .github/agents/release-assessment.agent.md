@@ -10,8 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Call the Skill tool with "release-assessment" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/release-assessment/SKILL.md) instead.
+Read and follow [SKILL.md](../../skills/release-assessment/SKILL.md). Outside this repository, read the installed `release-assessment/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

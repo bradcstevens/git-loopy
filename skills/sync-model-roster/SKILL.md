@@ -123,13 +123,15 @@ forward it; the capture must advertise it.
 Run the focused proof:
 
 ```bash
-uv run --project git-loopy/python --all-extras python -m pytest -q \
+uv run --project git-loopy/python --no-sync python -m pytest -q \
   git-loopy/python/tests/test_conformance.py
-uv run --project git-loopy/python --all-extras ruff check \
+uv run --project git-loopy/python --no-sync ruff check \
   git-loopy/python/git_loopy/config.py \
   git-loopy/python/tests/test_conformance.py
 ```
 
+Use the prepared environment for these checks. If pytest or ruff is missing,
+report that prerequisite instead of syncing dependencies as part of the proof.
 Use the repository's broader Python feedback loop when another changed surface
 requires it.
 

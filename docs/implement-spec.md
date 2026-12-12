@@ -18,7 +18,7 @@ It reads the tickets as a **task graph**, not a list. Blocking edges decide what
 
 Copilot execution respects the harness limit and caps the run at ten in-flight subagents, including exploration and mergers. Additional ready tickets wait for a slot.
 
-Here, landing means integration, not merging to the default branch. Each ticket gets an evidence comment naming its merge commit. The spec gets one evidence comment with the integration branch or draft PR, review outcome and cleanup results, then the run routes through `/next`.
+Here, landing means integration, not merging to the default branch. Each ticket gets an evidence comment naming its merge commit. The spec gets one evidence comment with the integration branch or draft PR, review outcome and cleanup results, then the run recommends a human invocation of `/next`.
 
 ## When to reach for it
 
@@ -97,7 +97,7 @@ The orchestrator inventories everything it creates, including merger, exploratio
 - A ticket starts as soon as its last blocker lands and passes checks on the integration branch, not when the whole run ends.
 - Every ticket's trace shows `tdd` running, with a failing test before the code.
 - Merges into the integration branch are serialized, checked, and recorded by SHA in per-ticket evidence comments.
-- The run ends with one integration deliverable, one spec evidence comment and a route through `/next`; cleanup removes run-owned artifacts or explicitly reports what could not safely be removed.
+- The run ends with one integration deliverable, one spec evidence comment and a `/next` recommendation; cleanup removes run-owned artifacts or explicitly reports what could not safely be removed.
 
 ## Where it fits
 

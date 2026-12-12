@@ -1,6 +1,8 @@
 ---
 name: chief-of-staff
 description: Delegate the work to fresh subagents and remember what it taught you in a dated wiki, so the next session picks up the thread.
+model: auto
+effort: max
 disable-model-invocation: true
 ---
 
@@ -20,7 +22,7 @@ When a task plainly recurs, offer the user a recurring job for it, harness-permi
 
 Some procedures you delegate live in other skills, installed beside this one. To run one, read its `SKILL.md` at the path below, relative to this skill's directory, and follow it.
 
-- **Retro** (`../retro/SKILL.md`): run a retro on about one in five of your subagents' sessions, including those an `implement-spec` run dispatches. Pick first the ones where something went wrong. In place of retro's last step, decide yourself which candidates are worth pursuing, then pursue them.
+- **Retro** (`../retro/SKILL.md`): run a retro on about one in five of your subagents' sessions, including those an `implement-spec` run dispatches. Pick first the ones where something went wrong. Pass the selected subagent's session ID and readable log or transcript; a task-agent ID alone is not a session ID. If that source is unavailable, report the gap rather than reviewing the coordinator's session instead. Choose which candidates are worth offering, then follow **After friction** before changing the environment.
 - **Large chunks of work**: write a spec with `../to-spec/SKILL.md`, break it into tickets with `../to-tickets/SKILL.md`, publish both to the issue tracker, then implement them with `../implement-spec/SKILL.md`.
 
 ## Remember

@@ -1,6 +1,9 @@
 ---
 name: diagnosing-bugs
 description: Diagnosis loop for hard bugs and performance regressions. Use when the user says "diagnose"/"debug this", or reports something broken/throwing/failing/slow.
+model: claude-opus-5.5
+effort: xhigh
+context: 1050K
 ---
 
 # Diagnosing Bugs
@@ -48,7 +51,21 @@ A 30-second flaky loop is barely better than no loop; a 2-second deterministic o
 
 ### Non-deterministic bugs
 
-The goal is not a clean repro but a **higher reproduction rate**. Loop the trigger 100×, parallelise, add stress, narrow timing windows, inject sleeps. A 50%-flake bug is debuggable; 1% is not, so keep raising the rate until it's debuggable.
+Prefer pinned timing and deterministic fixtures before adding load. If they
+are not enough, increase the reproduction rate only within the shared-host
+bounds below. A rare failure is not permission to saturate the host.
+
+#### Shared-host bounds
+
+Deliberate load is stress, CPU burners, or extra copies beyond the command's
+own runner. Ordinary feedback loops declared in `AGENTS.md` are not deliberate load.
+They inherit the Run's Host yield policy and run to completion with cleanup.
+
+- On macOS use `taskpolicy -c utility <command>` for deliberate load. `nice` is not a substitute. If the clamp cannot be applied, skip the load.
+- Run at most about 2x the logical CPUs, counting child workers and extra command copies. Name the ceiling before running.
+- Give each invocation the issue's wall-clock cap, otherwise 30 minutes. A cutoff is **inconclusive**, never a pass.
+- Never escalate beyond these bounds or raise inherited priority. Record the observations and stop.
+- All processes started by the diagnosis are reaped, including descendants, after success, failure, or interruption. Use `pgrep` to check survivors, establish ownership before ending a process by PID, and report any survivor you cannot attribute. This cleanup also applies to ordinary feedback loops.
 
 ### When you genuinely cannot build a loop
 

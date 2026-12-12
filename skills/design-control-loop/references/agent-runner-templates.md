@@ -4,10 +4,10 @@ The actuator is the GitHub Copilot CLI (`copilot`) run headless with `-p`. The s
 
 ## Run it locally first
 
-Run the actuator by hand against a controller-selected target before it goes into a workflow. Source `git-loopy.env` (repo root of git-loopy-skills) to inherit the pinned `GIT_LOOPY_MODEL`, `GIT_LOOPY_EFFORT`, and `GIT_LOOPY_CONTEXT`; local runs use your signed-in `copilot` session, so no secret is needed.
+Run the actuator by hand against a controller-selected target before it goes into a workflow. If a git-loopy-skills checkout is available, resolve its `git-loopy.env` by absolute path to inherit `GIT_LOOPY_MODEL`, `GIT_LOOPY_EFFORT`, and `GIT_LOOPY_CONTEXT`. An installed skill does not imply that file exists in the target repository. Otherwise use the model, effort, and context agreed in Phase B directly in the flags below. Local runs use your signed-in `copilot` session, so no secret is needed.
 
 ```bash
-source git-loopy.env
+source "<git-loopy-skills-checkout>/git-loopy.env"
 copilot -p "$(cat /tmp/agent-prompt.md)" \
   --model "$GIT_LOOPY_MODEL" \
   --reasoning-effort "$GIT_LOOPY_EFFORT" \

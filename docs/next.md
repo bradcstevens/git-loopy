@@ -61,9 +61,12 @@ at `/to-spec`; git-loopy routes by the destination instead.
 
 A spec without executable tickets routes to `git-loopy plan <spec>` when
 `docs/agents/issue-tracker.md` and `.github/hooks/git-loopy-chain.json` exist and
-`git-loopy` is on `PATH`. Otherwise the decomposition route remains `/to-tickets`
-in the current conversation; missing repository configuration still gates on
-setup first.
+`git-loopy` is on `PATH`, and the installed Planner's help/configuration confirms
+the configured tracker and spec identifier are supported. Otherwise name the
+limit and obtain approval for `/to-tickets` in the current conversation, checking
+that fallback is installed. Only missing tracker instructions gate on setup.
+A present tracker with no hook uses manual routing: setup does not install hooks,
+so repeating setup cannot enable the chain.
 
 The Planner recommendation is **HITL**, **Fresh session**, with **Runtime:
 git-loopy planning Routing** and a shell command carrying the published spec
@@ -96,19 +99,20 @@ inside `/push`; it is not a direct route.
 The co-installed `PHASE-BOUNDARIES.md` uses the upstream ordered tree: continue,
 clear irrelevant context, make a portable file, delegate AFK work, then compact.
 The first applicable choice wins; decide at a phase boundary, not mid-phase.
-Portability routes to [to-handoff](./to-handoff.md) for a new harness (for example,
+Portability routes to [handoff](./handoff.md) for a new harness (for example,
 Copilot CLI to Codex), a new directory, a colleague, or a mid-phase side task.
 A prototype detour uses it in both directions when context must travel.
 The recommendation says **Continue here** to write the file; the user takes it
 to the destination. It does not launch a session.
 
-[handoff](./handoff.md) keeps its separate job: launching a `/next` recommendation
-in the background on its resolved runtime. It is neither the portable-file writer
-nor the chain's in-session launcher.
+[ghcp-handoff](./ghcp-handoff.md) keeps its separate job: launching an explicitly
+requested detached session on the resolved runtime. It is neither the
+portable-file writer nor the chain's in-session launcher.
 
 For a long-running goal held in one session, [chief-of-staff](./chief-of-staff.md)
 coordinates subagents and recurring schedules while retaining strategic context.
-Like `/implement-spec` and `/retro`, `/to-handoff` and `/chief-of-staff` are
+Like `/implement`, `/implement-spec` and `/retro`, `/handoff`, `/ghcp-handoff`
+and `/chief-of-staff` are
 **HITL**, user-invoked recommendations. This map does not enlarge the chain allowlist.
 
 ## The sessions it tracks
@@ -183,7 +187,9 @@ The tier in parentheses, `default` or `long_context`, is the one that window bel
 
 `SKILL.md` is the authoritative source for a skill's `model`, `effort` and `context`. If those header settings are missing, incomplete, malformed or unreadable, `/next` resolves them from that skill's entry in `/model-scorecard`'s generated `references/skill-headers.json`. The resolver reports the selected source as `skill-header` or `model-scorecard`; if neither source has a complete valid runtime, it reads `Runtime: current session`.
 
-There is no command to run. Pick the runtime in `/model` and paste the prompt into the session the recommendation names, or run [handoff](./handoff.md), which launches the prompt in the background on the same runtime.
+There is no command to run. Pick the runtime in `/model` and paste the prompt into
+the named session, or invoke [ghcp-handoff](./ghcp-handoff.md) for an explicitly
+requested detached session on that runtime.
 
 ## The chain it can spawn
 
@@ -195,11 +201,15 @@ only on a following `stop_hook_active` turn, and abandons an unconfirmed request
 Its ledger lock uses the same UTC owner record and recovery guard as the other subcommands; after
 about one second waiting for a live holder it returns `ledger-busy` without writing.
 
-For an **AFK-safe** action, `next` may spawn exactly four routes. An ordinary `/next` invocation still returns exactly one recommendation. The chain is the separate
+For an **AFK-safe** action, `next` may spawn exactly three routes. An ordinary `/next` invocation still returns exactly one recommendation. The chain is the separate
 AFK-safe path: after the phase-boundary procedure selects a subagent, the spawn gate requires both an
-AFK-safe target and one of its four allowlisted routes — `/implement`, `/code-review`, `/research`,
-or `/push`. An in-progress merge, rebase, or cherry-pick conflict routes to `/implement`,
-which resolves it and closes with `/code-review` on the new head. Planning declines a target the tracker confirms is
+AFK-safe GitHub target and one of its three allowlisted routes — `/code-review`,
+`/research`, or `/push`. `/implement` is user-only and always a HITL recommendation,
+including for merge, rebase, or cherry-pick conflicts. Its legacy carrier returns
+that human boundary without implementing work, allowing old reservations to close.
+With no hook, or with a Local markdown/GitLab tracker, return a manual
+recommendation and skip chain plan/spawn. GitHub holder lookups are not used for
+those tracker fallbacks. Planning declines a target the tracker confirms is
 unresolvable, and reservation checks it again before writing the ledger row or creating the
 worktree. A transient tracker failure is reported as tracker unavailability rather than as a
 missing target. A bare number is first resolved to its canonical issue, a lookup bounded at 10
@@ -252,16 +262,17 @@ subagent.
 - Once the ten are running, the chain keeps itself full: each finished run frees its slot, and the batch of runs that finished since the last turn comes back as one re-entry that refills every one of them while ready work remains.
 - A skill recommendation names the model, effort, and context window its routed skill's header sets.
   The Planner route instead names git-loopy planning Routing and its shell command.
-- An AFK-safe recommendation for one of the four allowlisted routes arrives with its in-session
+- An AFK-safe recommendation for one of the three allowlisted routes arrives with its in-session
   subagent already running only when `chain.sh plan` returns `spawn`; on `decline`, it remains at
   the checkpoint boundary as a prompt.
 - The recommendation names whether to continue in this context, start a fresh session, or run as a
   subagent, matching the flow's own rules: grill → spec stays in one context,
   the Planner starts fresh, and only fallback `/to-tickets` stays in the spec context.
   The chain starts only approved delivery work.
-- For engineering work in a repo missing either its tracker configuration or
-  `.github/hooks/git-loopy-chain.json`, it routes to
+- For engineering work in a repo missing its tracker configuration, it routes to
   [setup-git-loopy-skills](./setup-git-loopy-skills.md) and nothing else.
+- With a configured tracker but no chain hook, it returns a manual recommendation
+  rather than looping back to setup.
 - When the work is genuinely finished, it says so instead of inventing a next step.
 
 ## Where it fits
@@ -270,7 +281,9 @@ subagent.
 flow and carries the bounded chain when its gate approves. From here you'll most often land on
 [grill-with-docs](./grill-with-docs.md), the head of the main flow, or [triage](./triage.md), the
 on-ramp for work you didn't create. The engineering flow's prerequisite is
-[setup-git-loopy-skills](./setup-git-loopy-skills.md), because the tracker config and chain hook
-that skill writes are the state `next` reads. When even the router's own picture is stale, its
+[setup-git-loopy-skills](./setup-git-loopy-skills.md), because its tracker
+configuration supplies durable workflow state. A separately installed chain hook
+enables spawning; setup itself does not install that hook.
+When even the router's own picture is stale, its
 [Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/next) is the map of
 record.

@@ -13,15 +13,16 @@ ROOT = Path(__file__).resolve().parents[1]
 class NextGuidanceTests(unittest.TestCase):
     def test_implement_checks_holders_after_fetch_and_next_excludes_held_candidates(self):
         implement = (ROOT / "skills/implement/SKILL.md").read_text(encoding="utf-8")
-        guard = implement.split("## Check the target's holders", 1)[1].split(
+        guard = implement.split("Read the configured tracker instructions", 1)[1].split(
             "For a diverged branch", 1
         )[0]
         self.assertLess(implement.index("fetch it from the issue tracker"),
-                        implement.index("## Check the target's holders"))
+                        implement.index("Read the configured tracker instructions"))
         for rule in (
-            "right after fetching the ticket", "before any write", "target-holders.py",
-            "`held: true`", "review or merge", "wait", "coordinate",
-            "`own: true`", "--caller-branch", "lookup fails", "caller's current checkout",
+            "GitHub ticket", "before any write", "target-holders.py",
+            "wait", "coordinate", "`own: true`", "failed lookup",
+            "caller's current", "Local markdown or GitLab", "manual workflow fallbacks",
+            "not\nGitHub holder lookups",
         ):
             self.assertIn(rule, guard)
         refresh = (ROOT / "skills/next/SKILL.md").read_text(encoding="utf-8").split(
@@ -110,7 +111,7 @@ class NextGuidanceTests(unittest.TestCase):
         entries = set(re.findall(r"`/([a-z][a-z-]*)`", route_table + selection))
         # ask-matt at the pin, with handoff and setup renamed for git-loopy.
         upstream_skills = {
-            "grill-with-docs", "grill-me", "grilling", "to-handoff", "prototype",
+            "grill-with-docs", "grill-me", "grilling", "handoff", "prototype",
             "to-spec", "to-tickets", "implement", "implement-spec", "tdd",
             "code-review", "pr", "retro", "triage", "diagnosing-bugs", "wayfinder",
             "improve-codebase-architecture", "domain-modeling", "codebase-design",
@@ -132,7 +133,7 @@ class NextGuidanceTests(unittest.TestCase):
         table = text.split("| Current state | Next route |", 1)[1].split(
             "Apply these flow rules:", 1
         )[0]
-        for skill in ("implement-spec", "retro", "to-handoff", "chief-of-staff"):
+        for skill in ("implement", "implement-spec", "retro", "handoff", "ghcp-handoff", "chief-of-staff"):
             with self.subTest(skill=skill):
                 self.assertRegex(table, rf"\|[^\n]+\| `/{skill}` \(HITL\) \|")
         retro_row = next(row for row in table.splitlines() if "`/retro`" in row)
@@ -140,25 +141,25 @@ class NextGuidanceTests(unittest.TestCase):
         self.assertIn("`/diagnosing-bugs`", retro_row)
         self.assertLess(table.index("`/retro`"), table.index("`/improve-codebase-architecture`"))
         for rule in (
-            "Use `/to-handoff` only for its portability cases",
-            "Bridge a prototype detour with `/to-handoff`",
+            "Use `/handoff` only for its portability cases",
+            "Bridge a prototype detour with `/handoff`",
             "Run `/retro` in the session it examines before clearing",
             "declined retrospective for the same work",
             "Reach `/pr` through `/push`, not as a direct route",
-            "For `/to-handoff`, use `Continue here`",
-            "`/handoff` to launch the prompt in the background",
+            "For `/handoff`, use `Continue here`",
+            "`/ghcp-handoff` to launch a fresh background session",
         ):
             with self.subTest(rule=rule):
                 self.assertIn(rule, text)
         gate = text.split("## 5.", 1)[1].split("## 6.", 1)[0]
         self.assertIn(
-            "also allowlisted: `/implement`,\n`/code-review`, `/research`, or `/push`",
+            "also allowlisted:\n`/code-review`, `/research`, or `/push`",
             gate,
         )
 
     def test_docs_explain_the_local_names_and_user_invocation_boundary(self):
         docs = (ROOT / "docs/next.md").read_text(encoding="utf-8")
-        for skill in ("implement-spec", "retro", "to-handoff", "chief-of-staff", "pr"):
+        for skill in ("implement-spec", "retro", "handoff", "chief-of-staff", "pr"):
             with self.subTest(skill=skill):
                 self.assertIn(f"[{skill}](./{skill}.md)", docs)
         for rule in (
@@ -175,9 +176,9 @@ class NextGuidanceTests(unittest.TestCase):
         text = (ROOT / "skills/next/references/PHASE-BOUNDARIES.md").read_text(
             encoding="utf-8"
         )
-        self.assertEqual(text.count("`/to-handoff`"), 4)
+        self.assertEqual(text.count("`/handoff`"), 4)
         self.assertEqual(text.count("(Copilot CLI → Codex)"), 1)
-        text = text.replace("`/to-handoff`", "`/handoff`").replace(
+        text = text.replace(
             "(Copilot CLI → Codex)", "(Claude → Codex)"
         )
         # skills/engineering/ask-matt/PHASE-BOUNDARIES.md from

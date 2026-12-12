@@ -34,7 +34,18 @@ Greenfield is not a requirement. People use wayfinder routinely on legacy and ha
 
 ## Prerequisites
 
-The map and its tickets live on the repo's issue tracker, so wayfinder needs the tracker setup from [setup-git-loopy-skills](./setup-git-loopy-skills.md). That step writes a "Wayfinding operations" section. The section describes how to express the map, its child tickets, blocking edges, and frontier queries on GitHub, GitLab, or local markdown. Wayfinder finds that doc through the pointer in your `AGENTS.md` or `.github/copilot-instructions.md`, not at a fixed path. With no tracker configured, it falls back to local markdown files.
+The map and its tickets live on the configured tracker.
+[Setup](./setup-git-loopy-skills.md) writes "Wayfinding operations" into
+`docs/agents/issue-tracker.md`: how to store maps, children, blocking edges, and
+frontier queries. Missing configuration stops the skill; it does not silently
+switch to local markdown. Unsupported operations need an approved fallback,
+while API errors are blockers.
+
+Before creating a map, the human approves the destination, question graph,
+ticket types, missing-label creation, and any research dispatch. The completion
+report returns real map/ticket URLs or local paths, the draft-to-published ID
+mapping, blocker-to-dependent edges, and frontier. Partial writes retain their
+IDs for a resumable retry.
 
 The tracker does real work. Its native blocking links show the frontier in the tracker's own UI. On a tracker without native dependency links (a self-hosted Gitea, say), wayfinder infers blockers from the map text. That works, but you must supervise it more closely.
 

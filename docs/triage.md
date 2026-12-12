@@ -120,4 +120,10 @@ Yes. The tracker is config, not a hard-coded assumption. People run it against L
 
 `triage` is an **on-ramp**, not a step in the main chain. The main flow starts from an idea you had (grill, spec, tickets, implement, review). `triage` is the parallel lane for work that came from someone else. Both lanes end at the same place: an issue labelled `ready-for-agent` with a brief on it. [implement](./implement.md) picks that up the same way it picks up a ticket from [to-tickets](./to-tickets.md). When a request needs more detail before `triage` can brief it, `triage` runs [grilling](./grilling.md) and [domain-modeling](./domain-modeling.md) together, one round of questions at a time, so it records decisions in `GLOSSARY.md` and the ADRs as you make them. When you're not sure which lane you are in, [next](./next.md) routes you.
 
-Here, `triage` adds three things to upstream's skill. It never makes a planning document agent-ready: an issue titled `PRD:` or `Spec:` never takes `ready-for-agent`, even when you ask for it, and triage offers `ready-for-human` and decomposes the document with [to-tickets](./to-tickets.md) instead. It records each outcome on the issue itself (the agent brief, the ready-for-human brief or the triage notes), so the next session reads the decision rather than reconstructing it from labels. And it ends every session by calling [next](./next.md), which routes what comes after.
+Here, `triage` keeps `PRD:` and `Spec:` planning documents out of the agent-ready
+queue. It offers the mapped human-ready role and a decomposition handoff using
+the exact issue URL/path: a supported fresh Planner or a human-approved
+[to-tickets](./to-tickets.md) fallback. The parent stays open.
+Outcomes are recorded on the issue itself, and the closing report returns its
+URL/path, resulting role, evidence-comment identifier, and next human action.
+It does not automatically invoke a successor.

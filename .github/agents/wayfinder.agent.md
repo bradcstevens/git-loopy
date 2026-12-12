@@ -11,8 +11,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Call the Skill tool with "wayfinder" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/wayfinder/SKILL.md) instead.
+Read and follow [SKILL.md](../../skills/wayfinder/SKILL.md). Outside this repository, read the installed `wayfinder/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

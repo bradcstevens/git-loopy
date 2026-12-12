@@ -11,7 +11,7 @@ disable-model-invocation: true
 
 # Route the Workflow
 
-This skill is the model-invoked router for the skills and engineering flow. Inspect the
+This skill is the user-invoked router for the skills and engineering flow. Inspect the
 current state and return one recommendation. Leave source files and the issue
 tracker unchanged. A chain spawn may write its ledger and create its reserved
 branch and worktree; the spawned subagent owns work inside that worktree. Every
@@ -20,9 +20,12 @@ run also appends its session scan to the session log (step 1). `chain.sh`,
 references live in its `references/`.
 
 The merge gate's `review-clean` evidence uses the canonical producer/matcher in
-[`scripts/review-clean-record.py`](../../scripts/review-clean-record.py). Do not
+[`scripts/review-clean-record.py`](scripts/review-clean-record.py). Do not
 reimplement its record shape in the gate; match the comment against the exact
 head being gated through that script.
+If this bundled file is missing, `gate` refuses with
+`review-clean-helper-unavailable` before contacting the tracker. Restore the
+complete `next` installation before gating.
 
 A successful gate decision returns the exact evaluated `headRefOid`. Treat that
 value as a merge precondition, not as diagnostic output: an unattended merge
@@ -41,13 +44,18 @@ the chosen branch needs. An engineering workstream follows the full refresh
 below. Outside a repository, route a general idea to `/grill-me` and standalone
 requests to their matching skill.
 
-Locate `docs/agents/issue-tracker.md` and `.github/hooks/git-loopy-chain.json`. If either is
-missing, the repository is not configured for the engineering flow: make `/setup-git-loopy-skills` the sole
-candidate. In particular, a missing hook means the repository is not configured. Otherwise read the
-file and refresh the
+Locate `docs/agents/issue-tracker.md`. If it is missing, make
+`/setup-git-loopy-skills` the sole engineering candidate. Otherwise read it and
+refresh the
 workstream referenced by the conversation from its configured tracker: issue or PR state,
 labels, assignees, comments, sub-issues, and blockers. Inspect the local branch, commits, and
 diff when review or publication may be next.
+
+Check `.github/hooks/git-loopy-chain.json` separately. A configured tracker with
+no chain hook uses **manual routing**, not setup: setup does not install hooks.
+Return one recommendation and skip chain plan/spawn. Decomposition then uses
+the approved `/to-tickets` fallback below, while implementation remains a human
+invocation. A missing hook is not a request to repeat setup.
 
 For a Wayfinder map, also read its Destination, Notes, Decisions so far,
 Not yet specified, and closing summary comment, including when the map is closed.
@@ -76,7 +84,7 @@ git-loopy runner holding one: a git-loopy run names the issue it bound in the ne
 directory another session is writing collides with it, and an `ended` session's uncommitted
 worktree is abandoned work to name, not free space.
 
-For each engineering target, run this skill's read-only holder command from
+For each GitHub engineering target, run this skill's read-only holder command from
 this session's own checkout, retaining its caller identity rather than switching
 to a discovered holder's worktree:
 
@@ -90,6 +98,13 @@ from the candidate set and name their holders instead of recommending another
 implementation. Holders marked `own: true` belong to this checkout or branch and
 do not block its continuation. If the lookup fails, classify that target as
 blocked rather than treating it as unheld.
+
+For Local markdown or GitLab, read ownership from the configured tracker and
+the session/worktree scan instead of calling this GitHub-only helper. These
+backends use the manual workflow fallback: return one recommendation to the
+human and skip chain plan/spawn. The current chain's target and evidence
+adapters support GitHub only; configured tracker instructions do not extend
+that backend support.
 
 This step is complete when a standalone request has a concrete outcome and its
 branch's required context, or every engineering candidate has current state and
@@ -105,9 +120,10 @@ does not make an explicit standalone request complete.
 
 | Current state | Next route |
 | --- | --- |
-| The repository is not configured for the engineering skills | `/setup-git-loopy-skills` |
+| The tracker instructions are missing | `/setup-git-loopy-skills` |
 | An intentional phase boundary needs a context transition | Apply `PHASE-BOUNDARIES.md` before choosing a route |
-| The phase-boundary tree selects portability to a new harness, directory, colleague, or mid-phase side task | `/to-handoff` (HITL) |
+| The phase-boundary tree selects portability to a new harness, directory, colleague, or mid-phase side task | `/handoff` (HITL) |
+| The user explicitly wants a fresh background session that outlives this session | `/ghcp-handoff` (HITL) |
 | The user wants to pursue a long-running goal held in one session | `/chief-of-staff` (HITL) |
 | A codebase property should improve through a measured, recurring agentic loop | `/design-control-loop` |
 | A Wayfinder map has an open decision ticket or remaining fog | `/wayfinder` |
@@ -126,10 +142,10 @@ does not make an explicit standalone request complete.
 | A build destination is agreed but no durable spec exists | `/to-spec` |
 | A spec exists but executable tracer-bullet tickets do not | `git-loopy plan <spec>` when the decomposition check below passes; otherwise `/to-tickets` |
 | A raw incoming issue or external PR needs readiness work | `/triage` |
-| An in-progress merge, rebase, or cherry-pick has conflicts | `/implement` |
+| An in-progress merge, rebase, or cherry-pick has conflicts | `/implement` (HITL) |
 | A concrete behavior should be built test-first without the broader ticket flow | `/tdd` |
 | A spec has executable tickets and the user wants the whole ready frontier orchestrated on one integration branch | `/implement-spec` (HITL) |
-| An unblocked `ready-for-agent` ticket or small agreed change is available | `/implement` |
+| An unblocked `ready-for-agent` ticket or small agreed change is available | `/implement` (HITL) |
 | Implemented work or review fixes still need a fixed-point review | `/code-review` |
 | Reviewed work remains local or the current branch lacks its PR | `/push` |
 | A build or `/diagnosing-bugs` fix is complete and its session has not had a retrospective offered | `/retro` (HITL) |
@@ -143,9 +159,9 @@ Apply these flow rules:
 - Keep `/grill-with-docs` and `/to-spec` in one unbroken context. Decomposition
   uses the handoff below; only the `/to-tickets` fallback continues here.
 - At an intentional phase boundary, `PHASE-BOUNDARIES.md` alone chooses the
-  context transition. Use `/to-handoff` only for its portability cases: a new
+  context transition. Use `/handoff` only for its portability cases: a new
   harness, directory, colleague, or mid-phase side task.
-- Bridge a prototype detour with `/to-handoff` in both directions when its new
+- Bridge a prototype detour with `/handoff` in both directions when its new
   directory or mid-phase fork needs portability. Route the validated answer
   back into the main flow.
 - Route source-answerable gaps to `/research` and answers held by another person
@@ -172,7 +188,7 @@ Apply these flow rules:
   `/code-review` of the integration branch.
 - Reach `/pr` through `/push`, not as a direct route; it shapes the PR body
   inside publication.
-- If review finds defects, route back to `/implement` with the findings.
+- If review finds defects, recommend `/implement` (HITL) with the findings.
   After a build or a `/diagnosing-bugs` fix, offer `/retro` to improve the agent's
   environment before considering `/improve-codebase-architecture`.
   Run `/retro` in the session it examines before clearing; if that session is
@@ -181,10 +197,10 @@ Apply these flow rules:
   through the relevant idea, spec, or ticket gate; no accepted improvements means
   no new work. After a bug fix, consider `/improve-codebase-architecture` only
   when the diagnosis exposed a missing seam or structural cause.
-- `/implement-spec`, `/retro`, `/to-handoff`, and `/chief-of-staff` are
+- `/implement`, `/implement-spec`, `/retro`, `/handoff`, `/ghcp-handoff`, and `/chief-of-staff` are
   user-invoked: mark their recommendations HITL and leave invocation to the
-  human. They do not extend the chain allowlist. `/handoff` remains the
-  background launcher of a `/next` recommendation, not the portable-file route.
+  human. They do not extend the chain allowlist. `/handoff` writes the portable
+  file; `/ghcp-handoff` owns an explicitly requested detached session.
 - A candidate selected by `/improve-codebase-architecture` becomes an idea for
   `/grill-with-docs`; the survey does not implement it.
 - Reach for `/domain-modeling` or `/codebase-design` directly only when the
@@ -195,8 +211,8 @@ complete.
 
 ## Decomposition handoff
 
-From the repository root, use the same configuration test as step 1 (tracker
-instructions and chain hook present), plus `git-loopy` on `PATH`:
+From the repository root, test Planner installation readiness (tracker
+instructions, chain hook, and `git-loopy` on `PATH`):
 
 ```bash
 test -f docs/agents/issue-tracker.md &&
@@ -204,10 +220,16 @@ test -f .github/hooks/git-loopy-chain.json &&
 command -v git-loopy >/dev/null 2>&1
 ```
 
-If the check succeeds, the decomposition route is `git-loopy plan <spec>`, with
-`<spec>` replaced by the durable spec issue URL. Otherwise it is `/to-tickets`
-in this conversation. The missing-configuration gate in step 1 still routes
-engineering setup first; it never recommends an unavailable Planner.
+This probe establishes installation readiness, not tracker compatibility.
+Before offering Planner, inspect the installed `git-loopy plan --help` and its
+configuration for support of the configured tracker and durable spec identifier.
+Offer `git-loopy plan <spec>` only when that compatibility is established.
+Otherwise name the unsupported or unknown combination and ask the human to
+approve `/to-tickets` in this conversation. Verify the fallback skill is
+installed before recommending it; if absent, stop with the durable spec ID and
+installation blocker. Only missing tracker instructions route back to setup.
+A present tracker with no hook stays in the manual fallback; it never
+recommends an unavailable Planner or repeats setup to obtain a hook.
 
 When the command route wins ranking, return **HITL**, **Context: Fresh session**,
 and **Runtime: git-loopy planning Routing**. Give the human the exact
@@ -290,10 +312,14 @@ At every intentional phase boundary, apply the full ordered procedure in the co-
 [`PHASE-BOUNDARIES.md`](references/PHASE-BOUNDARIES.md); its first yes wins. The procedure is
 co-installed with `/next`, so a standalone installation carries the full reference.
 
+Manual routing (no chain hook, or a non-GitHub tracker) ends at the human
+recommendation in step 6, regardless of an otherwise AFK-safe phase choice.
+
 The procedure's fourth question, “Can the task be done AFK?”, is the reasoning behind the chain's
 spawn gate. Only when it is the first yes does the procedure select `Subagent`. That action is
-`AFK-safe`, but the chain may spawn it only when it is also allowlisted: `/implement`,
-`/code-review`, `/research`, or `/push`. A `HITL` or non-allowlisted
+`AFK-safe`, but the chain may spawn it only when it is also allowlisted:
+`/code-review`, `/research`, or `/push`. `/implement` remains HITL even for a
+fully specified ticket. A `HITL` or non-allowlisted
 action reaches the checkpoint boundary instead; it does not become safe because the chain can run it.
 
 Only for that `Subagent` outcome, consult `chain.sh plan` with the route, target, `--safety
@@ -328,10 +354,10 @@ finished run's ledger row; `agentStop`, not `subagentStop`, carries re-entry int
 [ADR-0008](../../docs/adr/0008-a-route-is-confirmed-not-assumed.md) for the route-request
 confirmation contract.
 
-The chain and `/handoff` have different lifetimes. The chain runs an in-session subagent alongside
-this session and ends with it. `/handoff` launches detached work that outlives this session. Keep
+The chain and `/ghcp-handoff` have different lifetimes. The chain runs an in-session subagent alongside
+this session and ends with it. `/ghcp-handoff` launches detached work that outlives this session. Keep
 `/wayfinder`, `/grilling`, `/grill-with-docs`, and `/grill-me` in this session: return their route
-directly, never `/handoff`. Keep `/handoff` separate; never use it as the chain's launcher.
+directly. Keep both handoff skills separate from the chain's launcher.
 
 This step is complete when the first applicable phase-boundary choice is known, every `Subagent`
 outcome has a `plan` decision, every decline carries its reason, every fill that stopped short of
@@ -358,13 +384,8 @@ Prompt:
 Write the route's resolved runtime from step 4 as `Runtime`.
 
 Write the prompt **paste-safe**: one physical line of plain ASCII that opens with
-the exact skill invocation and names its target in bare words, so the shell
-receives a single argument on every path it travels — a hand-typed `-p "..."`,
-or a background launcher that re-quotes the whole command in single quotes.
-That last path makes paste-safe also mean apostrophe-free:
-write *the meaning of every ticket* rather than *every ticket's meaning*, and
-spell contractions out. An apostrophe closes the launcher's own quoting and the
-session dies before it starts, leaving no log and no process to explain why.
+the exact skill invocation and names its target. It is text to paste into a
+session, not shell source. A launcher must preserve it as one literal argument.
 Keep every label and explanation outside the code fence. For `/compact`, pass
 the instruction the phase-boundary procedure requires. Match
 `Context` to the phase-boundary procedure. When another agent holds the primary
@@ -391,13 +412,13 @@ target; what this session learned travels only in the prompt.
 
 The recommendation carries no launch command. The user copies the prompt into the
 session `Context` names, after choosing the `Runtime` in `/model`, or runs
-`/handoff` to launch the prompt in the background on that runtime. A `Subagent`
+`/ghcp-handoff` to launch a fresh background session on that runtime. A `Subagent`
 recommendation is launched by the chain gate in step 7. When the context is
 `Fresh session in a new worktree`, that session still starts in the current
 directory, because the prompt opens with the `chain.sh claim` that makes the
 worktree and moves the agent before it writes.
 
-For `/to-handoff`, use `Continue here` and say that its output is a portable
+For `/handoff`, use `Continue here` and say that its output is a portable
 file the user takes to the destination session; it does not launch that session.
 
 For a terminal workstream, return:
@@ -455,7 +476,7 @@ routed. Begin the same one-recommendation fill again and refill every freed slot
 remains, rather than waiting for the other in-flight runs to finish.
 
 Every other route ends at step 6 and leaves a user-launched fresh session, continued session, or
-`/handoff` transition to its own documented behavior.
+handoff transition to its own documented behavior.
 
 Routing is complete when every active candidate has been classified and every
 recommendation names a live target, an exact invocation, a paste-safe prompt in

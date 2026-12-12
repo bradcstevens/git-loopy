@@ -25,7 +25,13 @@ The map is a single issue on this repo's issue tracker, labelled `wayfinder:map`
 
 The map is an **index**, not a store. It lists the decisions made and points at the tickets that hold their detail; a decision lives in exactly one place, its ticket, so the map never restates it, only gists it and links.
 
-**Where the map, its child tickets, blocking, and frontier queries physically live is tracker-specific.** The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`. Consult the tracker doc's "Wayfinding operations" section for how _this_ repo expresses them. If no tracker has been provided, default to the local-markdown tracker.
+**Where the map, its child tickets, blocking, and frontier queries physically live is tracker-specific.**
+Read `docs/agents/issue-tracker.md` and `docs/agents/domain.md`. If tracker
+configuration is absent, stop and ask the user to run `/setup-git-loopy-skills`.
+Consult its "Wayfinding operations" before writes; use an explicitly approved
+fallback for unsupported capabilities. An API failure is a blocker, not proof
+that a capability is unsupported. Verify required skills are available; report
+missing dependencies rather than silently switching trackers or installing skills.
 
 ### The map body
 
@@ -113,10 +119,23 @@ User invokes with a loose idea.
 
 1. **Name the destination.** Call the Skill tool twice, for "grilling" and "domain-modeling", to pin down what this map is finding its way to: the spec, decision, or change. The destination fixes the scope, so it's settled first.
 2. **Map the frontier.** Grill again, **breadth-first** this time: fan out across the whole space rather than deep on any one thread, surfacing the open decisions and the first steps takeable now. **If this surfaces no fog** (the way to the destination is already clear, the whole journey small enough for one session), you don't need a map. Stop and ask the user how they'd like to proceed.
-3. **Create the map** (label `wayfinder:map`): Destination and Notes filled in, Decisions-so-far empty, the fog sketched into **Not yet specified**.
+3. **Create the map** (label `wayfinder:map`): first present the destination,
+   proposed questions/types, blocking edges, and any remote label creation or
+   research dispatch for human approval. After approval, create the map with
+   Destination and Notes filled in, Decisions-so-far empty, and the fog sketched
+   into **Not yet specified**.
 4. **Create the tickets you can specify now** as child issues of the map, then wire blocking edges in a **second pass** (issues need ids before they can reference each other). Write cross-references in that pass too, with real ids: a placeholder `#<n>` auto-links to an unrelated issue. Wiring sorts them into the frontier and the blocked; everything you can't yet specify stays in the fog: the **Not yet specified** section.
-5. **Fire the research subagents.** For each `research` ticket you just created, spin up a subagent with a fresh context window that calls the Skill tool with "research" to resolve it in parallel, capturing its findings on a throwaway `research/<name>` branch with a context pointer from the ticket. Push the branch but open no PR: it is never merged.
-6. Stop: charting is one session's work; it hand-resolves nothing.
+5. **Dispatch the approved research frontier.** After wiring the edges, claim
+   only unblocked, unassigned `research` tickets covered by the user's approval.
+   Give each researcher its ticket and map IDs, branch and ownership of that
+   ticket's findings and resolution comment. The researcher calls the Skill
+   tool with "research", does the reading directly, publishes the throwaway
+   `research/<name>` branch, and appends the pointer to the map. No PR is needed. Leave
+   blocked research on the map for a later session.
+6. Read back the map, children, and edges. Return their real URLs or local paths,
+   a draft-to-published ID mapping, the blocker-to-dependent edges, and the frontier.
+   Report partial writes with existing IDs so a retry can resume without duplicates.
+   Stop: charting is one session's work; it hand-resolves nothing.
 
 ### Work through the map
 

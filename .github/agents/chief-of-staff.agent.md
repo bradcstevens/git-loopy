@@ -3,14 +3,14 @@ name: chief-of-staff
 description: Run the /chief-of-staff skill.
 model: auto
 reasoning-effort: max
+disable-model-invocation: true
 metadata:
   scorecard-context: "auto"
   scorecard-context-tier: "default"
 ---
 
 <!-- model-scorecard: start -->
-Call the Skill tool with "chief-of-staff" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/chief-of-staff/SKILL.md) instead.
+Read and follow [SKILL.md](../../skills/chief-of-staff/SKILL.md). Outside this repository, read the installed `chief-of-staff/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

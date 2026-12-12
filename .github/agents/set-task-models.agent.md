@@ -10,8 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Call the Skill tool with "set-task-models" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/set-task-models/SKILL.md) instead.
+Read and follow [SKILL.md](../../skills/set-task-models/SKILL.md). Outside this repository, read the installed `set-task-models/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

@@ -1,12 +1,16 @@
 ---
 name: setup-git-loopy-skills
 description: "Configure this repo for the engineering skills: set up its issue tracker, triage label vocabulary, and domain doc layout. Run once before first use of the other engineering skills."
+model: gpt-6.1-sol
+effort: low
+context: 272K
 disable-model-invocation: true
 ---
 
 # Setup Git Loopy Skills
 
-Call the Skill tool `github-repo-setup` to initialize the repository if the directory is not already a GitHub repository.
+Begin with read-only exploration. A repository without a GitHub remote can use
+GitLab or local markdown; repository creation is a separate, human-approved action.
 
 Scaffold the per-repo configuration that the engineering skills assume:
 
@@ -23,19 +27,21 @@ This is a prompt-driven skill, not a deterministic script. Explore, present what
 Look at the current repo to understand its starting state. Read whatever exists; don't assume:
 
 - `git remote -v` and `.git/config`: is this a GitHub repo? Which one?
-- `AGENTS.md` and `CLAUDE.md` at the repo root: does either exist? Is there already an `## Agent skills` section in either?
-- `GLOSSARY.md` and `GLOSSARY-MAP.md` at the repo root, and the legacy `CONTEXT.md` / `CONTEXT-MAP.md`. If a legacy file exists, offer to `git mv` it to its `GLOSSARY` name and rewrite those names in `docs/agents/domain.md`.
+- `AGENTS.md`, `.github/copilot-instructions.md`, and `CLAUDE.md`: which instruction file does this harness read? Is there already an `## Agent skills` section?
+- `GLOSSARY.md` and `GLOSSARY-MAP.md` at the repo root, and legacy `CONTEXT.md` / `CONTEXT-MAP.md`. Offer history-preserving migration only when the destination is absent. Include per-context files referenced by a map and the references that need updating. For untracked sources, propose an explicit move rather than `git mv`. On a collision, preserve both and ask the user to resolve it. If migration is declined, record the actual legacy paths in the domain doc.
 - `docs/adr/` and any `src/*/docs/adr/` directories
 - `docs/agents/`: does this skill's prior output already exist?
 - `.scratch/`: a sign that a local-markdown issue tracker convention is already in use
-- Is the `triage` skill installed? (a `triage` skill folder alongside this one, or `triage` in your available skills.) This decides whether Section B runs at all.
+- Discover installed skills with `python3 <active-setup-skill-directory>/discover-skills.py`, using this loaded skill's directory, not the consumer checkout's `skills/` folder. Combine its results with the runtime's available-skills list (which can include plugins). A directory counts only when it contains `SKILL.md`. Check `triage`, `to-spec`, `to-tickets`, `wayfinder`, `grilling`, and `domain-modeling`; report missing dependencies without installing them.
 - [Bounded contexts](https://martinfowler.com/bliki/BoundedContext.html), in the DDD sense. Almost every repo has just one.
 
 ### 2. Present findings and ask
 
 Summarise what's present and what's missing. Then take the sections in order. One section, one answer, then the next.
 
-Lead each section with the recommended answer so the user can accept it in a word. Give a one-line explainer only when the choice genuinely branches; skip the section entirely when exploration already settled it (Section B when `triage` isn't installed, Section C when there's only one bounded context).
+Lead each section with the recommended answer so the user can accept it in a word.
+Skip Section B only when no tracker consumer is installed, and skip the layout
+question in Section C when there is only one bounded context.
 
 **Section A: Issue tracker.**
 
@@ -50,11 +56,22 @@ Default posture: these skills were designed for GitHub. If a `git remote` points
 
 Record the choice in `docs/agents/issue-tracker.md`. The GitHub and GitLab templates carry a "PRs as a request surface" flag, defaulted **off**. Leave it off: a user who wants external PRs in the triage queue can flip the flag in the file later.
 
-A GitHub or GitLab tracker needs a reachable repo. When the user picks one and no `git remote` points at that host, get the repo URL from them and wire it up (`git init` if needed, `git remote add origin <url>`) before going further. Done when `gh repo view` / `glab repo view` prints the project from inside this directory; if it can't, stop and tell the user what's missing.
+A GitHub or GitLab tracker needs a reachable repo. If no remote points at that
+host, ask for the target URL and approval for the exact remote change; preserve
+existing remotes. Verify the selected target with `gh repo view` / `glab repo view`
+before proposing writes. Stop on failure. In a fork, confirm the destination,
+then scope tracker commands explicitly to that project.
 
-**Section B: Triage label vocabulary.** Skip this section entirely if the `triage` skill isn't installed (exploration told you), since an uninstalled skill needs no labels.
+For "other", require read, create, comment, state/label, parent, blocking, and
+frontier operations, with an explicit unsupported marker and agreed fallback for
+missing capabilities. These instructions configure skills; they do not add a
+git-loopy tracker adapter or prove Planner support.
 
-If it is installed, ask exactly one question:
+**Section B: Triage label vocabulary.** Run this section when any installed tracker
+consumer (`triage`, `to-spec`, `to-tickets`, or `wayfinder`) needs the vocabulary.
+Skip only when none is available. Planning without `/triage` still needs roles.
+
+Ask exactly one initial question:
 
 > Do you want to keep the default triage labels? (recommended: **yes**)
 
@@ -68,16 +85,21 @@ Offer **multi-context** (a root `GLOSSARY-MAP.md` pointing to per-context `GLOSS
 
 Show the user a draft of:
 
-- The `## Agent skills` block to add to whichever of `CLAUDE.md` / `AGENTS.md` is being edited (see step 4 for selection rules)
-- The contents of `docs/agents/issue-tracker.md`, `docs/agents/domain.md`, and `docs/agents/triage-labels.md` (the last only when `triage` is installed)
+- The instruction file and `## Agent skills` block selected by step 4
+- The contents of `docs/agents/issue-tracker.md`, `docs/agents/domain.md`, and `docs/agents/triage-labels.md` (the last only when Section B ran)
+- Exact migration moves/reference changes and missing remote labels to create
 
-Let them edit before writing.
+Wait for approval of the draft before writing files, moving legacy docs, or
+creating labels. Tracker choice alone is not approval for those writes.
 
 ### 4. Write
 
-**Write to the file to edit:**
-- If `AGENTS.md` exists, edit it.
-- If it doesn't exist, create it.
+**Select the instruction file during the preview:**
+- Prefer `.github/copilot-instructions.md` when it already exists, otherwise `AGENTS.md`.
+- If neither exists, ask which harness-read file to create. An existing `CLAUDE.md`
+  is an option only for a harness that reads it.
+- If multiple files carry setup blocks, agree on one authoritative block and
+  preserve unrelated instructions.
 
 If an `## Agent skills` block already exists in the chosen file, update its contents in-place rather than appending a duplicate. Don't overwrite user edits to the surrounding sections.
 
@@ -101,7 +123,8 @@ The block:
 
 On GitLab, end the `### Issue tracker` summary with: "Write merge request (MR) descriptions with the `pr` skill."
 
-Include the `### Triage labels` sub-block, and write `docs/agents/triage-labels.md`, only when `triage` is installed and Section B ran. When it isn't, both are omitted.
+Include the `### Triage labels` sub-block and doc when Section B ran. Otherwise
+omit them; preserve existing configuration on re-runs unless its removal was approved.
 
 When Section B ran on GitHub or GitLab, create each configured label the tracker lacks (`gh label create` / `glab label create`).
 
@@ -110,11 +133,21 @@ Then write the docs files using the seed templates in this skill folder as a sta
 - [issue-tracker-github.md](./issue-tracker-github.md): GitHub issue tracker
 - [issue-tracker-gitlab.md](./issue-tracker-gitlab.md): GitLab issue tracker
 - [issue-tracker-local.md](./issue-tracker-local.md): local-markdown issue tracker
-- [triage-labels.md](./triage-labels.md): label mapping (only if `triage` is installed)
+- [triage-labels.md](./triage-labels.md): label mapping (when Section B ran)
 - [domain.md](./domain.md): domain doc consumer rules + layout
 
 For "other" issue trackers, write `docs/agents/issue-tracker.md` from scratch using the user's description.
 
 ### 5. Done
 
-Tell the user the setup is complete. Mention they can edit `docs/agents/*.md` directly later; re-running this skill is only necessary if they want to switch issue trackers or restart from scratch.
+Read back the written docs, instruction pointers, approved migrations, and label
+names. Return their exact repository-relative paths and any unsupported tracker
+operations or missing skill dependencies. Domain files themselves are created
+lazily by `/domain-modeling`, not as empty scaffolding.
+
+Report config completion separately from chain readiness: this procedure does
+not install `/next`, scaffold its hooks, or launch git-loopy. A tracker doc alone
+does not make the Planner handoff ready.
+
+The user can edit `docs/agents/*.md` later or re-run setup to preview a refresh.
+Preserve local customizations rather than replacing them wholesale with seeds.

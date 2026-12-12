@@ -12,13 +12,14 @@ Each public export has exactly one **entry**: a heading whose anchor is the expo
 
 An entry describes. The why and the teaching live in Learn, behind a link.
 
-Things with no export (configuration files, CLI flags, environment variables) get hand-written entries too. Each needs a coverage check against the place its options are defined.
+Things with no export (configuration files, CLI flags, environment variables) get hand-written entries too. Keep these option entries distinguishable from export entries so the export check does not reject them. Each option entry needs a coverage check against the place its options are defined.
 
 ## The coverage check
 
 The check runs both ways:
 
 - It lists the package's public exports from its entry points, with the language's own tooling (the compiler, a module graph). Every export with no entry fails.
-- It lists every entry. Every entry whose name is not a public export fails, so a rename or a deletion cannot leave a stale entry.
+- It lists every export entry. Every export entry whose name is not a public export fails, so a rename or a deletion cannot leave a stale entry.
+- It checks each other entry kind against its own authoritative option inventory, in both directions. An option with no entry and an entry naming a removed option both fail.
 
 "Public" means what the package exposes to its users, not every symbol in the source. The check reads the code's exports, never its comments.

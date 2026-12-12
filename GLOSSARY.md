@@ -25,9 +25,8 @@ A mark on a route that still needs a human decision. The opposite of AFK-safe.
 _Avoid_: Manual, interactive
 
 **Allowlisted route**:
-One of the four routes the chain is permitted to spawn without asking: `/implement`,
-`/code-review`, `/research`, `/push`, with `/merge` joining them when
-#58 lands. Being allowlisted is necessary but not sufficient — the route must also be AFK-safe.
+A route the chain may spawn when it is AFK-safe. See the
+[current allowlist](./docs/skill-connections.md#how-control-crosses-a-boundary).
 
 ### The chain
 
@@ -156,17 +155,13 @@ _Avoid_: Sweep log, history
 ### The merge boundary
 
 **Merge boundary**:
-The point where a reviewed head enters the default branch. A human's by rule today;
-[ADR-0006](./docs/adr/0006-the-chain-may-merge-on-this-workflows-own-evidence.md) moves it to
-whatever the merge evidence says, which is why the chain may cross it and a bare `git merge` may
-not.
+The gate between a published candidate and the default branch. In the skill workflow, a human
+owns this gate.
 _Avoid_: Ship, land
 
 **Merge evidence**:
-What makes an unattended merge legitimate: GitHub's own mergeable state, a matchable `review-clean`
-record from `/code-review` that nothing emits yet, and every check green. It is this workflow's own
-record rather than the remote's branch protection, because a repository may require nothing and
-still be merged into.
+A mergeable published head with a matching clean-review record and passing required checks.
+It is evidence for the merge boundary, not permission to cross it.
 _Avoid_: Approval, sign-off (an approval is one possible input, not the whole set)
 
 **Route request**:
@@ -185,7 +180,7 @@ The kinds of edge one skill can have to another. The first four are the vocabula
 `docs/skill-connections.md`; the fifth was added when `/next` gained the ability to spawn.
 
 **Routes to**:
-One session ends and another begins.
+Names the next owner and target. The next owner may start in the same conversation or in fresh context.
 
 **Runs inside**:
 Nested in the caller's session, owning no transition and recording nothing of its own.

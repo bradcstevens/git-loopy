@@ -22,7 +22,7 @@ class PlanHandoffTests(unittest.TestCase):
             probe = re.search(r"```bash\n(.*?)\n```", section, re.S).group(1)
             for tracker, hook, executable in itertools.product((False, True), repeat=3):
                 with self.subTest(skill=skill, tracker=tracker, hook=hook, executable=executable):
-                    with tempfile.TemporaryDirectory() as directory:
+                    with tempfile.TemporaryDirectory(dir=REPO, prefix=".plan-fixture-") as directory:
                         root = Path(directory)
                         for present, relative in (
                             (tracker, "docs/agents/issue-tracker.md"),
@@ -42,6 +42,20 @@ class PlanHandoffTests(unittest.TestCase):
                         self.assertEqual(result.returncode == 0, tracker and hook and executable)
                         self.assertEqual(result.stdout, "")
                         self.assertEqual(result.stderr, "")
+
+    def test_planner_gate_requires_tracker_support_and_a_human_graph_review(self):
+        text = (REPO / "skills/to-spec/SKILL.md").read_text()
+        for rule in (
+            "not tracker compatibility", "local help/configuration",
+            "obtain approval", "local spec path is not a GitHub issue URL",
+            "missing dependency", "human's review",
+        ):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, text)
+        tickets = (REPO / "skills/to-tickets/SKILL.md").read_text()
+        self.assertIn("fresh Planner session", tickets)
+        self.assertIn("durable spec is the input", tickets)
+        self.assertIn("fresh Planner and same-conversation fallback", tickets)
 
     def test_shell_surface_keeps_wayfinder_and_to_spec_but_retires_to_tickets(self):
         generated = subprocess.run(

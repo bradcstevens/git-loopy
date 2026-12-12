@@ -21,7 +21,7 @@ The goal is to make component types describe the real live-code-path contract, t
 
 ## Workflow
 
-For an example recurring GitHub Actions workflow that runs this skill through the Copilot CLI, see `references/agent-narrow-component-props.yml`. Its example agent memory file is `references/narrow-component-props-memory.md`.
+When adapting this example, build the recurring workflow from [workflow-template.yml](workflow-template.yml) and the memory file from [memory-template.md](memory-template.md). Place the tailored response template at `references/response-template.md` beside the generated skill, using [response-template.md](response-template.md) as the starting point.
 
 ### 1. Identify the suspect component
 
@@ -146,8 +146,8 @@ Use repository-specific validation commands when available. In this monorepo, pr
 bun --bun run typecheck --filter <package>
 ```
 
-### 11. Read the response template and format your final asnwer
-Read the response template at `references/final-response-template.md` and format your answer accordingly.
+### 11. Read the response template and format your final answer
+Read the generated skill's response template at `references/response-template.md` and format your answer accordingly.
 
 ## Review Checklist
 

@@ -43,7 +43,10 @@ For a PR, the same states read against the attached code: `ready-for-agent` mean
 
 Every triaged issue should carry exactly one category role and one state role. If state roles conflict, flag it and ask the maintainer before doing anything else.
 
-These are canonical role names. The actual label strings used in the issue tracker may differ. The mapping should have been provided to you. If not, tell the user to run `/setup-git-loopy-skills`.
+These are canonical role names. Read `docs/agents/issue-tracker.md`,
+`docs/agents/triage-labels.md`, and `docs/agents/domain.md` before acting.
+Use mapped strings, including for removals and overrides. If tracker or label
+instructions are absent, stop and tell the user to run `/setup-git-loopy-skills`.
 
 State transitions: an unlabeled issue normally goes to `needs-triage` first; from there it moves to `needs-info`, `ready-for-agent`, `ready-for-human`, or `wontfix`. `needs-info` returns to `needs-triage` once the reporter replies. The maintainer can override at any time; flag transitions that look unusual and ask before proceeding.
 
@@ -53,7 +56,11 @@ An issue whose title begins `PRD:` or `Spec:` (case-insensitive) is a **planning
 
 - **Refuse the label.** Do not apply `ready-for-agent` to such a title, including when the maintainer asks for it directly, and including the quick state override below. Say why, and offer `ready-for-human` instead, the role a planning document belongs in.
 - **Remove it when found.** If the label is already there, take it off (`--remove-label`). Do **not** close the document, and do **not** touch its other labels: it stays open and otherwise exactly as it was.
-- **Route the work instead.** A planning document is triaged by decomposing it: call the Skill tool with "to-tickets", which publishes one issue per ticket and links each to the document as a native sub-issue.
+- **Route the work instead.** Keep the planning document open and recommend
+  decomposition with its exact issue URL/path. A configured, supported git-loopy
+  installation uses the fresh interactive Planner handoff in `/to-spec`;
+  otherwise offer `/to-tickets`. Obtain the maintainer's approval before invoking
+  the available fallback skill. It reviews the graph with the human before writes.
 
 `ready-for-agent` belongs on a **standalone issue** (one that specifies its own work end to end) or on a **child of a planning document**, which is what `/to-tickets` produces. Never on the planning document itself.
 
@@ -101,6 +108,8 @@ Show counts and a one-line summary per item. Let the maintainer pick.
    - `needs-triage`: apply the role. Optional comment if there's partial progress.
 
 6. **Record the outcome** (see below). Applying a state role is a durable workflow transition.
+   Return the item's exact URL/path, resulting role, evidence-comment identifier,
+   and next human action. A recommendation alone is not a recorded transition.
 
 ## Record the triage outcome
 

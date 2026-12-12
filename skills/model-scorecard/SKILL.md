@@ -21,10 +21,12 @@ Load `jev-ultrafast` and complete its **Prepare** section: an absolute `JEV_ULTR
 
 Resolve the git-loopy-skills checkout too. The build defaults to the repository containing this skill (following symlinks); when running an independently installed copy, pass `--skills-repo <checkout>`. It must contain `skills/set-task-models/sync_skill_headers.py`. Preserve unrelated edits and inspect the target skill headers and agents before running.
 
+Resolve the current main session's concrete model ID for the rubber-duck role's vendor-diversity constraint. Pass it with `--main-model`; a persisted setting can differ from this session, and `auto` is not a concrete model. If the ID is unavailable, ask before the live capture.
+
 ## 2. Build
 
 ```bash
-"<skill-dir>/scripts/build.sh" --jev-home "$JEV_ULTRAFAST_HOME" --git-loopy "<git-loopy>"
+"<skill-dir>/scripts/build.sh" --jev-home "$JEV_ULTRAFAST_HOME" --git-loopy "<git-loopy>" --main-model "<main-session-model-id>"
 ```
 
 Five stages run fail-fast. Jev opens the live leaderboard, and the embedded dataset is verified against the rows Jev sees. The SDK lists what your installed `copilot` (subagents) and git-loopy's pinned CLI (task types) offer this account. Local Copilot session logs and git-loopy Run logs give each role's p95 working set, and each skill's from the sessions a user started with `/<skill>`. The scorer ranks every selectable model@effort per role, gives each skill its role's pick with context fitted to the skill's own runs (its role's below 5 runs), and rewrites the scorecard and `skill-headers.json`. The final stage runs `sync_skill_headers.py --write` against those freshly generated picks. Add `--no-headless` to watch Jev.

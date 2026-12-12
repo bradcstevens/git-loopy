@@ -54,11 +54,3 @@ uv run --no-sync browser-harness --doctor
 ```
 
 Microsoft's [Edge DevTools Protocol documentation](https://learn.microsoft.com/microsoft-edge/devtools/protocol/) covers the local debugging endpoint and dedicated browser profiles.
-```bash
-export BU_CDP_URL=http://127.0.0.1:9222
-export TYPESAFE_API_KEY="${TYPESAFE_API_KEY:-${TYPESAFEAI_API_KEY:-}}"
-```
-
-Run the Jev script from the checkout with `uv run --no-sync` (and `--env-file .env` if text-entry settings are configured). Leave Edge running while Jev is using it. Use a dedicated profile for automation; it does not share sign-in state with the user's normal Edge profile.
-
-Microsoft's [Edge DevTools Protocol documentation](https://learn.microsoft.com/microsoft-edge/devtools/protocol/) documents launching Edge with a debugging port and separate user-data directory.

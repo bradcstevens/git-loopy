@@ -42,7 +42,7 @@ commands = re.findall(r'`(python3 [^`\n]+ emit "\$reviewed_head")`', producer)
 if len(commands) != 1:
     sys.exit("error: producer must document one emit command")
 command = [
-    argument.replace("$SKILL_DIR", str(repo / "skills/code-review"))
+    argument.replace("$NEXT_SKILL_DIR", str(repo / "skills/next"))
     .replace("$reviewed_head", head)
     for argument in shlex.split(commands[0])
 ]

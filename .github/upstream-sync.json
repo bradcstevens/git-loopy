@@ -8,8 +8,7 @@
     "renames": {
       "ask-matt": "next",
       "setup-matt-pocock-skills": "setup-git-loopy-skills",
-      "claude-handoff": "handoff",
-      "handoff": "to-handoff"
+      "claude-handoff": "ghcp-handoff"
     }
   },
   "skills": {

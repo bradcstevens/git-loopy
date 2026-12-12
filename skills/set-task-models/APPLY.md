@@ -163,9 +163,11 @@ After applying:
    separately report overrides affecting normal invocation.
 3. Run the smallest existing checks covering changed sources, defaults, and
    mirrors, and required repository feedback loops. Use mocks/fixtures for
-   routing checks and frozen dependency resolution (for example `uv run --frozen`)
-   to avoid incidental lockfile changes. Billable benchmark runs require separate
-   authorization.
+   routing checks and the prepared environment (`uv run --no-sync`) to avoid
+   incidental dependency or lockfile changes. If dependencies are missing,
+   report the prerequisite and inspect lockfile sources against the machine's
+   package-feed policy before any separately authorized preparation. Billable
+   benchmark runs require separate authorization.
 4. Compare effective triples across every equivalence group and verify unrelated
    settings are unchanged. Re-run the projection comparison: it must be a no-op,
    and `sync_skill_headers.py --check` with the same inputs must exit 0.

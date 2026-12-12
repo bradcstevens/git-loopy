@@ -52,13 +52,20 @@ For Microsoft technologies, call the Skill tool with "microsoft-code-reference" 
 
 Keep `reviewed_head` unchanged throughout the review. Diff and list commits against that
 SHA, not a later `HEAD`. Before recording, verify that both the local head and durable PR
-head still equal it, and resolve the candidate through GitHub. A mismatch makes the review
-stale; remediation and conflict resolution always require a new review.
+head still equal it when the review targets a published PR. A local candidate can be
+reviewed before it replaces an older PR head. If the reviewed target moved, the review
+is stale; remediation and conflict resolution always require a new review.
 
 Record findings on the ticket. When there are no blocking defects, the evidence comment
-includes the canonical output of `python3 scripts/review-clean-record.py emit "$reviewed_head"`:
+includes the canonical output from [`next`'s bundled helper](../skills/next/scripts/review-clean-record.py):
 `review-clean: head=<full-sha>`. The merge gate uses the same script to match the record.
-A clean head routes to [push](./push.md); findings return to [implement](./implement.md).
+A clean head recommends [push](./push.md); findings recommend a human invocation
+of [implement](./implement.md). A skipped Spec axis or work-in-progress review
+does not earn a clean record.
+
+Install `next` alongside `code-review` when you need a tracked clean-review
+receipt. Without the helper, the reviewer returns the findings and reports
+`review-clean-helper-unavailable` rather than certifying the candidate.
 
 A caller's read-only boundary applies to both sub-agents: inspect revisions without
 changing files or refs, and return the exact head, fixed point, check results and separate
@@ -108,7 +115,11 @@ Each fix adds new code to review, and the judgement-call half of the Standards a
 
 **Does it review my uncommitted work?**
 
-No. It diffs `<fixed-point>..."$reviewed_head"`. The three-dot form measures from the merge-base and excludes staged and working-tree changes. This fork's `implement` commits and pushes before review. If you edit afterward, commit and push a new candidate, then review it afresh; the previous `review-clean` record cannot cover those edits.
+Committed-candidate review diffs `<fixed-point>..."$reviewed_head"`. The three-dot
+form measures from the merge-base and excludes staged and working-tree changes.
+An explicitly requested work-in-progress review includes those changes and
+untracked files, but earns no head-only clean record. `implement` commits before
+review; later edits require a new candidate and review.
 
 ## It's working if
 
@@ -124,7 +135,7 @@ No. It diffs `<fixed-point>..."$reviewed_head"`. The three-dot form measures fro
 
 `code-review` is the review step near the tail of the build chain: `grill-with-docs → to-spec → git-loopy plan → implement → code-review → push`. Outside git-loopy, [to-tickets](./to-tickets.md) supplies the decomposition fallback. Review also stands alone on any branch or PR you point it at.
 
-- [implement](./implement.md) is the closest neighbour. It drives the build, commits and pushes, then calls this skill to review that exact candidate.
+- [implement](./implement.md) is the closest neighbour. It drives the build, commits, then calls this skill to review that exact local candidate.
 - [push](./push.md) publishes a clean reviewed head and opens its pull request using [pr](./pr.md). [implement-spec](./implement-spec.md) handles a whole spec on one integration branch. Run [retro](./retro.md) afterward to propose improvements to the agent's environment from the session's record.
 - [to-spec](./to-spec.md) and [to-tickets](./to-tickets.md) produce the document the Spec axis checks against, so a vague spec makes that axis vague.
 - [improve-codebase-architecture](./improve-codebase-architecture.md) is the whole-codebase counterpart, because this skill only looks at one diff.

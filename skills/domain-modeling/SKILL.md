@@ -12,6 +12,11 @@ Actively build and sharpen the project's domain model as you design. This is the
 
 ## File structure
 
+Read `docs/agents/domain.md` when present and use its configured glossary/map
+and ADR paths, including legacy names whose migration was declined. Read an
+existing map before choosing a context. Extend that vocabulary in place rather
+than creating a second glossary under the default name.
+
 Most repos have a single context:
 
 ```

@@ -3,7 +3,8 @@ name: research-agent
 description: Run the /research route as an in-session chain subagent.
 ---
 
-Invoke the `/research` skill immediately and follow its procedure for the assigned route.
+Call the Skill tool with "research" and do the assigned reading yourself.
+Own only the named ticket's transition. Return after recording its evidence.
 
 ## Why this is not general-purpose
 

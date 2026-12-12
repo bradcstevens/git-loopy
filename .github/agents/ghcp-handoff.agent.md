@@ -1,6 +1,6 @@
 ---
-name: to-handoff
-description: Run the /to-handoff skill.
+name: ghcp-handoff
+description: Run the /ghcp-handoff skill.
 model: gpt-6.1-sol
 reasoning-effort: low
 disable-model-invocation: true
@@ -10,13 +10,12 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Call the Skill tool with "to-handoff" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/to-handoff/SKILL.md) instead.
+Read and follow [SKILL.md](../../skills/ghcp-handoff/SKILL.md). Outside this repository, read the installed `ghcp-handoff/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent to-handoff --model gpt-6.1-sol --reasoning-effort low --context default -i 'Invoke the /to-handoff skill.'
+copilot --agent ghcp-handoff --model gpt-6.1-sol --reasoning-effort low --context default -i 'Invoke the /ghcp-handoff skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

@@ -58,8 +58,8 @@ async function renderIterationPrompt(args: Args): Promise<string> {
 	const memory = await readTextIfExists(args.memory)
 	const pr = await ghJson(`repos/${args.repo}/pulls/${args.prNumber}`)
 	const [issueComments, reviewComments] = await Promise.all([
-		ghJson(`repos/${args.repo}/issues/${args.prNumber}/comments --paginate`),
-		ghJson(`repos/${args.repo}/pulls/${args.prNumber}/comments --paginate`),
+		ghJson(`repos/${args.repo}/issues/${args.prNumber}/comments`, true),
+		ghJson(`repos/${args.repo}/pulls/${args.prNumber}/comments`, true),
 	])
 
 	return `# Iteration Request
@@ -119,9 +119,10 @@ async function readTextIfExists(path: string): Promise<string> {
 	}
 }
 
-async function ghJson(pathAndArgs: string): Promise<any> {
-	const result = await Bun.$`bash -lc ${`gh api ${pathAndArgs}`}`.text()
-	return JSON.parse(result)
+async function ghJson(path: string, paginate = false): Promise<any> {
+	const flags = paginate ? ['--paginate', '--slurp'] : []
+	const result = await Bun.$`gh api ${path} ${flags}`.json()
+	return paginate ? result.flat() : result
 }
 
 function formatIssueComments(comments: any): string {

@@ -94,6 +94,17 @@ A tracker response may truncate a very large spec. The fresh Planner must read t
 
 ### Decomposition handoff
 
+The published artifact has a `Spec:` title, a mapped human-ready role, and an exact
+issue URL or local `.scratch/<feature>/spec.md` path. Its evidence is a tracker
+comment, note, or local `## Comments` entry rather than a GitHub-only operation.
+
+The file/PATH readiness probe does not prove tracker compatibility. Confirm the
+installed Planner supports the configured tracker and identifier from its local
+help/configuration. Unknown or unsupported support is a reported limit; switching
+to `/to-tickets` requires human approval. A local spec path is not a GitHub URL.
+The fallback also checks that `/to-tickets` is available. Both modes require a
+human review of the proposed graph before publication.
+
 When `docs/agents/issue-tracker.md` and `.github/hooks/git-loopy-chain.json` exist
 and `git-loopy` is on `PATH`, the closing step gives you
 `git-loopy plan <spec>` with the published spec issue URL. Run it from the

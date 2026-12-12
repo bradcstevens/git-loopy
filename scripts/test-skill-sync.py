@@ -41,7 +41,8 @@ class SkillSyncTests(unittest.TestCase):
                     with self.subTest(required=required):
                         self.assertIn(required, text)
         research = (ROOT / "skills/research/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn('call the Skill tool with "to-spec"', research)
+        self.assertIn("recommend\n`/to-spec` for further planning", research)
+        self.assertIn("If you are already that researcher, do the reading yourself.", research)
         self.assertIn('Call the Skill tool with "microsoft-docs"', research)
         prototype = (ROOT / "skills/prototype/SKILL.md").read_text(encoding="utf-8")
         self.assertNotIn('call the Skill tool with "to-spec"', prototype)
@@ -54,7 +55,7 @@ class SkillSyncTests(unittest.TestCase):
         self.assertIn('Call the Skill tool with "microsoft-code-reference"', text)
         self.assertIn('Call the Skill tool with "microsoft-docs"', text)
 
-    def test_implementation_records_a_pushed_candidate_before_review(self):
+    def test_implementation_records_a_stable_candidate_before_review(self):
         text = (ROOT / "skills/implement/SKILL.md").read_text(encoding="utf-8")
         for required in (
             "disable-model-invocation: true",
@@ -62,18 +63,18 @@ class SkillSyncTests(unittest.TestCase):
             "If the reference is ambiguous, ask.",
             'Call the Skill tool with "tdd"',
             "## Record the implementation",
-            "Never widen your own authority",
             "leave the ticket open",
-            "references/conflict-resolution.md",
+            "without rewriting published history",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, text)
-        push = text.index("`git push`")
-        evidence = text.index("gh issue comment", push)
+        commit = text.index("Commit only the intended work")
+        evidence = text.index("Record the full candidate SHA", commit)
         review = text.index('call the Skill tool with "code-review"', evidence)
-        self.assertLess(push, evidence)
+        self.assertLess(commit, evidence)
         self.assertLess(evidence, review)
-        self.assertIn("head you just pushed", text[review:])
+        self.assertIn("publication belongs to that skill", text[review:])
+        self.assertNotIn("`git push`", text)
 
     def test_prototype_guides_match_the_upstream_pin(self):
         # bradcstevens/mattpocock-skills@49dd158d1076134a641b33efb035946536778336

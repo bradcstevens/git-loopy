@@ -36,7 +36,7 @@ The wayfinder split comes down to session count: `/grill-with-docs` for single-s
 
 The skill writes into your repo, so you need to be somewhere it is safe to write. Resolved terms go to a `GLOSSARY.md` glossary at the root, or to the relevant context's `GLOSSARY.md`, if a `GLOSSARY-MAP.md` at the root marks the repo as multi-context. Decisions go to `docs/adr/`. The skill creates both only when it needs them. Nothing exists until the first term or decision is settled, so you set up nothing in advance.
 
-It also needs two other skills present, because its interview instruction is one line that calls both through the Skill tool. [grilling](./grilling.md) supplies the interview, and [domain-modeling](./domain-modeling.md) supplies the writing. Installing `grill-with-docs` alone gets you a skill that does not work.
+It also needs two other skills present, because its interview loads both through the Skill tool. [grilling](./grilling.md) supplies the interview, and [domain-modeling](./domain-modeling.md) supplies the writing. Installing `grill-with-docs` alone gets you a skill that does not work.
 
 ## The paper trail
 
@@ -48,7 +48,12 @@ Three things come out of a session, and they are not equal.
 | A decision that is hard to reverse, surprising without context, and a real trade-off | An ADR under `docs/adr/` |
 | Everything else you decided | The conversation, and nowhere else |
 
-The git-loopy overlay also records a durable transition: commit the resolved glossary entry or ADR, then post one resolution comment on the issue being grilled, with the decision's gist and the ADR commit. Close that issue only when it has no open question left. A nested grilling session hands those pointers back to its owning skill rather than recording a second transition. The human still owns every answer; the agent must not settle its own questions.
+After human confirmation, the overlay returns the resolved questions and exact
+glossary/ADR paths, with commit IDs when already committed. On an issue, it posts
+one resolution comment through the configured tracker. Close only a decision
+issue whose questions are resolved, with human approval; keep spec/build parents
+open. A nested interview returns these pointers to its owner instead of recording
+a second transition. The human owns every answer.
 
 That third row is the one that catches people out. `GLOSSARY.md` is only a glossary. It holds no implementation details, no [spec](https://www.aihero.dev/ai-coding-dictionary/spec), and no scratch notes. An ADR needs all three conditions at once, so most decisions do not qualify and most sessions produce none. A session that yields a sharper glossary and zero ADRs is working as designed, but it means most of what you agreed exists only in the [context window](https://www.aihero.dev/ai-coding-dictionary/context-window) you agreed it in. Hand that same conversation to [to-spec](./to-spec.md) rather than [clearing](https://www.aihero.dev/ai-coding-dictionary/clearing) it.
 

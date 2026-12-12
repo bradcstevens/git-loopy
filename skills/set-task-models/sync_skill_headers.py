@@ -95,21 +95,29 @@ def targets(headers: dict, decision: dict | None) -> dict[str, dict[str, str]]:
 
 def skill_files(repo: Path) -> dict[str, Path]:
     """Each skill's SKILL.md by skill name; a git-ignored skill is local-only, not this repo's."""
+    paths = {
+        f"{path.parent.relative_to(repo).as_posix()}/": path
+        for path in sorted((repo / "skills").rglob("SKILL.md"))
+        if "node_modules" not in path.parts
+    }
+    ignored = subprocess.run(
+        ["git", "-C", str(repo), "check-ignore", "-z", "--stdin"],
+        input=b"".join(os.fsencode(relative) + b"\0" for relative in paths),
+        capture_output=True,
+    )
+    if ignored.returncode not in (0, 1):
+        raise HeaderError(f"cannot check ignored skills: {ignored.stderr.decode().strip()}")
+    local_only = set(os.fsdecode(ignored.stdout).split("\0"))
     found: dict[str, Path] = {}
-    for skill_md in sorted((repo / "skills").rglob("SKILL.md")):
-        if "node_modules" in skill_md.parts:
+    for relative, skill_md in paths.items():
+        if relative in local_only:
             continue
-        relative = f"{skill_md.parent.relative_to(repo).as_posix()}/"
-        ignored = subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", relative], capture_output=True)
-        if ignored.returncode not in (0, 1):
-            raise HeaderError(f"cannot check ignored skills: {ignored.stderr.decode().strip()}")
-        if ignored.returncode == 1:
-            name = skill_md.parent.name
-            if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
-                raise HeaderError(f"{skill_md}: invalid skill name {name!r}")
-            if name in found:
-                raise HeaderError(f"duplicate skill name {name}: {found[name]} and {skill_md}")
-            found[name] = skill_md
+        name = skill_md.parent.name
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+            raise HeaderError(f"{skill_md}: invalid skill name {name!r}")
+        if name in found:
+            raise HeaderError(f"duplicate skill name {name}: {found[name]} and {skill_md}")
+        found[name] = skill_md
     return found
 
 
@@ -198,11 +206,13 @@ def agent_tier(name: str, values: dict[str, str], headers: dict) -> str:
 def agent_text(name: str, skill: str, values: dict[str, str], tier: str, text: str | None,
                relative_skill: str) -> str:
     """Create a skill carrier or update its sizing without replacing hand-written instructions."""
+    skill_lines, skill_end = _split(skill)
+    flags = [
+        line for line in skill_lines[1:skill_end]
+        if _key(line) in ("disable-model-invocation", "user-invocable")
+    ]
     if text is None:
-        skill_lines, end = _split(skill)
-        flags = "".join(line for line in skill_lines[1:end]
-                        if _key(line) in ("disable-model-invocation", "user-invocable"))
-        text = f"---\nname: {name}\ndescription: Run the /{name} skill.\n{flags}---\n"
+        text = f"---\nname: {name}\ndescription: Run the /{name} skill.\n{''.join(flags)}---\n"
     text = set_fields(text, {"name": name})
     text = set_fields(text, {"model": values["model"], "reasoning-effort": values["effort"]})
     lines, end = _split(text)
@@ -224,10 +234,20 @@ def agent_text(name: str, skill: str, values: dict[str, str], tier: str, text: s
         text = "".join([*lines[:start + 1], *kept, metadata, *lines[finish:]])
     else:
         text = "".join([*lines[:end], f"metadata:{newline}{metadata}", *lines[end:]])
+    user_only = any(
+        _key(line) == "disable-model-invocation" and line.split(":", 1)[1].strip() == "true"
+        for line in flags
+    )
+    source = f"[SKILL.md](../../{relative_skill})"
+    invocation = (
+        [f"Read and follow {source}. Outside this repository, read the installed `{name}/SKILL.md` instead."]
+        if user_only else
+        [f'Call the Skill tool with "{name}" immediately and follow its instructions.',
+         f"If the skill is not installed, read and follow {source} instead."]
+    )
     block = newline.join([
         AGENT_START,
-        f'Call the Skill tool with "{name}" immediately and follow its instructions.',
-        f"If the skill is not installed, read and follow [SKILL.md](../../{relative_skill}) instead.",
+        *invocation,
         "",
         "For the recorded context, launch from the repository root with:",
         "",

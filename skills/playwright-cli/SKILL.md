@@ -219,12 +219,15 @@ playwright-cli kill-all
 
 ## Local installation
 
-In some cases user might want to install playwright-cli locally. If running globally available `playwright-cli` binary fails, use `npx playwright-cli` to run the commands. For example:
+Use the existing `playwright-cli` executable if available. Otherwise, use the
+official `@playwright/cli` package through the machine's configured npm feed:
 
 ```bash
-npx playwright-cli open https://example.com
-npx playwright-cli click e1
+npx --package @playwright/cli playwright-cli open https://example.com
+npx --package @playwright/cli playwright-cli click e1
 ```
+
+If the package is unavailable from that feed, report the missing prerequisite.
 
 ## Example: Form submission
 

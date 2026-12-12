@@ -1,6 +1,9 @@
 ---
 name: perfect-docs
 description: "The target state for a library's documentation site: quick starts, Learn, Guides and Reference, one home per fact, concepts taught in learning-graph order, every code example checked against the source, every export covered, rigorous cross-links, redirects for every moved URL. Use when writing, restructuring or auditing a docs site, deciding where a piece of documentation belongs, or adding a check that keeps docs true to the code."
+model: gpt-6-astra
+effort: low
+context: 272K
 ---
 
 # Perfect Docs
@@ -58,7 +61,7 @@ Read a topic file when the work touches that area.
 Each runs in CI and fails the build on a violation.
 
 1. **Examples**: every code block is checked by the project's compiler or type checker against the current source. See [`examples.md`](examples.md).
-2. **Coverage**: every public export has an entry, and every entry names a public export. See [`reference.md`](reference.md).
+2. **Coverage**: every public export has an entry, and every export entry names a public export. Other entry kinds match their authoritative option inventories. See [`reference.md`](reference.md).
 3. **Cross-links**: every export mention in Learn and Guides links to its entry, and every entry links to Learn. See [`links.md`](links.md).
 4. **Links**: every internal link and anchor resolves. See [`links.md`](links.md).
 5. **Redirects**: every page or anchor that leaves the URL list has a redirect or alias. See [`links.md`](links.md).
