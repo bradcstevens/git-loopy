@@ -19,6 +19,7 @@ _SOURCE_KINDS = {
     "custom": "custom",
     # Provider-backed Skills are custom, not trusted runtime built-ins.
     "sdk": "custom",
+    "mcp": "custom",
     "builtin": "builtin",
 }
 _SDK_SKILL_SOURCES = frozenset(_SOURCE_KINDS)

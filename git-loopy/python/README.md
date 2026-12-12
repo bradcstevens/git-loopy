@@ -236,14 +236,16 @@ a fallback. The other prerequisites (`gh` signed in, `git`, `copilot`) are liste
 The bootstrap is per-clone; subsequent invocations of `git-loopy` use
 the cached environment under `git-loopy/python/.venv/`.
 
-The corporate-compatible Runner pins stable `github-copilot-sdk==1.0.22`, which runs
-Copilot CLI `1.0.98` by default. Updating the separate `copilot` command on `PATH`
+The corporate-compatible Runner pins stable `github-copilot-sdk==1.0.35`, which runs
+Copilot CLI `1.0.112` by default. Updating the separate `copilot` command on `PATH`
 does not update that harness. `python -m git_loopy.sdk_feed` reports when the
 corporate feed has ingested a newer release; it does not change the pin, and it
 is not an Integration feedback loop because an unreachable feed must not redden
-a Lane merge. The refreshed roster adds `mai-code-2-flash` (`low` through
-`max`, default context only) and removes the unsupported `none` effort from
-`gpt-6.1-sol`. The same pinned harness confirms context tiers for the 18 concrete
+a Lane merge. The refreshed roster adds `gpt-6.1-terra`, `gpt-6.2-astra`,
+`gpt-6.2-sol`, `mai-code-2` (all `low` through `max`), and
+`gemini-4-carbon`, `gemini-4-argon`, `gemini-4-hydrogen`, `gemini-4-neon`
+(all `low` through `high`). Existing effort rows are unchanged.
+The same pinned harness confirms context tiers for the 25 concrete
 listed models; `auto` remains model-dependent. Unlisted models retain their
 compatibility efforts, not a current context-tier claim. The
 pinned-harness listing did not offer Gemini 3.8 on the account used for this
@@ -255,7 +257,7 @@ Roster membership does not guarantee account availability.
 SDK upgrades must move the pin, lockfile, and roster CLI-version stamp
 together. Offline tests check that stamp and the installed SDK's client,
 session, permission, event, and Skill-discovery interfaces. SDK-provided
-Skills normalize to the existing `custom` source kind; a pathless provider
+and MCP-provided Skills normalize to the existing `custom` source kind; a pathless provider
 Skill still cannot enter a Run's isolated Skill exposure unless the
 installed catalog supplies a filesystem-backed winner of the same name.
 Global Skill discovery uses the typed metadata RPC without creating an agent
@@ -2714,16 +2716,26 @@ reasoning; an omitted effort remains unset so the backend can choose.
 | `mai-code-1.1-flash`          | `low` `medium` `high`                    |
 | `mai-code-2-flash`            | `low` `medium` `high` `xhigh` `max`      |
 | `mai-code-1-flash-picker`     | `low` `medium` `high`                    |
+| `gpt-6.1-terra`              | `low` `medium` `high` `xhigh` `max`      |
+| `gemini-4-carbon`            | `low` `medium` `high`                    |
+| `gemini-4-argon`             | `low` `medium` `high`                    |
+| `gemini-4-hydrogen`          | `low` `medium` `high`                    |
+| `gemini-4-neon`              | `low` `medium` `high`                    |
+| `gpt-6.2-astra`              | `low` `medium` `high` `xhigh` `max`      |
+| `gpt-6.2-sol`                | `low` `medium` `high` `xhigh` `max`      |
+| `mai-code-2`                 | `low` `medium` `high` `xhigh` `max`      |
 
 This fallback carries the observed rows returned by the SDK-pinned CLI
-`1.0.98`, plus retained compatibility entries:
+`1.0.112`, plus retained compatibility entries:
 `claude-sonnet-4.6`, `claude-sonnet-4.5`, `claude-opus-5`, `claude-opus-4.8`,
 `claude-opus-4.7`, `claude-opus-4.6`, `gpt-5.5`, `gpt-5.4`, `gpt-5.4-mini`,
-`gpt-5-mini`, `grok-4.5`, all three Gemini rows, and `mai-code-1-flash-picker`.
-Those fifteen were not offered
+`gpt-5-mini`, `gpt-5.6-terra`, `grok-4.5`, the three Gemini 3.x rows, and
+`mai-code-1-flash-picker`. Those sixteen were not offered
 by that account; their retained efforts are not a claim of current availability.
-Context tiers are captured for the 18 concrete listed models; `auto` remains
+Context tiers are captured for the 25 concrete listed models; `auto` remains
 model-dependent, and no tier is invented for a compatibility-only model.
+Both MAI Code 2 models and `gemini-4-hydrogen` offer only `default`; the other
+newly observed models offer both `default` and `long_context`.
 `gemini-3.8-flash` is not one of those existing entries and remains off-roster:
 its configured model and effort pass through with a warning rather than being
 gated against an unverified effort set. Live Harness capabilities remain

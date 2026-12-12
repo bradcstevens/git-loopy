@@ -166,7 +166,7 @@ def test_run_config_routing_copies_input_not_aliased() -> None:
 
 
 def test_supported_models_matrix_covers_pinned_catalog_and_compatibility_ids() -> None:
-    """Pin CLI 1.0.98's observed capabilities without dropping compatibility IDs."""
+    """Pin CLI 1.0.112's observed capabilities without dropping compatibility IDs."""
     from git_loopy.config import (
         MODEL_REASONING_EFFORTS,
         REASONING_EFFORTS,
@@ -226,6 +226,14 @@ def test_supported_models_matrix_covers_pinned_catalog_and_compatibility_ids() -
         "mai-code-1.1-flash": frozenset({"low", "medium", "high"}),
         "mai-code-2-flash": frozenset({"low", "medium", "high", "xhigh", "max"}),
         "mai-code-1-flash-picker": frozenset({"low", "medium", "high"}),
+        "gpt-6.1-terra": frozenset({"low", "medium", "high", "xhigh", "max"}),
+        "gemini-4-carbon": frozenset({"low", "medium", "high"}),
+        "gemini-4-argon": frozenset({"low", "medium", "high"}),
+        "gemini-4-hydrogen": frozenset({"low", "medium", "high"}),
+        "gemini-4-neon": frozenset({"low", "medium", "high"}),
+        "gpt-6.2-astra": frozenset({"low", "medium", "high", "xhigh", "max"}),
+        "gpt-6.2-sol": frozenset({"low", "medium", "high", "xhigh", "max"}),
+        "mai-code-2": frozenset({"low", "medium", "high", "xhigh", "max"}),
     }
 
     assert tuple(MODEL_REASONING_EFFORTS) == tuple(expected)
@@ -235,21 +243,46 @@ def test_supported_models_matrix_covers_pinned_catalog_and_compatibility_ids() -
         assert efforts <= REASONING_EFFORTS, model
 
 
-def test_mai_code_2_flash_accepts_max_but_not_long_context() -> None:
+@pytest.mark.parametrize("model", ["mai-code-2-flash", "mai-code-2"])
+def test_mai_code_2_accepts_max_but_not_long_context(model: str) -> None:
     from git_loopy.config import (
         ContextTierGateWarning,
         gate_context_tier,
         gate_reasoning_effort,
     )
 
-    gated = gate_reasoning_effort("mai-code-2-flash", "max")
+    gated = gate_reasoning_effort(model, "max")
     assert (gated.model, gated.effort, gated.warning) == (
-        "mai-code-2-flash", "max", None,
+        model, "max", None,
     )
-    assert gate_context_tier("mai-code-2-flash", "default") == ("default", None)
-    assert gate_context_tier("mai-code-2-flash", "long_context") == (
+    assert gate_context_tier(model, "default") == ("default", None)
+    assert gate_context_tier(model, "long_context") == (
         "default", ContextTierGateWarning.UNSUPPORTED_CONTEXT_TIER,
     )
+
+
+@pytest.mark.parametrize(
+    ("model", "effort", "context_tier", "expected_tier"),
+    [
+        ("gemini-4-carbon", "high", "long_context", "long_context"),
+        ("gemini-4-argon", "high", "long_context", "long_context"),
+        ("gemini-4-neon", "high", "long_context", "long_context"),
+        ("gemini-4-hydrogen", "high", "long_context", "default"),
+        ("gpt-6.1-terra", "max", "long_context", "long_context"),
+        ("gpt-6.2-astra", "max", "long_context", "long_context"),
+        ("gpt-6.2-sol", "max", "long_context", "long_context"),
+    ],
+)
+def test_new_pinned_models_gate_observed_efforts_and_context(
+    model: str, effort: str, context_tier: str, expected_tier: str,
+) -> None:
+    from git_loopy.config import gate_context_tier, gate_reasoning_effort
+
+    gated = gate_reasoning_effort(model, effort)
+    assert (gated.model, gated.effort, gated.warning) == (model, effort, None)
+    tier, warning = gate_context_tier(model, context_tier)
+    assert tier == expected_tier
+    assert (warning is not None) == (context_tier != expected_tier)
 
 
 @pytest.mark.parametrize(

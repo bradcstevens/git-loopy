@@ -126,13 +126,16 @@ def test_pinned_sdk_skill_surface_guard_accepts_locked_sdk() -> None:
     validate_sdk_skill_surface()
 
 
-def test_catalog_normalizes_pathless_sdk_skills_as_custom(tmp_path: Path) -> None:
+@pytest.mark.parametrize("source", [SkillSource.SDK, SkillSource.MCP])
+def test_catalog_normalizes_pathless_provider_skills_as_custom(
+    tmp_path: Path, source: SkillSource,
+) -> None:
     catalog = build_skill_catalog(
         [
             Skill(
                 name="provider-skill",
-                description="Supplied by an SDK provider",
-                source=SkillSource.SDK,
+                description="Supplied by a provider",
+                source=source,
                 enabled=True,
                 user_invocable=False,
             )
