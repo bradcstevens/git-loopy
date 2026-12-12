@@ -22,7 +22,8 @@ jobs:
         run: node scripts/build-readme.mjs --check
 
   chain-python39:
-    runs-on: ubuntu-latest
+    # Python 3.9 is not available on the Ubuntu 26.04 image.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
