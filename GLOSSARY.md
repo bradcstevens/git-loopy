@@ -8,12 +8,12 @@ This glossary pins the terms the skills use about each other and about the work 
 ### Routing
 
 **Route**:
-A skill named as the action to take now. `/next` returns one.
+A skill named as the action to take now.
 _Avoid_: Step, stage, phase
 
 **Gate**:
-The earliest unresolved condition standing between the work and its destination. `/next` picks the
-route that clears it, rather than the next item on a checklist.
+The earliest unresolved condition standing between the work and its destination. Choose a route
+that clears that condition rather than following a fixed checklist.
 _Avoid_: Blocker (a blocker is recorded on a ticket; a gate is derived from live state)
 
 **AFK-safe**:
@@ -25,16 +25,14 @@ A mark on a route that still needs a human decision. The opposite of AFK-safe.
 _Avoid_: Manual, interactive
 
 **Allowlisted route**:
-One of the four routes the chain is permitted to spawn without asking: `/implement`,
-`/code-review`, `/research`, `/push`, with `/merge` joining them when
-#58 lands. Being allowlisted is necessary but not sufficient — the route must also be AFK-safe.
+A route the chain may spawn when it is AFK-safe. See the
+[current allowlist](./docs/skill-connections.md#how-control-crosses-a-boundary).
 
 ### The chain
 
 **Chain**:
-The self-driving succession of spawned runs, where each finished run triggers `/next` and `/next`
-may spawn the run that follows. Distinct from a **loop**, which `/loop-me` defines as a recurring
-pattern in a person's life.
+A succession of explicitly started runs with evidence recorded at each transition. Distinct
+from a **loop**, which `/loop-me` defines as a recurring pattern in a person's life.
 _Avoid_: Loop, pipeline, autopilot
 
 **Chain depth**:
@@ -156,23 +154,18 @@ _Avoid_: Sweep log, history
 ### The merge boundary
 
 **Merge boundary**:
-The point where a reviewed head enters the default branch. A human's by rule today;
-[ADR-0006](./docs/adr/0006-the-chain-may-merge-on-this-workflows-own-evidence.md) moves it to
-whatever the merge evidence says, which is why the chain may cross it and a bare `git merge` may
-not.
+The gate between a published candidate and the default branch. In the skill workflow, a human
+owns this gate.
 _Avoid_: Ship, land
 
 **Merge evidence**:
-What makes an unattended merge legitimate: GitHub's own mergeable state, a matchable `review-clean`
-record from `/code-review` that nothing emits yet, and every check green. It is this workflow's own
-record rather than the remote's branch protection, because a repository may require nothing and
-still be merged into.
+A mergeable published head with a matching clean-review record and passing required checks.
+It is evidence for the merge boundary, not permission to cross it.
 _Avoid_: Approval, sign-off (an approval is one possible input, not the whole set)
 
 **Route request**:
-An `agentStop` block asking the parent to run `/next` for finished runs. It is a request and not a
-route, because the block reaches the parent as a dismissible prompt: it becomes a route only once a
-following `stop_hook_active` turn shows the parent took the turn the block forced. One request covers
+An `agentStop` block asking the parent to report finished runs without starting new work. It
+remains a request until the following `stop_hook_active` turn confirms it. One request covers
 the complete routable batch. A request is owed only to the session that launched the run, the row's
 `session_id`: no other session, subagent included, is blocked for it or confirms it (ADR-0009).
 `sessionId` is optional: an anonymous stop, or a row with no owner, remains routable and
@@ -181,11 +174,10 @@ _Avoid_: Re-entry (the mechanism), routed (the confirmed fact)
 
 ### Connection kinds
 
-The kinds of edge one skill can have to another. The first four are the vocabulary of
-`docs/skill-connections.md`; the fifth was added when `/next` gained the ability to spawn.
+The kinds of edge one skill can have to another. See `docs/skill-connections.md`.
 
 **Routes to**:
-One session ends and another begins.
+Names the next owner and target. The next owner may start in the same conversation or in fresh context.
 
 **Runs inside**:
 Nested in the caller's session, owning no transition and recording nothing of its own.

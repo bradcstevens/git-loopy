@@ -6,6 +6,7 @@ set -euo pipefail
 #   - has YAML frontmatter with a name and a description
 #   - has a frontmatter name matching its directory name
 #   - names its GitHub Copilot model, effort and context in that frontmatter
+#   - writes no unbraced positional parameter ($1), which the skill loader rewrites
 # Also checks docs links and alignment of scorecard roles with profiles/.
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,10 +17,6 @@ err() {
   echo "error: $1" >&2
   fail=1
 }
-
-for reference in PHASE-BOUNDARIES.md SKILL-SELECTION.md; do
-  [ -f "skills/next/references/$reference" ] || err "skills/next/references/$reference must be co-installed with next"
-done
 
 count=0
 while IFS= read -r skill_md; do
@@ -63,6 +60,14 @@ while IFS= read -r skill_md; do
     err "$skill_md frontmatter 'effort' must be a reasoning effort, not '$effort'"
   [[ "$context" =~ ^[0-9]+[KM]$ || ( "$model" == auto && -z "$context" ) ]] ||
     err "$skill_md frontmatter 'context' must be a context size such as 200K or 1M, not '$context'"
+
+  # Before an agent reads a SKILL.md, the skill loader replaces $0, $1, ... with the
+  # words typed after the slash command, or with nothing when there are none, so a
+  # shell positional parameter written as "$1" reaches the agent as "". The loader
+  # leaves the braced form ${1} alone.
+  while IFS=: read -r line token; do
+    err "$skill_md:$line uses $token, which the skill loader replaces with the invocation's words; write \${${token#\$}} instead"
+  done < <(grep -noE '\$[0-9]+' "$skill_md" || true)
 done < <(find skills -name SKILL.md -not -path '*/node_modules/*' | sort)
 
 [ "$count" -gt 0 ] || err "no skills found under skills/"
@@ -89,6 +94,7 @@ if [ "$fail" -eq 0 ]; then
   echo "ok: $count skill(s) valid"
 fi
 
+python3 skills/set-task-models/sync_skill_headers.py --skills-repo "$REPO" --check || fail=1
 scripts/test-chain.sh || fail=1
 python3 scripts/test-chain-entry.py || fail=1
 bash scripts/test-sweep.sh || fail=1
@@ -98,16 +104,15 @@ bash scripts/test-chain-hook.sh || fail=1
 bash scripts/test-hook-log.sh || fail=1
 bash scripts/test-review-clean-record.sh || fail=1
 bash scripts/test-handoff.sh || fail=1
-python3 scripts/test-next-runtime.py || fail=1
-python3 scripts/test-next-guidance.py || fail=1
+python3 scripts/test-skill-runtime.py || fail=1
 python3 scripts/test-plan-handoff.py || fail=1
 python3 scripts/test-planning-guidance.py || fail=1
-python3 scripts/test-to-handoff.py || fail=1
+python3 scripts/test-execution-contracts.py || fail=1
 python3 scripts/test-set-task-models.py || fail=1
 python3 scripts/test-model-scorecard.py || fail=1
 python3 scripts/validate-profile-roles.py || fail=1
 python3 scripts/test-profile-roles.py || fail=1
-python3 scripts/test-next-sessions.py || fail=1
+python3 scripts/test-worktree-sessions.py || fail=1
 python3 scripts/test-upstream-sync.py || fail=1
 python3 scripts/test-load-guidance.py || fail=1
 python3 scripts/test-implement-spec.py || fail=1

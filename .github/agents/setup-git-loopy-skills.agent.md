@@ -10,8 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Call the Skill tool with "setup-git-loopy-skills" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/setup-git-loopy-skills/SKILL.md) instead.
+Read and follow [SKILL.md](../../skills/setup-git-loopy-skills/SKILL.md). Outside this repository, read the installed `setup-git-loopy-skills/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

@@ -25,7 +25,8 @@ Inspect:
 
 A detached `HEAD` needs a user-selected branch before publication. For an active
 merge, rebase, or cherry-pick conflict, hand off to `/implement`, naming the
-branch and the conflicted operation.
+branch and the conflicted operation as a HITL recommendation. `/implement` is
+user-invoked only; leave invocation to the human.
 
 This step is complete when the intended paths, branch, remote, upstream state,
 and existing local commits are known.
@@ -56,11 +57,18 @@ When the index is non-empty, derive a concise commit message from the staged dif
 and recent repository history, while honoring user-supplied wording and required
 trailers. Let commit hooks run and resolve their failures.
 
-When the index is empty, continue only if the branch already has unpublished
-commits. Otherwise report that there is nothing to publish.
+When the index is empty, continue if the branch has unpublished commits or an
+already-pushed non-default head still needs its PR created or updated.
+Otherwise report that there is nothing to publish.
 
 This step is complete when `HEAD` contains the intended change, the index is
 clear of it, and any remaining worktree diff is identified as unrelated.
+
+If publication was authorized by a clean review, compare the committed head to
+that review's SHA after commit hooks have run. A new commit or hook change
+invalidates that evidence: recommend `/code-review` of the new head and stop
+this reviewed-head publication. A standalone user-requested push may publish
+unreviewed work, but must label it unreviewed and carry no clean-review claim.
 
 ## 5. Push the branch
 
@@ -105,8 +113,10 @@ Keep the chain's evidence inside that three-section body:
 Create the PR with `gh pr create --body-file <path>` against the remote default
 branch, deriving its title from the commit range and honoring user preferences.
 For an existing PR, update its body with `gh pr edit <number> --body-file <path>`;
-do not just return the old URL. Read the saved body back with `gh pr view` and
-confirm the closing references and validation results survived.
+do not just return the old URL. Read the saved body and `headRefOid` back with
+`gh pr view --json body,headRefOid`. Confirm the closing references and validation
+results survived and the PR still names the published head. If the head moved,
+report that change without recording stale publication evidence.
 
 This step is complete when the pull-request URL and updated body are verified
 or its inapplicability is established.
@@ -147,8 +157,8 @@ leave a fresh comment rather than relying on the old one.
 
 ### The remote rejected the publication
 
-A divergence is durable git evidence, and it names its own resolver: run
-`/implement`, naming the divergence and both heads, to reconcile `<branch-name>`
+A divergence is durable git evidence, and it names its own resolver: recommend
+`/implement` (HITL), naming the divergence and both heads, to reconcile `<branch-name>`
 with the remote head. Never force-push around it. The resolved head goes through
 `/code-review` before returning here for publication.
 
@@ -156,7 +166,7 @@ with the remote head. Never force-push around it. The resolved head goes through
 
 A protected branch, a missing scope, an expired login, a required MFA challenge, a secret you
 were never given, or any consent prompt is an **authority boundary**, not a failure to retry.
-Unattended execution never answers one: stop, and post a ticket comment stating plainly what
+Unattended execution never answers one: stop, and, only if tracker access still works, post a ticket comment stating plainly what
 privilege is missing (e.g. a login, MFA challenge, missing secret, consent prompt, or a
 branch-protection scope you do not hold) and why the publication needs it, so a human can
 either grant it or publish the change themselves.

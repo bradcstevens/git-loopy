@@ -5,11 +5,10 @@
     "skills_root": "skills",
     "in_scope_buckets": ["engineering", "productivity"],
     "also_in_scope": ["loop-me", "chief-of-staff", "claude-handoff"],
+    "excluded_skills": ["ask-matt"],
     "renames": {
-      "ask-matt": "next",
       "setup-matt-pocock-skills": "setup-git-loopy-skills",
-      "claude-handoff": "handoff",
-      "handoff": "to-handoff"
+      "claude-handoff": "ghcp-handoff"
     }
   },
   "skills": {

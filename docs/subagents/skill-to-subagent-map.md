@@ -15,13 +15,12 @@ effectively designed to carry — plus the skills that ride along inside it.
 | Subagent | `agent_type` | Slash entry | Primary skill | Why it's the fit |
 | --- | --- | --- | --- | --- |
 | Explore | `explore` | — | `/improve-codebase-architecture` | The skill already says to walk the codebase with an Explore agent |
-| `/jev-ultrafast` | — | Main session, drives the browser itself |
 | Task | `task` | — | `/tdd` | Brief on success, full output on failure — exactly a red/green verdict |
-| General-purpose | `general-purpose` | `/delegate` | `/implement` | A whole ticket, full toolset, fresh window — but see the caveat below when `/next` spawns it |
+| General-purpose | `general-purpose` | `/delegate` | `/implement` | Full toolset and fresh context for independent work |
 | Rubber duck | `rubber-duck` | `/rubber-duck` | `/codebase-design` | Design-it-twice needs an independent critic to compare the drafts |
 | Code review | `code-review` | `/review` | `/code-review` | 1:1 — the skill's two axes are two of these agents |
 | Research | `research` | `/research` | `/research` | 1:1 — the skill opens by saying "spin up a background agent" |
-| Security review | `security-review` | `/security-review` | `/codebase-audit` | The audit's secrets-and-holes pass, read-only and high-confidence |
+| Security review | `security-review` | `/security-review` | — | Read-only security review |
 
 ```mermaid
 flowchart LR
@@ -32,7 +31,7 @@ flowchart LR
 
     subgraph SPECIALIST["Read-only specialists"]
         cr["code-review"] --> review["/code-review"]
-        sec["security-review"] --> audit["/codebase-audit"]
+        sec["security-review"]
         duck["rubber-duck"] --> design["/codebase-design"]
         res["research"] --> research["/research"]
     end
@@ -41,7 +40,7 @@ flowchart LR
         gp["general-purpose"] --> impl["/implement"]
     end
 
-    main["Main session<br/>(/next, /grilling, /to-spec)"] -.dispatches.-> CHEAP
+    main["Main session<br/>(/grilling, /to-spec)"] -.dispatches.-> CHEAP
     main -.dispatches.-> SPECIALIST
     main -.dispatches.-> HEAVY
 ```
@@ -80,33 +79,29 @@ the `az` verification commands in `/az-mcaps-resource-deployment`.
 The full toolset on a high-capability model, in a separate context window. Use it when the work is
 genuinely multi-step and you want your own conversation to stay clean.
 
-`/implement` is the canonical passenger — take a spec or a ticket and build it, tests and review
-pass included. `/handoff` exists specifically to launch it this way: it takes the prompt and sized
-runtime that `/next` produced and fires it as a background agent.
+`/implement` takes a spec or ticket and builds a tested candidate after a human invocation.
+It can delegate bounded work, but a generic agent does not start that route.
+`/ghcp-handoff` launches a detached Copilot session on request. `/handoff` only writes
+the portable summary.
 
 **Also rides here:** `/prototype` (throwaway by definition, so a disposable context suits it),
-`/wizard`, `/create-readme`, and per-issue `/triage` once a human has settled the category.
+`/wizard` and per-issue `/triage` once a human has settled the category.
 
-**Caveat — the `/next` chain cannot use this agent.** `general-purpose` emits no `subagentStart` or
-`subagentStop` hook event. The chain described in
-[ADR-0001](../adr/0001-in-session-subagents-for-the-next-loop.md) triggers the next `/next` from
-`subagentStop`, so a route spawned as `general-purpose` would finish silently and stall the chain
-after one hop. The chain instead uses one of the custom agents below, which emit. Reach for
-`general-purpose` when you are delegating `/implement` by hand.
+**Caveat:** `general-purpose` does not emit the chain's `subagentStop` event.
+Use it for bounded work inside an authorized task, not where a ledger entry
+depends on a hook completion.
 
 ## Custom chain agents
 
-These are the in-session carriers for the four allowlisted routes. Each invokes the named skill,
-emits `subagentStop`, and deliberately leaves model, reasoning effort, and context tier to `/next`
-at spawn time.
+Existing integrations can use the in-session carriers below for an explicit
+run. Each follows its named skill, emits `subagentStop`, and leaves runtime
+selection to the launcher. Completion does not launch another run.
 
 | Route | Custom agent (`agent_type`) | Invoked skill |
 | --- | --- | --- |
-| `/implement` | `implement-agent` | `/implement` |
 | `/code-review` | `code-review-agent` | `/code-review` |
 | `/research` | `research-agent` | `/research` |
 | `/push` | `push-agent` | `/push` |
-| `/release` | — | Main session |
 
 ## Rubber duck — `/codebase-design`
 
@@ -118,8 +113,7 @@ different ways, then compare on depth, locality, and seam placement. Drafting is
 work; **judging** is the duck. Ask it which draft is deeper and it will tell you what each one
 leaks.
 
-**Also rides here:** a second opinion on a `/wayfinder` map before you commit to the tickets, and a
-sanity pass over the plan `/next` recommends when the recommendation surprises you.
+**Also rides here:** a second opinion on a `/wayfinder` map before you commit to the tickets.
 
 ## Code review — `/code-review`
 
@@ -145,18 +139,13 @@ fires off to unblock its decisions.
 Launch it in **background** mode. It is the one subagent where you reliably have real work to do
 while it runs.
 
-## Security review — `/codebase-audit`
+## Security review
 
 Read-only, high-confidence findings only. The CLI's rule is that you invoke this specialist
 *before* investigating a security question yourself, not after.
 
-`/codebase-audit` is the pre-push sweep: committed `.env` files, hardcoded keys and tokens, `*.pem`
-and `credentials.json`, and the security holes it marks as CRITICAL BLOCKERs. That detection pass
-is exactly this agent's scope.
-
-The split to respect: `security-review` finds, the main session fixes. The audit skill also deletes
-junk files and rewrites code, and the agent cannot — so run the agent for the verdict, then apply
-the fixes yourself.
+The specialist reports findings without modifying the worktree; the main
+session owns any fixes.
 
 ## Skills that must not be delegated
 
@@ -173,16 +162,12 @@ them, never the interview.
 interactive `git-loopy plan <spec>` from the durable spec when configured;
 fallback `/to-tickets` keeps the conversation. Neither is an AFK subagent.
 `/unslop` applies to your own prose as you write it.
-`/wait-what` re-pitches the message that just failed to land. `/next` reads live state and must put
-its answer in front of you.
+`/wait-what` re-pitches the message that just failed to land.
 
 **Side-effecting or state-bound.** `/setup-git-loopy-skills` configures the repo once.
 
-Publication and conflict resolution may run through the `/next` chain as `/push`
-and `/implement` — see [ADR-0001](../adr/0001-in-session-subagents-for-the-next-loop.md). The chain
-spawns a route only when it is marked **AFK-safe**, meaning the target is fully specified and needs
-no further judgment, which is a narrower guarantee than refusing every publication outright.
-Delegating either one *outside* that gate is still wrong.
+Publication through `/push` requires a specified target and authorization.
+Conflict resolution is part of the user-invoked `/implement` skill.
 
 
 Reference skills — `/mermaid-diagrams`, `/writing-for-agents`, `/domain-modeling`'s vocabulary —
@@ -194,15 +179,13 @@ are read into whatever session needs them rather than dispatched anywhere.
 | --- | --- | --- |
 | `/az-mcaps-resource-deployment` | `task` | Verification commands only |
 | `/code-review` | `code-review`; `code-review-agent` when chain-spawned | Two in parallel, one per axis |
-| `/codebase-audit` | `security-review` | Detect in agent, fix in main |
 | `/codebase-design` | `rubber-duck` | Parallel drafts, one critic |
-| `/create-readme` | `general-purpose` | Sync |
-| `/design-control-loop` | — | Main session, interview |
 | `/diagnosing-bugs` | `task` (+ `explore`) | Loop in agent, hypotheses in main |
 | `/domain-modeling` | — (`explore` to harvest terms) | Main session |
 | `/grill-me`, `/grill-with-docs`, `/grilling` | — (`explore`, `research` for facts) | Main session |
-| `/handoff` | `general-purpose` | Background — it is the launcher |
-| `/implement` | `general-purpose`; `implement-agent` when chain-spawned | Background |
+| `/handoff` | — | Main session; writes a portable context document |
+| `/ghcp-handoff` | — | Explicitly starts a separate Copilot CLI session |
+| `/implement` | — | User-invoked; may delegate bounded independent work |
 | `/implement-spec` | `general-purpose` per ticket and per merge (+ `explore`) | Background, frontier in parallel |
 | `/improve-codebase-architecture` | `explore` | Parallel threads |
 | `/loop-me` | — | Main session |
@@ -211,12 +194,10 @@ are read into whatever session needs them rather than dispatched anywhere.
 | `/microsoft-code-reference` | `research` | Sync |
 | `/microsoft-docs` | `research` | Sync |
 | `/microsoft-foundry` | `task` | Deploy and eval runs |
-| `/narrow-react-prop-types` | — | Main session |
-| `/next` | — | Main session |
 | `/playwright-cli` | `task` | Sync |
 | `/pr` | — | Main session |
 | `/prototype` | `general-purpose` | Background |
-| `/push` | `push-agent`, via the `/next` chain only | Background when AFK-safe, else main session |
+| `/push` | `push-agent` for an explicitly launched chain run | Otherwise main session |
 | `/research` | `research`; `research-agent` when chain-spawned | Background |
 | `/retro` | — (`explore` to read session logs) | Main session |
 | `/set-task-models` | — | Main session, configures the subagents themselves |

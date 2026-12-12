@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Capture the Artificial Analysis leaderboard dataset, verified by a Jev run.
 
-Jev (the co-installed jev-ultrafast skill's helper) opens the live leaderboard and
+The bundled Jev helper opens the live leaderboard and
 reports the rows a visitor sees. The full dataset rides in the same page as a
 Next.js payload; this script parses it and cross-checks it against Jev's rows, so
 the captured numbers are the ones the live page shows.
@@ -131,7 +131,7 @@ def cross_check(models: list[dict], visible_text: str) -> dict:
 
 
 def run_jev(jev_home: Path, jev_script: Path, url: str, headless: bool) -> dict:
-    """Run jev-ultrafast's helper exactly as that skill documents it."""
+    """Run the bundled browser helper inside the prepared Jev environment."""
     launcher = (
         'J="$1"; S="$2"; shift 2; '
         'if [[ -f "$J/.env" ]]; then exec uv run --project "$J" --no-sync --env-file "$J/.env" python "$S" "$@"; fi; '
@@ -159,8 +159,8 @@ def main() -> int:
     parser.add_argument(
         "--jev-script",
         type=Path,
-        default=Path(__file__).resolve().parents[2] / "jev-ultrafast" / "scripts" / "run_jev.py",
-        help="jev-ultrafast's run_jev.py helper",
+        default=Path(__file__).resolve().with_name("run_jev.py"),
+        help="browser runner (defaults to the bundled run_jev.py)",
     )
     parser.add_argument("--headless", action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()

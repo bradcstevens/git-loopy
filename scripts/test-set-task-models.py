@@ -329,9 +329,12 @@ class SkillHeaderTests(unittest.TestCase):
         self.assertIn('  scorecard-context-tier: "long_context"\n', plan)
         self.assertIn("copilot --agent plan --model big-model --reasoning-effort medium "
                       "--context long_context -i 'Invoke the /plan skill.'", plan)
-        self.assertIn('Call the Skill tool with "plan"', plan)
+        self.assertIn("Read and follow [SKILL.md](../../skills/plan/SKILL.md)", plan)
+        self.assertNotIn('Call the Skill tool with "plan"', plan)
         self.assertIn("disable-model-invocation: true\n", plan)
-        self.assertNotIn("disable-model-invocation: true\n", (agents / "build.agent.md").read_text())
+        build = (agents / "build.agent.md").read_text()
+        self.assertNotIn("disable-model-invocation: true\n", build)
+        self.assertIn('Call the Skill tool with "build"', build)
         self.assertIn("../../skills/vendor/nested/SKILL.md", (agents / "nested.agent.md").read_text())
         self.assertEqual(self.run_sync("--check")[0], 0)
 

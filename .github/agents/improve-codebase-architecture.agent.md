@@ -10,8 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Call the Skill tool with "improve-codebase-architecture" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/improve-codebase-architecture/SKILL.md) instead.
+Read and follow [SKILL.md](../../skills/improve-codebase-architecture/SKILL.md). Outside this repository, read the installed `improve-codebase-architecture/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

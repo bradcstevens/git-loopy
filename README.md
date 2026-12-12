@@ -54,22 +54,20 @@ here does not activate them in a Run. See
 
 ## Start here
 
-Two skills are worth installing first:
+Two entry points orient the workflow:
 
-- **[`next`](docs/next.md)** — the router. It reads the live state of your work and names the one
-  action to take now, the skill that performs it, and the exact invocation. Model-invoked, so the
-  agent reaches for it on its own; you can also ask for `/next` directly.
-- **[`/setup-git-loopy-skills`](docs/setup-git-loopy-skills.md)** — run once per repo, before the first use
-  of any other engineering skill. It records where your issues live, what your triage labels are
-  called, and where domain docs sit; the rest of the skills read that config.
+- **[`/ask`](skills/ask/SKILL.md)** — choose a workflow for a goal. Use the
+  tracker and Git to confirm the state of active work.
+- **[`/setup-git-loopy-skills`](docs/setup-git-loopy-skills.md)** — run once per repo before
+  tracker-dependent work. It records where issues live, what the roles are called, and where
+  domain docs sit. It does not install the other skills or activate git-loopy.
 
 The main flow runs idea → ship: `/grill-with-docs` → `/to-spec` → decomposition → `/implement` →
-`/code-review`. Decomposition is a fresh `git-loopy plan <spec>` when the repository has
-`docs/agents/issue-tracker.md`, `.github/hooks/git-loopy-chain.json`, and `git-loopy` on `PATH`;
-elsewhere it remains `/to-tickets` in the current conversation. The Planner reads the published
-spec, not the preceding conversation. Everything else is either an on-ramp onto that flow or a standalone you reach for on
-its own. [**Skill connections**](docs/skill-connections.md) maps the whole set — which skills route
-to which, which nest inside another's session, and the sequence diagrams for each workflow.
+`/code-review` → `/push`. Decomposition is a fresh `git-loopy plan <spec>` when the tracker is
+supported, the repository has tracker instructions and chain hook configuration, and `git-loopy`
+is on `PATH`. The Planner reads the published spec, not the preceding conversation. The fallback
+is `/to-tickets` in the current conversation. [**Skill connections**](docs/skill-connections.md)
+lists the inputs, companions and output of every skill, including standalone tools.
 
 ## Skills
 
@@ -80,49 +78,45 @@ situation matches. The rest you invoke by name.
 
 | Skill | Invoke | What it does |
 | --- | --- | --- |
-| [chief-of-staff](docs/chief-of-staff.md) | automatic | Pursue a long-running goal in a single session by co-ordinating subagents. |
+| ask | `/ask` | Choose a skill or workflow for your goal. |
+| [chief-of-staff](docs/chief-of-staff.md) | `/chief-of-staff` | Delegate the work to fresh subagents and remember what it taught you in a dated wiki, so the next session picks up the thread. |
 | [code-review](docs/code-review.md) | automatic | Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). |
-| [codebase-audit](docs/codebase-audit.md) | automatic | Deep audit before GitHub push: removes junk files, dead code, security holes, and optimization issues. |
 | [codebase-design](docs/codebase-design.md) | automatic | Shared vocabulary for designing deep modules. |
-| [create-readme](docs/create-readme.md) | automatic | Create a README.md file for the project |
-| [design-control-loop](docs/design-control-loop.md) | automatic | interview the user to design an agentic control loop (sensor, controller, actuator under disturbances) tailored to their codebase, then build it as locally-runnable components plus a scheduled GitHub Copilot CLI workflow |
 | [diagnosing-bugs](docs/diagnosing-bugs.md) | automatic | Diagnosis loop for hard bugs and performance regressions. |
 | [domain-modeling](docs/domain-modeling.md) | automatic | Build and sharpen a project's domain model. |
+| [ghcp-handoff](docs/ghcp-handoff.md) | `/ghcp-handoff` | Hand the current conversation off to a fresh background agent that picks up the work immediately. |
+| git-workflow-and-versioning | automatic | Git workflow for code changes, branches, atomic commits, conflict resolution, parallel worktrees, pull requests, pushes, and versioning. |
+| github-repo-setup | `/github-repo-setup` | Scaffold a project and publish its initial GitHub repository. |
 | [grill-me](docs/grill-me.md) | `/grill-me` | A relentless interview to sharpen a plan or design. |
 | [grill-with-docs](docs/grill-with-docs.md) | `/grill-with-docs` | A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go. |
 | [grilling](docs/grilling.md) | automatic | Grill the user relentlessly about a plan, decision, or idea. |
-| [handoff](docs/handoff.md) | `/handoff` | Launch a `/next` recommendation — its prompt and the runtime its routed skill names — as a background agent, then watch it to its exit and route on. |
-| [implement](docs/implement.md) | `/implement` | Implement a spec or tickets, or reconcile a branch with a moved remote head and resolve merge, rebase, or cherry-pick conflicts. |
+| [handoff](docs/handoff.md) | `/handoff` | Compact the current conversation into a handoff document for another agent to pick up. |
+| [implement](docs/implement.md) | `/implement` | Implement a piece of work based on a spec or set of tickets. |
 | [implement-spec](docs/implement-spec.md) | `/implement-spec` | Implement the result of /to-spec and /to-tickets in code. |
 | [improve-codebase-architecture](docs/improve-codebase-architecture.md) | `/improve-codebase-architecture` | Scan a codebase for deepening opportunities, present them as a visual HTML report, then grill through whichever one you pick. |
-| jev-ultrafast | automatic | Run fast goal-driven browser automation with Jev Ultrafast for navigating, searching, and interacting with visible web pages. |
 | [loop-me](docs/loop-me.md) | `/loop-me` | Grill me about specs for the workflows I want to build, within this workspace. |
 | mermaid-diagrams | automatic | Comprehensive guide for creating software diagrams using Mermaid syntax. |
 | microsoft-code-reference | automatic | Look up Microsoft API references, find working code samples, and verify SDK code is correct. |
 | microsoft-docs | automatic | Understand Microsoft technologies by querying official documentation. |
 | microsoft-foundry | automatic | Deploy, evaluate, and manage Foundry agents end-to-end: Docker build, ACR push, hosted/prompt agent create, container start, batch eval, continuous eval, prompt optimizer workflows, agent.yaml, dataset curation from traces. |
 | [model-scorecard](docs/model-scorecard.md) | `/model-scorecard` | Score Copilot models 1–100 for every SDLC task type, Copilot built-in subagent and git-loopy task type from the live Artificial Analysis leaderboard, and rewrite the scorecard reference. |
-| [narrow-react-prop-types](docs/narrow-react-prop-types.md) | automatic | narrow React component prop types to match live code paths |
-| [next](docs/next.md) | `/next` | Route the engineering workflow or choose a skill for the current situation. |
+| perfect-docs | automatic | The target state for a library's documentation site: quick starts, Learn, Guides and Reference, one home per fact, concepts taught in learning-graph order, every code example checked against the source, every export covered, rigorous cross-links, redirects for every moved URL. |
 | playwright-cli | automatic | Automates browser interactions for web testing, form filling, screenshots, and data extraction. |
 | [pr](docs/pr.md) | automatic | Use when writing a PR body. |
 | [prototype](docs/prototype.md) | automatic | Build a throwaway prototype to answer a design question. |
 | [push](docs/push.md) | automatic | Publish current work by staging intended changes, committing, pushing, and opening a pull request when needed. |
-| [release](docs/release.md) | `/release` | Release completed work at the next patch version, or the version you specify. |
-| release-assessment | `/release-assessment` | Read an advisory release assessment in Copilot App and ask follow-up questions about its review packet. |
 | [research](docs/research.md) | automatic | Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. |
 | [retro](docs/retro.md) | `/retro` | Conduct a retrospective on a coding session. |
 | [set-task-models](docs/set-task-models.md) | `/set-task-models` | Set the model, effort, and context of every Copilot built-in subagent and git-loopy task type from fresh model research, and enforce them. |
 | [setup-git-loopy-skills](docs/setup-git-loopy-skills.md) | `/setup-git-loopy-skills` | Configure this repo for the engineering skills: set up its issue tracker, triage label vocabulary, and domain doc layout. |
 | [show-me](docs/show-me.md) | automatic | Help the user understand the current topic visually with concise diagrams, code-shape sketches, and focused HTML artifacts. |
-| [sync-branches](docs/sync-branches.md) | `/sync-branches` | Two-way sync every local branch with its GitHub upstream: fast-forward, push, rebase clean divergence, and prune merged branches. |
+| software-factory | `/software-factory` | Shared language for designing a software factory: the tasks it runs and the services it plugs into. |
 | [sync-model-roster](docs/sync-model-roster.md) | `/sync-model-roster` | Reconcile git-loopy's pinned model roster and one config.toml scope with authenticated harness evidence. |
 | [tdd](docs/tdd.md) | automatic | Test-driven development. |
 | [teach](docs/teach.md) | `/teach` | Teach the user a new skill or concept, within this workspace. |
-| [to-handoff](docs/to-handoff.md) | `/to-handoff` | Compact the current conversation into a handoff document for another agent to pick up. |
 | [to-questionnaire](docs/to-questionnaire.md) | `/to-questionnaire` | Turn a decision you can't fully answer into a questionnaire for someone else to fill in. |
-| [to-spec](docs/to-spec.md) | automatic | Turn the current conversation into a spec and publish it to the project issue tracker: no interview, just synthesis of what you've already discussed. |
-| [to-tickets](docs/to-tickets.md) | automatic | Break a plan, spec, or the current conversation into a set of tracer-bullet tickets, each declaring its blocking edges, published to the configured tracker (edges as text in one file per ticket locally, or native blocking links on a real tracker). |
+| [to-spec](docs/to-spec.md) | `/to-spec` | Turn the current conversation into a spec and publish it to the project issue tracker: no interview, just synthesis of what you've already discussed. |
+| [to-tickets](docs/to-tickets.md) | `/to-tickets` | Break a plan, spec, or the current conversation into a set of tracer-bullet tickets, each declaring its blocking edges, published to the configured tracker (edges as text in one file per ticket locally, or native blocking links on a real tracker). |
 | [triage](docs/triage.md) | `/triage` | Move issues and external PRs through a state machine of triage roles, categorise, verify, grill if needed, and write agent-ready briefs. |
 | [wait-what](docs/wait-what.md) | automatic | Stop. |
 | [wayfinder](docs/wayfinder.md) | `/wayfinder` | Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve them one at a time until the way to the destination is clear. |
@@ -160,13 +154,8 @@ scripts/list-skills.sh        # list every SKILL.md path
 scripts/link-skills.sh        # symlink all skills into ~/.copilot/skills for local testing
 ```
 
-`scripts/validate-skills.sh` also runs the script test suites, fail-fast per suite:
-`test-chain.sh`, `test-chain-entry.py`, `test-link-skills.sh`, `test-chain-hook.sh`,
-`test-hook-log.sh`, `test-review-clean-record.sh`, `test-handoff.sh`, `test-next-runtime.py`,
-`test-plan-handoff.py`, `test-set-task-models.py`, `test-model-scorecard.py`,
-`test-profile-roles.py`, `test-next-sessions.py`, `test-upstream-sync.py` and
-`test-load-guidance.py`, alongside the validators `validate-chain-hook.py` and
-`validate-profile-roles.py`. Run a single suite directly, for example
+`scripts/validate-skills.sh` lists the offline checks it runs, including model projection,
+setup, planning, chain and handoff suites. Run a single suite directly, for example
 `python3 scripts/test-upstream-sync.py`.
 
 Other entry points under `scripts/`: `generate-shell-env.sh` (see Shell wrappers),
@@ -229,9 +218,9 @@ before sourcing or per invocation; `GIT_LOOPY_CLI` overrides which CLI is launch
 **Upstream inspiration — [mattpocock/skills](https://github.com/mattpocock/skills).** The
 engineering set here (the idea → ship flow, the grill/spec/tickets/implement/review chain, and the
 deep-module and domain vocabulary that runs underneath it) is primarily inspired by that repo, which
-is MIT licensed. Skills have been renamed, rewritten, and extended for this toolchain — most
-visibly, its `/ask` router is replaced by the state-reading [`next`](docs/next.md), and its
-`/setup-agent-skills` by [`setup-git-loopy-skills`](docs/setup-git-loopy-skills.md). Anything Azure,
+is MIT licensed. Skills have been renamed, rewritten, and extended for this toolchain. The
+[`/ask`](skills/ask/SKILL.md) guides you through the available workflows, and
+[`setup-git-loopy-skills`](docs/setup-git-loopy-skills.md) configures this toolchain. Anything Azure,
 Microsoft, or Copilot-CLI specific originates here rather than upstream.
 
 **Downstream consumer — [git-loopy](https://github.com/bradcstevens/git-loopy).** This repo is the
@@ -239,11 +228,9 @@ source of record for the skills; git-loopy — the Ralph AFK coding loop starter
 Copilot CLI — sources them in and drives them from its autonomous implementation runners. Changes
 land here first and flow to git-loopy from there.
 
-Skills that finish a piece of work leave a durable note behind — an evidence comment on the
-issue or ticket they acted on, naming what changed and what comes next — so the following
-session reads a record of what happened rather than reconstructing one. Each also names the
-skill that naturally succeeds it, which is how one session routes into the next. That habit
-needs no git-loopy distribution installed: every skill stands on its own.
+Skills that own a tracked transition leave evidence on its ticket so the next session can read
+the outcome. Nested helpers return to their caller instead. Standalone use does not require
+git-loopy; multi-skill workflows need their companions and a tracker that supports their operations.
 
 ## License
 

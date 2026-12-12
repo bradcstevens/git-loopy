@@ -1,8 +1,8 @@
 ---
 name: to-tickets
 description: Break a plan, spec, or the current conversation into a set of tracer-bullet tickets, each declaring its blocking edges, published to the configured tracker (edges as text in one file per ticket locally, or native blocking links on a real tracker).
-model: claude-opus-5.5
-effort: high
+model: gpt-6-astra
+effort: medium
 context: 1050K
 disable-model-invocation: true
 ---
@@ -11,13 +11,30 @@ disable-model-invocation: true
 
 Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it.
 
-The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/setup-git-loopy-skills`.
+Read `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md`. If either is
+absent, stop and recommend `/setup-git-loopy-skills`. Use the configured role
+strings and read `docs/agents/domain.md` when present.
 
 ## Process
 
 ### 1. Gather context
 
 Work from whatever is already in the conversation context. If the user passes a reference (a spec path, an issue number or URL) as an argument, fetch it and read its full body and comments.
+
+In a fresh Planner session the durable spec is the input, not a prior conversation.
+Stop if any required part cannot be read.
+
+Any acceptance criterion that requires deliberate load must carry bounds
+in the ticket itself:
+
+- On macOS, require `taskpolicy -c utility <command>`; `nice` is not a substitute. Skip deliberate load if the clamp is unavailable and never raise inherited priority.
+- Run at most about 2x the logical CPUs, including child workers. Use the issue's wall-clock cap, otherwise 30 minutes. A cutoff is **inconclusive**, never a pass.
+- No escalation beyond those bounds: record observations and stop.
+- Reap started processes and descendants after success, failure or interruption. Check survivors with `pgrep` and establish ownership before terminating by PID.
+
+Ordinary feedback loops declared in `AGENTS.md` are not deliberate load. They
+inherit the Run's Host yield policy and run to completion with cleanup.
+Reject or rewrite an unbounded load criterion before publication, and preserve tighter bounds.
 
 ### 2. Explore the codebase (optional)
 
@@ -56,28 +73,66 @@ Ask the user:
 - Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
 - Should any tickets be merged or split further?
 
-Iterate until the user approves the breakdown.
+Validate the graph has no cycles, unknown blockers, or self-edges. Include
+the proposed task type and parallel-safety decision. Get approval before
+publishing in both the fresh Planner and same-conversation fallback.
 
 ### 5. Publish the tickets to the configured tracker
 
-Publish the approved tickets. **How** depends on the tracker `/setup-matt-pocock-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes:
+Publish the approved tickets. **How** depends on the tracker `/setup-git-loopy-skills` configured; the tickets are the same either way, only the shape of the blocking edges changes:
 
-- **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below: one ticket per file, never a single combined file.
-- **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Use the platform's native blocking relationship where it has one; otherwise set each ticket's "Blocked by" to the blocking issues. If the source was an existing issue, make each ticket its sub-issue (tracker doc's operation). Apply the `ready-for-agent` triage label unless instructed otherwise; the tickets are agent-grabbable by construction.
+Stage tickets without an executable triage role. Read back the approved graph
+before applying the final roles.
+
+- **Local files:** write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, starting at `01` in dependency order. Use repository-relative blocker paths and titles. Preserve existing files and IDs on retry.
+- **Hosted trackers:** create one issue per ticket, blockers first. On GitHub use `/sub_issues` for parentage, and `/dependencies/blocked_by` for blocking. Fetch each referenced `.id` using `gh api repos/<owner>/<repo>/issues/<number> --jq .id`; issue numbers and node IDs are not database IDs. Make each child a sub-issue of the source when one exists. Read back both relationships; one does not imply the other.
+
+Apply the configured `ready-for-agent` role to executable tickets unless told
+otherwise, and exactly one `task-type:` label. Execution types are `implementation`,
+`test`, `docs`, `chore`, and `bugfix`; planning and review stay human-only.
+Decide independently whether to add the configured `parallel-safe` marker: apply
+it only when the human explicitly approves it. Record the same choices in local files.
+
+Use a documented, approved fallback only for unsupported operations. An
+authentication, permission or transient API failure blocks publication; it does
+not prove a feature is unsupported. Tracker documentation does not guarantee
+git-loopy Planner or runner support.
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
 
-Do NOT close or modify any parent issue.
+Do NOT close or modify any parent issue beyond the links and evidence comment.
+
+## 6. Record the decomposition
+
+**Only record once the whole approved graph is durable.** Verify all tickets,
+labels, parents and edges. Return a draft-to-published ID table with each
+blocker-to-dependent edge and the initial frontier.
+
+Record the table once on the spec (`gh issue comment <spec-issue> --body-file <path>`
+on GitHub, a configured note or `## Comments` locally). If no spec exists, keep
+the table alongside the tickets. Partial graphs are not done: report created IDs
+and missing edges, and resume from those IDs instead of creating duplicates.
+Stop after recording; implementation is separate.
+
+## Templates
 
 <local-ticket-template>
 
 # <NN>: <Ticket title>
 
+**Parent:** <repository-relative spec path, or omit if none>
+
 **What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective, not a layer-by-layer implementation list.
 
-**Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
+**Blocked by:** repository-relative paths and titles, or "None (can start immediately)".
 
-**Status:** ready-for-agent
+**Status:** <configured triage role>
+
+**Task type:** <one configured task-type label>
+
+**Parallel safe:** <yes only with explicit human approval; otherwise no>
+
+## Acceptance criteria
 
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
@@ -86,9 +141,9 @@ Do NOT close or modify any parent issue.
 
 <issue-template>
 
-## Parent
+## Parent (optional)
 
-A reference to the parent issue on the tracker (if the source was an existing issue, otherwise omit this section).
+The parent issue's title followed by its reference on the tracker.
 
 ## What to build
 

@@ -26,8 +26,8 @@ Repository-specific documentation checks still apply to documentation-only work.
 ## When to reach for it
 
 Type `/push` when the current work is ready to publish. The skill is also
-model-invocable, so a workflow can reach it without you: `/code-review` ends by
-running it on a clean head. Either way, invocation is the approval to publish the
+model-invocable, so a workflow can reach it without you: `/code-review` recommends
+it on a clean head. Either way, invocation is the approval to publish the
 work in scope from the current conversation, never unrelated worktree changes.
 Include any preferred commit message, remote, base branch, or PR instructions in
 the request.
@@ -40,8 +40,13 @@ branch before publication.
 
 The skill stages explicit in-scope paths and inspects the resulting index. It
 creates a commit only when there is a staged change; with an empty index, it can
-still publish existing unpublished commits. With neither, it reports that there
-is nothing to publish.
+still publish existing unpublished commits or create/update a missing PR for
+an already-pushed non-default head. With neither, it reports that there is
+nothing to publish.
+
+On the reviewed-head path, the committed head must still equal the review SHA
+after commit hooks. A changed head returns to review before publication.
+Standalone user-requested publication may be unreviewed, but says so explicitly.
 
 Pushing uses a normal fast-forward push, setting an upstream when necessary.
 For a GitHub non-default branch, `push` finds an existing open PR or creates one
@@ -71,20 +76,20 @@ unrelated changes remain untouched and are identified in the final report.
 `git add -A` is appropriate only when every dirty path belongs to this work.
 
 **What if the push is rejected?** The skill fetches and reports divergence while
-preserving history, then routes reconciliation to
+preserving history, then recommends a human invocation of
 [implement](./implement.md), naming the branch and both heads. The resolved head
 gets a fresh code review before returning to publication. It does not force-push
 without separate, explicit approval.
 
 **What if it needs a login or permission?** A protected branch, missing scope,
 expired login, MFA challenge, missing secret, or consent prompt is an authority
-boundary. The skill stops and records the missing authority on the ticket rather
+boundary. The skill stops and records the missing authority on the ticket when
+tracker access permits, rather
 than answering the prompt unattended.
 
-**Does this make a release?** No. Publishing a branch and PR is different from
-[release](./release.md), which publishes completed, integrated work through the
-project's release gates. A default-branch publication is already integrated and
-has no PR merge boundary to record.
+**Does this make a release?** No. Follow the target project's own release
+process. A default-branch publication is already integrated and has no PR
+merge boundary to record.
 
 ## It's working if
 
@@ -100,5 +105,5 @@ has no PR merge boundary to record.
 `push` is the publication transition after implementation and review. It makes a
 candidate durable and puts a non-default-branch result in front of a human; it is
 not a substitute for [code-review](./code-review.md) or a merge decision.
-At the conclusion of the session it runs [next](./next.md) to route from that
-durable result.
+At the conclusion of the session it returns the durable result and any
+remaining human decision.

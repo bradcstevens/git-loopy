@@ -13,7 +13,7 @@ import unittest
 
 
 REPO = Path(__file__).resolve().parent.parent
-CHAIN = REPO / "skills/next/scripts/chain.sh"
+CHAIN = REPO / "skills/setup-git-loopy-skills/scripts/chain.sh"
 
 
 class ChainEntryTests(unittest.TestCase):
@@ -73,7 +73,7 @@ class ChainEntryTests(unittest.TestCase):
         self.write_rows([{"target": "issue-done", "finish_time": "2026-10-12T00:00:00Z"}])
         self.assertEqual(self.reenter(), {
             "decision": "block",
-            "reason": "A completed run is unrouted. Run /next now.",
+            "reason": "A run completed. Read its evidence and report the outcome without starting another run.",
             "targets": ["issue-done"],
         })
         self.assertEqual(self.rows()[0]["route_attempts"], 1)
@@ -109,10 +109,10 @@ class ChainEntryTests(unittest.TestCase):
         ).returncode, 0)
         self.assertTrue(log.read_text().splitlines()[-1].endswith("chain_entry.py"))
 
-    def test_shim_prefers_copilot_home_then_sibling_next(self):
+    def test_shim_prefers_copilot_home_then_bundled_runtime(self):
         helper = REPO / "skills/setup-git-loopy-skills/git-loopy-agent-stop.py"
         home = self.root / "copilot"
-        scripts = home / "skills/next/scripts"
+        scripts = home / "skills/setup-git-loopy-skills/scripts"
         scripts.mkdir(parents=True)
         (scripts / "chain.sh").write_text(
             '#!/bin/sh\nprintf "%s\\n" "$1"\n', encoding="utf-8",
@@ -161,14 +161,16 @@ class ChainEntryTests(unittest.TestCase):
         self.assertFalse((metadata / ".git-loopy").exists())
         self.assertFalse((linked / ".git-loopy").exists())
 
-    def test_installed_shim_finds_repository_local_next(self):
+    def test_installed_shim_finds_repository_local_runtime(self):
         hooks = self.root / ".github/hooks"
         hooks.mkdir(parents=True)
         helper = hooks / "git-loopy-agent-stop.py"
         shutil.copy2(REPO / "skills/setup-git-loopy-skills/git-loopy-agent-stop.py", helper)
         skills = self.root / "skills"
         skills.mkdir()
-        (skills / "next").symlink_to(REPO / "skills/next", target_is_directory=True)
+        (skills / "setup-git-loopy-skills").symlink_to(
+            REPO / "skills/setup-git-loopy-skills", target_is_directory=True,
+        )
         self.write_rows([{"target": "issue-done", "finish_time": "2026-10-12T00:00:00Z"}])
         result = subprocess.run(
             [sys.executable, str(helper)],
