@@ -15,7 +15,6 @@ These are entry points, not two steps to run in sequence.
 | A ticket is unblocked | Invoke `/implement` yourself. It uses `/tdd` at pre-agreed seams. Use `/implement-spec` instead when intentionally coordinating the whole graph on one integration branch. | Full candidate SHA, the starting base, originating ticket or spec, and executed feedback loops. An individual ticket is not integrated just because an agent exited. |
 | The candidate needs review | `/code-review` checks Standards and Spec against a fixed base. Review findings go back through `/implement`; a clean report applies to only the SHA reviewed. | Findings or a head-pinned clean review. A moved or resolved head needs its own review, even if the diff looks similar. |
 | The candidate needs publishing | `/push` verifies the remote head and creates or updates the PR using `/pr`. If the remote diverged, return to `/implement` to reconcile and review the new head. | Published head, PR with closing references and validation evidence, and the remaining merge gate. A non-default branch push is not a merge. |
-| Integrated work needs a release | The human may invoke `/release` under the target repository's policy. `/release-assessment` is a separate advisory reading interface, not an actuator. | A verified release or an advisory assessment, respectively. |
 
 For GitLab, local Markdown, or a custom tracker, use the operations documented by setup.
 Having a tracker document does not prove that the installed Planner supports it. The Copilot
@@ -77,7 +76,7 @@ Links point to the installed procedure's source. Read only the row for the route
 | [`codebase-audit`](../skills/codebase-audit/SKILL.md) | Repository tree and its existing tools. No required skill. | Pre-push cleanup and audit findings; not a head-pinned `/code-review`. |
 | [`codebase-design`](../skills/codebase-design/SKILL.md) | Module shape or test seam; no tracker needed for the vocabulary. | Design vocabulary and interface alternatives for `/tdd` and architecture work. |
 | [`diagnosing-bugs`](../skills/diagnosing-bugs/SKILL.md) | A failing behavior and a reproducible feedback loop. | Reproduction, cause, fix and regression check; structural causes can feed `/improve-codebase-architecture`. |
-| [`git-workflow-and-versioning`](../skills/git-workflow-and-versioning/SKILL.md) | Git and the project's checks and release conventions. | Branch, commit and versioning discipline; `/code-review` and `/release` are separate actions. |
+| [`git-workflow-and-versioning`](../skills/git-workflow-and-versioning/SKILL.md) | Git and the project's checks and release conventions. | Branch, commit and versioning discipline; `/code-review` checks the candidate separately. |
 | [`implement`](../skills/implement/SKILL.md) | A scoped brief and, for a ticket, holder and prerequisite checks that fit the tracker. Uses `/tdd` and `/code-review`. | Committed candidate and evidence for review and publication; no automatic spawn. |
 | [`implement-spec`](../skills/implement-spec/SKILL.md) | Spec and ticket graph, owners' worktrees, `/tdd` implementers and final read-only `/code-review`. | Serialized, verified integration and per-ticket evidence. A failed merge does not unblock dependents. |
 | [`improve-codebase-architecture`](../skills/improve-codebase-architecture/SKILL.md) | `/codebase-design`; `/grilling` and `/domain-modeling` after a candidate is picked. | Candidate report and design decision for planning, not an implementation. |
@@ -85,8 +84,6 @@ Links point to the installed procedure's source. Read only the row for the route
 | [`pr`](../skills/pr/SKILL.md) | Diff, evidence, repository requirements. Called by `/push` for applicable PRs. | Summary, Evidence and Merge Danger sections; no publishing on its own. |
 | [`prototype`](../skills/prototype/SKILL.md) | One design question, a reversible boundary and a cheap feedback path. | A runnable artifact cited in grilling, wayfinder or the build ticket; not production code. |
 | [`push`](../skills/push/SKILL.md) | Intended changes, validation, destination and `/pr` for a GitHub PR; exact review head when routing from review. | Verified remote head and PR. Reconcile divergence with `/implement`, not force-push. |
-| [`release`](../skills/release/SKILL.md) | Completed, integrated work and repository versioning, checks and publication rules. | Release evidence; not triggered by `/push`. |
-| [`release-assessment`](../skills/release-assessment/SKILL.md) | Immutable review packet in Copilot App. | Read-only advice; does not call `/release` or write tracker state. |
 | [`sync-branches`](../skills/sync-branches/SKILL.md) | Git, GitHub and branch ownership/state. | Verified sync and safe pruning; conflicts go to `/implement`, not unattended rewriting. |
 | [`tdd`](../skills/tdd/SKILL.md) | Agreed test seam and a red signal; `/codebase-design` when the interface shape is uncertain. | Focused red/green evidence for the implementer and reviewers. |
 

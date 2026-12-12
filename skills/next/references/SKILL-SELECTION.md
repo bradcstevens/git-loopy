@@ -38,7 +38,6 @@ the remaining smart zone. At a phase boundary where it no longer fits, apply
 | Carry context to a new harness, directory, colleague, or mid-phase side task | `/handoff` | Write a portable file, not a background launch; user-invoked. Apply the ordered phase-boundary tree before a context transition. |
 | Start a fresh background session that must outlive this session | `/ghcp-handoff` | User-invoked detached Copilot session, with a literal summary-file prompt and verified startup. |
 | Pursue a long-running goal held in one session | `/chief-of-staff` | User-invoked coordination of subagents and recurring schedules while the session retains strategic context. |
-| Publish completed, integrated work as a project-versioned GitHub release | `/release` | Follow the target project's release gates; user-invoked, outside the delivery chain. |
 | Perform a step only a human can take | `/wizard` | Generate an interactive bash wizard for provisioning, credentials, dashboards, or cutovers. Agent-executable work stays with the agent. |
 | Re-pitch the last message with its missing context | `/wait-what` | Stay in this conversation and use the project's domain vocabulary. |
 | Learn a concept across sessions | `/teach` | Use the current directory as the learning workspace. |

@@ -557,24 +557,6 @@
       "context": "272K",
       "selection_source": "user"
     },
-    "release": {
-      "role": "git-loopy:chore",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
-      "tier": "default",
-      "need": 72309,
-      "need_source": "git-loopy:chore p95 of 14 runs"
-    },
-    "release-assessment": {
-      "role": "copilot:task",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
-      "tier": "default",
-      "need": 94368,
-      "need_source": "copilot:task p95 of 27 runs"
-    },
     "research": {
       "role": "copilot:research",
       "model": "gpt-6.1-sol",

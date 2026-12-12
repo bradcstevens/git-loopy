@@ -87,10 +87,9 @@ boundary. The skill stops and records the missing authority on the ticket when
 tracker access permits, rather
 than answering the prompt unattended.
 
-**Does this make a release?** No. Publishing a branch and PR is different from
-[release](./release.md), which publishes completed, integrated work through the
-project's release gates. A default-branch publication is already integrated and
-has no PR merge boundary to record.
+**Does this make a release?** No. Follow the target project's own release
+process. A default-branch publication is already integrated and has no PR
+merge boundary to record.
 
 ## It's working if
 

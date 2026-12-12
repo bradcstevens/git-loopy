@@ -105,8 +105,6 @@ Rows marked **user-selected** record explicit selections in `skill-headers.json`
 | preset | git-loopy:chore | `gpt-6.1-sol` | low | 272K default | 79 | 72K (git-loopy:chore p95 of 14 runs) | claude-sonnet-5.5 low 200K |
 | prototype | git-loopy:implementation | `gpt-6.1-sol` | medium | 272K default | 71 | 204K (git-loopy:implementation p95 of 319 runs) | gpt-6-astra medium 272K |
 | push | git-loopy:chore | `gpt-6.1-terra` | low | 272K default | user-selected | 72K (git-loopy:chore p95 of 14 runs) | gpt-6.1-terra low 272K |
-| release | git-loopy:chore | `gpt-6.1-sol` | low | 272K default | 79 | 72K (git-loopy:chore p95 of 14 runs) | claude-sonnet-5.5 low 200K |
-| release-assessment | copilot:task | `gpt-6.1-sol` | low | 272K default | 79 | 94K (copilot:task p95 of 27 runs) | claude-sonnet-5.5 low 200K |
 | research | copilot:research | `gpt-6.1-sol` | medium | 922K long_context | 72 | 233K (copilot:research profile estimate) | gpt-6-astra medium 1050K |
 | retro | git-loopy:planning | `claude-opus-5.5` | xhigh | 1M long_context | user-selected | 682K (p95 of 16 /retro runs) | claude-opus-5.5 xhigh 1M |
 | set-task-models | copilot:research | `gpt-6.1-terra` | low | 272K default | user-selected | 233K (copilot:research profile estimate) | gpt-6.1-terra low 272K |

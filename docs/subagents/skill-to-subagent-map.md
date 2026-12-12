@@ -106,7 +106,6 @@ at spawn time. The older `implement-agent` no longer owns that transition.
 | `/code-review` | `code-review-agent` | `/code-review` |
 | `/research` | `research-agent` | `/research` |
 | `/push` | `push-agent` | `/push` |
-| `/release` | — | Main session |
 
 ## Rubber duck — `/codebase-design`
 

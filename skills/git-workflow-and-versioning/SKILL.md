@@ -313,8 +313,8 @@ A changelog is not `git log`. It's the curated, consumer-facing answer to "what 
 ```
 
 Write the entry with the change while the impact is fresh. Breaking changes get a migration
-note and a deprecation window. Use `/release` to publish under the repository's release
-procedure; the versioning and changelog decisions here are inputs to that procedure.
+note and a deprecation window. Use the target repository's documented release process
+to publish.
 
 ## Common Rationalizations
 
