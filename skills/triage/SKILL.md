@@ -43,28 +43,19 @@ For a PR, the same states read against the attached code: `ready-for-agent` mean
 
 Every triaged issue should carry exactly one category role and one state role. If state roles conflict, flag it and ask the maintainer before doing anything else.
 
-These are canonical role names. Read `docs/agents/issue-tracker.md`,
-`docs/agents/triage-labels.md`, and `docs/agents/domain.md` before acting.
-Use mapped strings, including for removals and overrides. If tracker or label
-instructions are absent, stop and tell the user to run `/setup-git-loopy-skills`.
+These are canonical role names; use the strings in `docs/agents/triage-labels.md`.
+Read `docs/agents/issue-tracker.md` and the domain guidance before acting.
+If tracker or role mapping is missing, recommend `/setup-git-loopy-skills`.
 
 State transitions: an unlabeled issue normally goes to `needs-triage` first; from there it moves to `needs-info`, `ready-for-agent`, `ready-for-human`, or `wontfix`. `needs-info` returns to `needs-triage` once the reporter replies. The maintainer can override at any time; flag transitions that look unusual and ask before proceeding.
 
 ### Planning documents are never agent-ready
 
-An issue whose title begins `PRD:` or `Spec:` (case-insensitive) is a **planning document**, not an executable ticket. It never takes `ready-for-agent`:
-
-- **Refuse the label.** Do not apply `ready-for-agent` to such a title, including when the maintainer asks for it directly, and including the quick state override below. Say why, and offer `ready-for-human` instead, the role a planning document belongs in.
-- **Remove it when found.** If the label is already there, take it off (`--remove-label`). Do **not** close the document, and do **not** touch its other labels: it stays open and otherwise exactly as it was.
-- **Route the work instead.** Keep the planning document open and recommend
-  decomposition with its exact issue URL/path. A configured, supported git-loopy
-  installation uses the fresh interactive Planner handoff in `/to-spec`;
-  otherwise offer `/to-tickets`. Obtain the maintainer's approval before invoking
-  the available fallback skill. It reviews the graph with the human before writes.
-
-`ready-for-agent` belongs on a **standalone issue** (one that specifies its own work end to end) or on a **child of a planning document**, which is what `/to-tickets` produces. Never on the planning document itself.
-
-An AFK runner enforces this at pickup regardless of what triage did, so a mislabelled planning document is not merely unworked: it is a permanent candidate that is re-excluded every iteration.
+For `PRD:` or `Spec:` titles (case-insensitive) or a `wayfinder:map` issue, never
+apply the agent-ready role, even under a quick override. Remove that role if
+present; keep the issue open and leave other labels alone. For a spec, recommend
+the Planner handoff in `/to-spec` or a human invocation of `/to-tickets` using
+the exact issue URL or path. A map keeps its decision-ticket workflow.
 
 ## Invocation
 
@@ -107,40 +98,16 @@ Show counts and a one-line summary per item. Let the maintainer pick.
      - **Rejected (enhancement)**: write to `.out-of-scope/`, link to it from a comment, then close ([OUT-OF-SCOPE.md](OUT-OF-SCOPE.md)).
    - `needs-triage`: apply the role. Optional comment if there's partial progress.
 
-6. **Record the outcome** (see below). Applying a state role is a durable workflow transition.
-   Return the item's exact URL/path, resulting role, evidence-comment identifier,
-   and next human action. A recommendation alone is not a recorded transition.
-
-## Record the triage outcome
-
-Triage decides what happens to an item next, so the next session (human or agent) should
-read that decision from the ticket itself rather than reconstruct it from labels alone.
-
-**Only record once the transition is durable:** apply the state role and post the outcome
-comment from step 5 first: the agent brief, the ready-for-human brief, or the triage notes.
-That comment *is* the durable evidence a later reader relies on.
-
-- `ready-for-agent`: the agent brief comment says everything a later `/implement` session
-  needs: what to build, the acceptance criteria, and any codebase context gathered during
-  triage. Once posted, the item is ready for the natural next step.
-- `ready-for-human`: same brief structure, but note plainly in the comment why this needs a
-  person (judgment calls, external access, design decisions, manual testing) rather than an
-  agent.
-- `needs-info`: the triage notes comment records what's established and what's still needed
-  from the reporter. The item returns to `needs-triage` once they reply; there is nothing
-  further to record until then.
-- `wontfix`: the close comment already explains why (already implemented, rejected bug,
-  rejected enhancement written to `.out-of-scope/`). Closing the ticket is itself the durable
-  record; there is no successor to route to.
-
-Post nothing further for `needs-triage`: an item still awaiting evaluation has no decided
-successor yet.
+6. **Record the outcome.** Apply the role and check the intended brief, notes or
+   close comment is on the ticket. Return its URL or path, the resulting role,
+   the evidence pointer, and the next human action. An unevaluated item does not
+   need a separate transition comment.
 
 ## Quick state override
 
 If the maintainer says "move #42 to ready-for-agent", trust them and apply the role directly. Confirm what you're about to do (role changes, comment, close), then act. Skip grilling. If moving to `ready-for-agent` without a grilling session, ask whether they want to write an agent brief.
 
-The one thing this override does **not** cover is `ready-for-agent` on a `PRD:`- or `Spec:`-titled planning document. Refuse it, explain that a runner excludes the document at pickup anyway, and offer `ready-for-human` plus a `/to-tickets` pass: see [Planning documents are never agent-ready](#planning-documents-are-never-agent-ready).
+The override does not bypass [Planning documents are never agent-ready](#planning-documents-are-never-agent-ready).
 
 ## Needs-info template
 

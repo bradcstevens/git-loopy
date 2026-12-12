@@ -59,7 +59,7 @@ class SkillSyncTests(unittest.TestCase):
         text = (ROOT / "skills/implement/SKILL.md").read_text(encoding="utf-8")
         for required in (
             "disable-model-invocation: true",
-            "fetch it from the issue tracker and state its title before starting",
+            "fetch it (and its spec, if any) from the issue tracker and state its title before starting",
             "If the reference is ambiguous, ask.",
             'Call the Skill tool with "tdd"',
             "## Record the implementation",

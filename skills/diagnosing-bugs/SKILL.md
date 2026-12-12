@@ -51,21 +51,16 @@ A 30-second flaky loop is barely better than no loop; a 2-second deterministic o
 
 ### Non-deterministic bugs
 
-Prefer pinned timing and deterministic fixtures before adding load. If they
-are not enough, increase the reproduction rate only within the shared-host
-bounds below. A rare failure is not permission to saturate the host.
+Prefer controlled timing or deterministic fixtures. If you need a higher
+reproduction rate, limit deliberate load (stress or extra concurrent copies):
 
-#### Shared-host bounds
-
-Deliberate load is stress, CPU burners, or extra copies beyond the command's
-own runner. Ordinary feedback loops declared in `AGENTS.md` are not deliberate load.
-They inherit the Run's Host yield policy and run to completion with cleanup.
-
-- On macOS use `taskpolicy -c utility <command>` for deliberate load. `nice` is not a substitute. If the clamp cannot be applied, skip the load.
-- Run at most about 2x the logical CPUs, counting child workers and extra command copies. Name the ceiling before running.
-- Give each invocation the issue's wall-clock cap, otherwise 30 minutes. A cutoff is **inconclusive**, never a pass.
+- On macOS use `taskpolicy -c utility <command>`; `nice` is not a substitute. If the clamp cannot be applied, skip the load.
+- Run at most about 2x the logical CPUs, including child workers. Set an invocation wall-clock cap from the issue, otherwise 30 minutes. A cutoff is **inconclusive**, never a pass.
 - Never escalate beyond these bounds or raise inherited priority. Record the observations and stop.
-- All processes started by the diagnosis are reaped, including descendants, after success, failure, or interruption. Use `pgrep` to check survivors, establish ownership before ending a process by PID, and report any survivor you cannot attribute. This cleanup also applies to ordinary feedback loops.
+- All processes started by the diagnosis are reaped, including descendants, after success, failure or interruption. Use `pgrep` to check survivors and establish ownership before terminating by PID.
+
+Ordinary feedback loops declared in `AGENTS.md` are not deliberate load. They
+inherit the Run's Host yield policy and run to completion with cleanup.
 
 ### When you genuinely cannot build a loop
 

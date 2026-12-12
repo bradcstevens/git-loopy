@@ -18,7 +18,10 @@ Every ticket is a **tracer bullet**: a narrow but complete path through every la
 
 ## When to reach for it
 
-You can invoke the Skill with `/to-tickets`, or the workflow can call it through the Skill tool. Its former interactive persona and shell wrapper are retired. [to-spec](./to-spec.md) instead hands configured repositories with `git-loopy` on `PATH` to `git-loopy plan <spec>`: a fresh interactive Planner session that uses this Skill and the published spec. The same-conversation Skill remains the non-git-loopy fallback.
+Invoke `/to-tickets` yourself. Its former interactive persona and shell wrapper
+are retired. [to-spec](./to-spec.md) hands a configured repository to
+`git-loopy plan <spec>`: an interactive Planner session that uses this Skill and
+the published spec. A user invocation in the same conversation is the fallback.
 
 | Where you are | What to run |
 | --- | --- |

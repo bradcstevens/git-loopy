@@ -93,19 +93,19 @@ At most one loop pull request is open at a time, across both repositories.
 
 The [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli), run headless with
 the model, effort and context pinned in the workflow's `COPILOT_FLAGS`, and the
-[`upstream-sync` skill](../.github/skills/upstream-sync/SKILL.md). The skill drives this
-repository's own skills through the skill tool:
+[`upstream-sync` skill](../.github/skills/upstream-sync/SKILL.md). Selected work
+authorizes each action; the actuator loads `/code-review` for merge evidence.
 
-- **`implement`:** `/implement`, open the pull request, then `/code-review`, which records the
+- **`implement`:** build and validate the selected ticket, open the pull request, then `/code-review`, which records the
   findings or a `review-clean: head=<sha>` line on the ticket.
-- **`fix`:** `/implement` resolves the conflict, the red check or the review findings, and closes
+- **`fix`:** resolve the conflict, the red check or the review findings, and finish
   with a review of the new head.
 - **`iterate`:** apply the maintainer's feedback and distill durable guidance into memory.
-- **`plan`:** `/to-spec` and `/to-tickets` for a new release, plus a follow-up issue in git-loopy.
-- **`downstream-plan`:** `/to-tickets` in git-loopy for the pin move.
+- **`plan`:** use the spec and issue templates for a new release, plus a follow-up issue in git-loopy.
+- **`downstream-plan`:** prove the candidate and use the issue template for the pin move.
 
-In CI the catalog is copied, never linked, into the agent's skill root, so a ticket that edits
-`/implement` cannot change the skill doing the work.
+In CI the catalog is copied, never linked, into the agent's skill root, so a
+ticket cannot change the copies used by the run.
 
 ### Merge
 

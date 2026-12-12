@@ -12,12 +12,12 @@ Actively build and sharpen the project's domain model as you design. This is the
 
 ## File structure
 
-Read `docs/agents/domain.md` when present and use its configured glossary/map
-and ADR paths, including legacy names whose migration was declined. Read an
-existing map before choosing a context. Extend that vocabulary in place rather
+Read `docs/agents/domain.md` when present. Follow its glossary, map and ADR paths,
+including legacy names whose migration was declined. Read the map first; extend
+the configured vocabulary rather
 than creating a second glossary under the default name.
 
-Most repos have a single context:
+Most repos have a single [bounded context](https://martinfowler.com/bliki/BoundedContext.html), in the DDD sense:
 
 ```
 /

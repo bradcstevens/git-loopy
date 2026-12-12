@@ -124,14 +124,16 @@ class PlanningGuidanceTests(unittest.TestCase):
         publication = text.split("3. Write the spec", 1)[1].split("\n\n", 1)[0]
         self.assertIn("`ready-for-human`", publication)
         self.assertIn("Never apply `ready-for-agent`", publication)
-        self.assertIn("disable-model-invocation: false", text)
+        self.assertIn("disable-model-invocation: true", text)
         self.assertIn("## Record the specification", text)
         self.assertIn("gh issue comment <spec-issue>", text)
         self.assertLess(text.index("## Record the specification"), text.index("## Decomposition handoff"))
         self.assertIn("git-loopy plan <spec>", text)
-        self.assertIn('Call the Skill tool with "to-tickets"', text)
+        self.assertIn("human invoke `/to-tickets` here", text)
+        self.assertNotIn('Call the Skill tool with "to-tickets"', text)
         agent = (ROOT / ".github/agents/to-spec.agent.md").read_text()
         self.assertIn("`ready-for-human`", agent)
+        self.assertNotIn('Call the Skill tool with "to-spec"', agent)
         self.assertNotIn("pinned to high", agent)
 
     def test_ticket_graph_and_label_rules_have_one_owner(self):
@@ -145,7 +147,7 @@ class PlanningGuidanceTests(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertEqual(text.count(rule), 1, rule)
         self.assertIn("Omit this section when blockers were set as native edges.", text)
-        self.assertIn("disable-model-invocation: false", text)
+        self.assertIn("disable-model-invocation: true", text)
         self.assertIn("## 6. Record the decomposition", text)
         self.assertIn("**Only record once the whole approved graph is durable.**", text)
         self.assertIn("gh issue comment <spec-issue>", text)

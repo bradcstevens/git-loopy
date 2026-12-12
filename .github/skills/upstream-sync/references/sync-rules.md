@@ -31,8 +31,9 @@ hunk by one of these headings.
 - **git-loopy runner integration.** to-tickets gives each ticket `ready-for-agent`, exactly one
   `task-type:` label and a separate `parallel-safe` decision; specs are labelled `ready-for-human`;
   triage never makes a planning document agent-ready.
-- **Invocation the chain needs.** `to-spec` and `to-tickets` stay model-invoked. Keep `implement`
-  user-invoked and outside the chain-spawn allowlist.
+- **Invocation boundaries.** `implement`, `to-spec` and `to-tickets` are user-invoked.
+  The upstream loop uses its own Selected work and the ticket templates. It does not load
+  those skills through the Skill tool.
 - **Microsoft additions.** code-review and research point at `/microsoft-docs` and
   `/microsoft-code-reference`.
 - **The dark-mode-only HTML report** in improve-codebase-architecture.

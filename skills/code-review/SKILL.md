@@ -21,26 +21,19 @@ The issue tracker should have been provided to you. If not, tell the user to run
 
 Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
 
-Resolve the fixed point to a commit and capture the candidate before dispatch:
+Resolve both endpoints before dispatch:
 
 ```bash
 fixed_point="$(git rev-parse --verify '<fixed-point>^{commit}')"
 reviewed_head="$(git rev-parse HEAD)"
-git diff "$fixed_point...$reviewed_head"
+git diff --merge-base "$fixed_point" "$reviewed_head"
 git log "$fixed_point..$reviewed_head" --oneline
 ```
 
-Replace `<fixed-point>` with the supplied ref. If a candidate SHA was supplied,
-verify it equals `reviewed_head`. Pass the resolved SHAs to both reviewers, so a
-moving branch name cannot change the comparison mid-review.
-
-For an explicitly requested work-in-progress review, also inspect staged,
-unstaged and untracked files (`git diff HEAD` and
-`git ls-files --others --exclude-standard`). Report it as work-in-progress;
-uncommitted content cannot earn a head-only clean record.
-
-A bad ref or no changes across the selected review mode fails before spawning
-reviewers. Untracked files count as changes in work-in-progress mode.
+Pass both SHAs to the reviewers; verify any supplied candidate SHA matches.
+For an explicit work-in-progress review, use `git diff --merge-base "$fixed_point"`
+and include untracked files (`git ls-files --others --exclude-standard`).
+Untracked files count as changes. Reject a bad ref or empty scope before dispatch.
 
 ### 2. Identify the spec source
 
@@ -93,7 +86,9 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
-For Microsoft changes, have the relevant reviewer verify them once. Call the Skill tool with "microsoft-docs" for documented behavior and limits. Call the Skill tool with "microsoft-code-reference" for SDK calls or examples. Cite the primary sources with the findings.
+For Microsoft changes, have one reviewer verify the relevant claims.
+Call the Skill tool with "microsoft-docs" for behavior and limits.
+Call the Skill tool with "microsoft-code-reference" for SDK calls. Cite the primary sources.
 
 ### 5. Aggregate
 
@@ -103,39 +98,27 @@ End with a one-line summary: total findings per axis, and the worst issue _withi
 
 ### 6. Record the reviewed candidate
 
-A caller's **read-only** review returns the fixed point, reviewed head, both
-reports and checks to that caller. Both reviewers inherit this boundary: inspect
-only, without modifying files, refs or tracker state, and invoke no successor.
+In **read-only** mode, return the reports, checks, fixed point and reviewed SHA to the caller.
+Neither reviewer nor coordinator modifies files, refs or tracker state.
 
-Otherwise, before publishing evidence, capture
-`current_head="$(git rev-parse HEAD)"`; it must equal the captured `reviewed_head`.
-If reviewing a published PR head, read
-`gh pr view <pr-number> --json headRefOid --jq .headRefOid` and require that head
-to match too. A changed head makes the report stale: return the old SHA and
-findings without certifying the new head. If the request names a local candidate,
-review that commit instead. A PR on the same branch may still point to the old
-commit; cite it as context, not as the reviewed head.
+For a tracked review, capture `current_head="$(git rev-parse HEAD)"`; it must equal the captured `reviewed_head`.
+When reviewing a published PR, also verify it with
+`gh pr view <pr-number> --json headRefOid --jq .headRefOid`. An older PR for the
+same branch is context, not the target of a review that names a local candidate.
+If the reviewed target moved, report the findings against the old SHA without certifying the new one.
 
-Only a fully reviewed committed candidate with both axes complete and no
-blocking findings earns clean evidence. A skipped Spec axis or work-in-progress
-review is incomplete, not clean. For a tracked clean candidate, set
-`SETUP_SKILL_DIR` to the installed `setup-git-loopy-skills` directory or to
-`skills/setup-git-loopy-skills` in the skills source checkout.
-Include the canonical output of
+Only a committed candidate with both axes complete and no blocking findings earns
+clean evidence. A skipped Spec axis or work-in-progress review does not. For a
+tracked clean candidate, set `SETUP_SKILL_DIR` to the installed `setup-git-loopy-skills` directory or its source
+directory and include the output of
 `python3 "$SETUP_SKILL_DIR/scripts/review-clean-record.py" emit "$reviewed_head"`
-in the evidence comment. If the helper is missing or cannot emit, return the
-findings, report `review-clean-helper-unavailable` and stop the clean handoff.
+in the evidence comment. If the helper cannot emit, report
+`review-clean-helper-unavailable` and no clean verdict.
 
-Post one evidence comment through the configured tracker, with the fixed
-point, exact reviewed SHA, findings, checks, and verdict. If the candidate is
-local, say that publication is pending. Without a ticket, return the evidence
-to the user instead.
-
-Name `/push` as the succeeding skill for a clean candidate. With findings,
-recommend `/implement` (HITL), carrying the fixed point, candidate and findings;
-that user-only skill is invoked by the human. Every changed candidate needs its
-own review. The chain carrier returns after recording; its completion lets the
-router refresh state rather than recursively launching another route.
+Post one evidence comment naming the fixed point, SHA, checks and verdict, or return
+the same to the user when there is no ticket. Mark local candidates as unpublished.
+Name `/push` as the succeeding skill for a clean candidate; otherwise return the
+findings for remediation. A new head needs a fresh review.
 
 ## Why two axes
 

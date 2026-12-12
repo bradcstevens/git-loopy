@@ -4,14 +4,14 @@ description: "Turn the current conversation into a spec and publish it to the pr
 model: gpt-6-astra
 effort: high
 context: 1050K
-disable-model-invocation: false
+disable-model-invocation: true
 ---
 
 This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know.
 
-Read `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, and
-`docs/agents/domain.md`. If tracker or label instructions are absent, stop and
-tell the user to run `/setup-git-loopy-skills`. Use mapped triage strings.
+Read `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md` and
+`docs/agents/domain.md`. If the tracker or label mapping is absent, stop and
+recommend `/setup-git-loopy-skills`.
 
 ## Process
 
@@ -21,19 +21,20 @@ tell the user to run `/setup-git-loopy-skills`. Use mapped triage strings.
 
 Check with the user that these seams match their expectations.
 
-3. Write the spec using the template below, then publish it to the project issue tracker. A spec is a **planning document**, not work: apply the planning-document triage role, `ready-for-human`. Never apply `ready-for-agent`: an AFK runner refuses a planning document at pickup, so the label would only mint a candidate it re-excludes every iteration and a human has to strip by hand. Title it `Spec: <feature>` so consumers recognize the artifact. Use `.scratch/<feature-slug>/spec.md` for local markdown. Read back the saved body and role, and return its issue URL or repository-relative path before handoff.
+3. Write the spec using the template below. Publish `Spec: <feature>` with the mapped `ready-for-human` role. Never apply `ready-for-agent` to a spec. Locally, write `.scratch/<feature-slug>/spec.md`. Read back the saved body and role.
 
 ### Bound deliberate host load
 
-Any acceptance criterion or testing decision that demands **deliberate host load** (stress loops, CPU burners, or extra concurrent command copies) must state its bounds in the spec and require them to be carried into each resulting ticket. "Oversubscribe the CPU about 2x" alone is insufficient. Require:
+Any acceptance criterion requiring stress or extra concurrent copies must state its bounds in the spec, carried into each resulting ticket:
 
-- On macOS, `taskpolicy -c utility <command>` to protect the operator's foreground; `nice` is not a substitute. Do not run load if the clamp cannot be applied, and never raise inherited priority.
-- A total concurrency ceiling of at most about 2x the logical CPUs, counting child workers and extra command copies.
-- A wall-clock cap per invocation: an explicit issue-specific cap, otherwise 30 minutes. A cutoff before completion is **inconclusive**, never a pass; a completed invocation reports its actual result.
-- No escalation beyond those bounds to force a reproduction: record observations and stop.
-- Cleanup after completion, failure, or interruption: reap the processes started and their descendants, check survivors with `pgrep`, establish ownership before ending them by PID, and report cleanup or uncertain ownership.
+- On macOS, require `taskpolicy -c utility <command>`; `nice` is not a substitute. Skip deliberate load if the clamp is unavailable and never raise inherited priority.
+- Run at most about 2x the logical CPUs, including child workers. Require the issue's wall-clock cap, otherwise 30 minutes. A cutoff is **inconclusive**, never a pass.
+- No escalation beyond those bounds: record observations and stop.
+- Reap started processes and descendants after success, failure or interruption. Use `pgrep` to check survivors and establish ownership before terminating by PID.
 
-Ordinary feedback loops declared in `AGENTS.md`, including their built-in test workers, are not deliberate load. They inherit the Run's Host yield policy without an additional clamp or time cap and run to completion; process cleanup still applies. Reject or rewrite an unbounded load criterion before publishing, and preserve tighter bounds already agreed in the conversation.
+Ordinary feedback loops declared in `AGENTS.md` are not deliberate load. They
+inherit the Run's Host yield policy and run to completion with cleanup.
+Reject or rewrite an unbounded load criterion before publication, and preserve tighter bounds.
 
 <spec-template>
 
@@ -93,25 +94,15 @@ Any further notes about the feature.
 
 ## Record the specification
 
-Publishing a spec is a durable workflow transition, and this skill owns it. Record it so the
-next session, human or agent, reads the same answer you did.
-
-**Only record after the spec is durably published.** Post one short evidence comment on that
-issue describing what this transition changed and what it came from
-(`gh issue comment <spec-issue> --body "..."` on GitHub; use the configured note
-operation or append under `## Comments` locally). Name the successor selected by the
-**Decomposition handoff** below, with the published spec issue as its target.
-
-A published spec is a **specification artifact**, not an executable ticket. Its successor is
-decomposition, never implementation of the whole parent in one run.
+After the spec is durably published, report its URL or repository-relative path.
+Select the handoff below, then post one evidence comment naming the source and handoff
+(`gh issue comment <spec-issue> --body-file <path>` on GitHub; a configured note
+or `## Comments` locally). The spec is not an executable ticket.
 
 ## Decomposition handoff
 
-Publish every decision the decomposition needs in the spec issue before handing
-off: the next session must be able to draft from that durable spec alone.
-
-From the repository root, check for tracker instructions, chain hook
-configuration, and `git-loopy` on `PATH`:
+The Planner must be able to reconstruct the whole spec from the durable artifact.
+Check installation readiness from the repository root:
 
 ```bash
 test -f docs/agents/issue-tracker.md &&
@@ -119,23 +110,13 @@ test -f .github/hooks/git-loopy-chain.json &&
 command -v git-loopy >/dev/null 2>&1
 ```
 
-This probe detects a possible git-loopy installation, not tracker compatibility.
-Confirm the configured tracker and spec identifier are supported by that installed
-Planner using its local help/configuration. If support is unknown or absent,
-report the limit and offer the human the `/to-tickets` fallback; obtain approval
-before switching. A local spec path is not a GitHub issue URL.
+This probe tests installation readiness, not tracker compatibility. Confirm support
+for the tracker and spec identifier in the installed Planner's local help/configuration.
+If supported, give the human `git-loopy plan <spec>` with the exact supported ID
+(a full issue URL on GitHub). It starts a fresh interactive Planner session.
+A failed launch is a blocker; don't silently switch.
 
-If the check succeeds and the tracker is supported, close by giving the human `git-loopy plan <spec>` with
-`<spec>` replaced by the published identifier accepted by that Planner (the full
-issue URL for GitHub). This starts a **fresh,
-interactive Planner session** in this repository; git-loopy selects its runtime
-through planning Routing. Stop here rather than decomposing in this conversation
-or launching an AFK subagent. A launch failure is a blocker to report, not a
-reason to silently switch to same-session decomposition.
-
-If the file/PATH check fails, continue in this conversation. Call the Skill tool with "to-tickets"
-on the published spec identifier, preserving the non-git-loopy flow. Verify that
-the skill is available first; if absent, return the spec identifier and report
-the missing dependency. Handing off does not approve the ticket graph: decomposition
-still requires the human's review. If the check passed but tracker support did
-not, use the explicit approval branch above rather than silently falling through.
+If unavailable, recommend that the human invoke `/to-tickets` here with the
+durable spec identifier. Verify installation and report any missing dependency.
+If only tracker compatibility is unknown or unsupported, obtain approval before
+switching. A local spec path is not a GitHub issue URL. Both paths need the human's review of the graph.

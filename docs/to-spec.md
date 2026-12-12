@@ -18,7 +18,7 @@ It does not interview you. When you reach for it, the deciding is already done. 
 
 ## When to reach for it
 
-You can invoke this by typing `/to-spec`, or the workflow can call it through the Skill tool. This repo keeps it model-invocable.
+Invoke `/to-spec` when you are ready to publish the decisions. It is user-invoked only.
 
 Reach for it when the build is too big for one agent [session](https://www.aihero.dev/ai-coding-dictionary/session) and must be split across several. That is the whole trigger:
 
@@ -113,8 +113,8 @@ Routing chooses its runtime; the Planner relies on the durable spec alone.
 Every decision needed for decomposition must therefore be published before
 the handoff. A launch failure is reported rather than silently bypassed.
 
-Elsewhere, the closing step calls [to-tickets](./to-tickets.md) through the Skill tool in
-the same conversation. `to-spec` and `wayfinder` retain their interactive personas;
+Elsewhere, invoke [/to-tickets](./to-tickets.md) yourself with the published spec
+in the same conversation. `to-spec` and `wayfinder` retain their interactive personas;
 the `to-tickets` persona and shell wrapper are retired, not the Skill.
 
 `to-spec` is a step in the main build chain, but only on the multi-session branch of it:

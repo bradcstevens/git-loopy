@@ -9,42 +9,32 @@ disable-model-invocation: true
 
 Implement the work described by the user in the spec or tickets.
 
-If the user passes a ticket reference, fetch it from the issue tracker and state its title before starting. If the reference is ambiguous, ask.
+If the user passes a ticket reference, fetch it (and its spec, if any) from the issue tracker and state its title before starting. If the reference is ambiguous, ask.
 
-Read the configured tracker instructions when a ticket is involved. For a
-GitHub ticket, before any write, check its holders from the caller's current
-checkout with
-`python3 <installed setup-git-loopy-skills directory>/scripts/target-holders.py --target <ticket>`.
-A failed lookup is a blocker. A foreign holder means wait, coordinate, or review
-its existing work; a holder marked `own: true` permits this checkout to continue.
-For Local markdown or GitLab, use that tracker's ownership evidence and inspect
-local sessions and worktrees instead. These are manual workflow fallbacks, not
-GitHub holder lookups or chain-supported tracker backends. If ownership remains
-unclear, stop for coordination before writing.
+Before writing on a tracked ticket, read the configured tracker instructions and
+check its holders. For GitHub, run
+`python3 <installed setup-git-loopy-skills directory>/scripts/target-holders.py --target <ticket>`
+from the caller's checkout. A failed lookup or foreign holder is a blocker;
+`own: true` permits continuation. For GitLab or local markdown, inspect tracker
+ownership and local worktrees instead. Stop to coordinate if ownership is unclear.
 
-For an in-progress merge, rebase, or cherry-pick, inspect the operation and both
-sides' intent before editing conflicts. Preserve unrelated work, resolve and
-stage only the operation's paths, then use that operation's continue command.
-For a diverged remote branch, fetch and inspect both heads, then reconcile on the
-current branch without rewriting published history. A required force push,
-missing authority, or unresolved intent is a human boundary, not permission to
-guess. Validate the resolved tree before continuing to review.
+For an active merge, rebase, or cherry-pick, inspect both sides' intent, preserve
+unrelated work, and stage only the resolution before running the operation's continue command.
+Reconcile remote divergence without rewriting published history.
+If force-push authority or a decision is missing, report the blocker.
 
 Call the Skill tool with "tdd" where possible, at pre-agreed seams.
 
-Run the repository's documented feedback loops. Use focused checks during
-implementation and run the applicable full gate once before recording.
+Run the repository's documented feedback loops. Use focused tests and typechecks
+during implementation, and run the applicable full gate before recording.
 
 ## Record the implementation
 
-Commit only the intended work to the current branch before review, so the review
-can name a stable candidate. Preserve unrelated staged and unstaged changes.
-Record the full candidate SHA, scope and exact validation results in the
-configured ticket's evidence comment; state that the candidate is local until
-publication. If there is no ticket, return this evidence to the user. On a tracked
-implementation, leave the ticket open for the configured acceptance boundary.
+Commit only the intended work to the current branch. Record the full candidate SHA,
+scope and validation results on the tracked ticket, or return them to the user.
+Mark local commits unpublished and leave the ticket open for the configured
+acceptance boundary.
 
-Once done, call the Skill tool with "code-review", passing the candidate SHA,
-the resolved starting base or user-supplied fixed point, and the spec or ticket.
-Review findings require a human invocation of this user-only skill. A clean
-review recommends `/push`; publication belongs to that skill, not this one.
+Then call the Skill tool with "code-review", passing the candidate SHA, starting
+base and ticket or spec. Commit and validate any in-scope fixes on top; re-review
+the new head. A clean review recommends `/push`; publication belongs to that skill.
