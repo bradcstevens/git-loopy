@@ -112,7 +112,7 @@ interrupted install never leaves half a catalog.
 
 This pin was
 [`725c893bdc58c57edc85376aac3764b52fc218c9`](https://github.com/bradcstevens/git-loopy-skills/commit/725c893bdc58c57edc85376aac3764b52fc218c9),
-superseded by [the current pin below](#plan-handoff-for-decomposition-831).
+superseded by [the plan-handoff pin](#plan-handoff-for-decomposition-831).
 It reconciles two sibling revisions: `0063cccfcc0d89a9bdca57cc17e942382af40c64`
 added release assessment (#767), while
 `3aa49a626f780e1f3b8a80c2c0fb70bfa04d9e67` bounded host load (#819).
@@ -124,8 +124,8 @@ are preserved:
 
 - **`release-assessment`**: Copilot App displays the advisory packet verbatim,
   checks freshness before every follow-up, and offers only a re-run. No Run
-  profile exposes it, and both Runner prompts explicitly exclude it even when
-  an operator enables it.
+  profile exposed it, and both Runner prompts excluded it even when an
+  operator enabled it.
 - **`diagnosing-bugs`**: deliberate stress uses the macOS `utility` clamp,
   at most about 2x logical CPUs including child workers, and a per-invocation
   wall-clock cap from the issue or 30 minutes by default. A cutoff is
@@ -145,9 +145,9 @@ The profiles' Required and Permitted Skills are unchanged.
 
 ### Plan handoff for decomposition (#831)
 
-The pin is
+The previous pin was
 [`d08c50a517cb4334b6c047b88e6a03514a8fe6c1`](https://github.com/bradcstevens/git-loopy-skills/commit/d08c50a517cb4334b6c047b88e6a03514a8fe6c1).
-It carries [bradcstevens/git-loopy-skills#154](https://github.com/bradcstevens/git-loopy-skills/pull/154):
+It carried [bradcstevens/git-loopy-skills#154](https://github.com/bradcstevens/git-loopy-skills/pull/154):
 `/to-spec` and `/next` hand decomposition to `git-loopy plan <spec>` inside a
 git-loopy repository, naming `/to-tickets` as the fallback elsewhere, rather
 than wrapping the planner in a Skill persona of their own.
@@ -162,9 +162,9 @@ SHAs and orphaned the revision this repository already pinned. `725c893b` is
 now an ancestor of upstream main, and `d08c50a` is a published revision
 containing it.
 
-No Skill is added, renamed, or retired, so the catalog still has **45
-top-level Skills**, the README catalog table and both `PROMPT.md` copies are
-unchanged, and the profiles' Required and Permitted Skills are unchanged.
+That pin did not add, rename, or retire a Skill. It still held **45
+top-level Skills** and did not change the README catalog table, either
+`PROMPT.md` copy, or the profiles' Required and Permitted Skills.
 
 ### Catalog retirement compatibility (#1063)
 
@@ -340,26 +340,9 @@ names this pin rather than repeating a revision that could drift away from it.
 
 ### Upgrading existing policies
 
-The catalog is pinned to
-`d08c50a517cb4334b6c047b88e6a03514a8fe6c1`, the plan-handoff change
-from [bradcstevens/git-loopy-skills#154](https://github.com/bradcstevens/git-loopy-skills/pull/154),
-proved and pinned for #831. It supersedes
-`725c893bdc58c57edc85376aac3764b52fc218c9`, the reconciled release-assessment change
-from [bradcstevens/git-loopy-skills#153](https://github.com/bradcstevens/git-loopy-skills/pull/153),
-proved and pinned for #767 without dropping #819's bounded-load guidance,
-which in turn replaced main's `3aa49a626f780e1f3b8a80c2c0fb70bfa04d9e67` and
-that PR's `0063cccfcc0d89a9bdca57cc17e942382af40c64`; see
-[the paired-change records above](#plan-handoff-for-decomposition-831).
-Both earlier pins are now ancestors of the pinned revision.
-The release-assessment addition includes `model-scorecard`'s `copilot:task`
-mapping, cached role-estimate header, generated agent and README row.
-No Skills are added or removed; the catalog has 45 names.
-The seven Agent profiles are unchanged from the previous pin, published in
-[bradcstevens/git-loopy-skills#152](https://github.com/bradcstevens/git-loopy-skills/pull/152),
-proved for #825 and activated by #829. Their Required and Permitted Skills
-remain unchanged.
-`/to-handoff` and `/chief-of-staff` are absent at this revision and await a
-later pin move.
+See the [catalog transition](#catalog-retirement-compatibility-1063) for the
+current pin, its inventory and the retirements. The seven Agent profiles and
+their Required and Permitted Skills are unchanged.
 
 Remove `required-skills` from custom Run instructions. Required Skills now come
 only from the installed profiles, and the Minimal Skill policy is `code-review`,
@@ -373,9 +356,7 @@ A repository still on those legacy names should accept the `git mv` migration
 that `/setup-git-loopy-skills` offers. Declining it keeps the legacy paths in
 that repository's `docs/agents/domain.md`, which the Run prompt reads first.
 
-The current pin still includes 45 top-level Skills, including commands being
-retired from the interactive catalog. Choose the task's skill directly; see the
-[manual workflow](workflow.md#where-implement-fits) and
+Choose the task's Skill directly; see the [manual workflow](workflow.md#where-implement-fits) and
 [completion hook migration](agents/chain-hooks.md).
 
 The installed catalog is replaced wholesale, but saved Skill policies are not
@@ -408,14 +389,9 @@ New catalog members do not automatically enter an existing allowlist.
 `implement-spec` orchestrates an entire spec's ticket graph and `retro` needs a
 user, so neither runs inside an unattended Iteration. `pr` is optional
 pull-request body guidance, not permission to create or merge a PR.
-Profiles keep `release`, `set-task-models`, `model-scorecard`, `sync-model-roster`,
-and `jev-ultrafast` out of autonomous Iterations, regardless of policy enablement.
-The same closed exposure answers #537: `push`, `wizard`, `codebase-audit`, and
-`wait-what` occur in no in-Run profile. The old general prose exclusion list and
-its pinned test are retired under ADR-0078. The new `release-assessment` Skill
-also occurs in no in-Run profile; both `PROMPT.md` copies explicitly exclude it
-because a Run has no Release assessment service. It is an advisory Copilot App
-conversation: it shows the review packet verbatim, checks freshness before every
-follow-up, and offers only a re-run, never release authorization.
+Profiles keep `set-task-models`, `model-scorecard`, `sync-model-roster`, `push`,
+`wizard`, and `wait-what` out of autonomous Iterations, regardless of policy
+enablement. A Run has no Release assessment service; that
+[advisory conversation](release-assessment.md) remains outside Runs.
 Install the catalog into your agent client separately to invoke these yourself; doing
 so neither changes git-loopy's saved policy nor authorizes a release.
