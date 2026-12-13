@@ -4251,6 +4251,8 @@ if [ -e "$concurrent_worktree" ]; then
   err "concurrent reclaimers left the reclaimed worktree behind"
 fi
 
+python3 "$REPO/scripts/test-chain-locks.py"
+
 reservation_ledger="$tmp_dir/.git-loopy/reservation-crash.jsonl"
 CHAIN_RESERVE_PAUSE_BEFORE_WORKTREE=30 "$CHAIN" reserve --parent-pid "$$" \
   --ledger "$reservation_ledger" \

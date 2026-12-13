@@ -142,38 +142,40 @@ def reclaim(lock_dir: str) -> None:
     release_lock(claimed)
 
 
-def recover_stale_lock(lock_dir: str) -> None:
+def try_acquire_lock(lock_dir: str) -> bool:
+    """Serialize creation and stale checks so a successor cannot be reclaimed."""
     recovery = lock_dir + ".recovery"
     try:
         os.mkdir(recovery)
     except FileExistsError:
-        return
+        return False
     try:
         write_owner(recovery)
-        if lock_is_stale(lock_dir):
-            reclaim(lock_dir)
+        try:
+            os.mkdir(lock_dir)
+        except FileExistsError:
+            if lock_is_stale(lock_dir):
+                reclaim(lock_dir)
+            return False
+        try:
+            write_owner(lock_dir)
+        except (OSError, subprocess.CalledProcessError):
+            release_lock(lock_dir)
+            raise
+        return True
     finally:
         release_lock(recovery)
 
 
 def acquire_lock(lock_dir: str, timeout: Optional[float] = 1) -> bool:
-    """Use the bash recovery guard; None waits indefinitely for later ports."""
+    """Create under the shared recovery guard; None waits indefinitely."""
     deadline = None if timeout is None else time.monotonic() + timeout
     while True:
         if os.path.isdir(lock_dir + ".recovery"):
             if lock_is_stale(lock_dir + ".recovery"):
                 reclaim(lock_dir + ".recovery")
         else:
-            try:
-                os.mkdir(lock_dir)
-            except FileExistsError:
-                recover_stale_lock(lock_dir)
-            else:
-                try:
-                    write_owner(lock_dir)
-                except (OSError, subprocess.CalledProcessError):
-                    release_lock(lock_dir)
-                    raise
+            if try_acquire_lock(lock_dir):
                 return True
         if deadline is not None and time.monotonic() >= deadline:
             return False

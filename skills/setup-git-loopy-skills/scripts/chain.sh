@@ -77,6 +77,8 @@ metadata=""
 lock_acquired=0
 repository_lock_dir=""
 repository_lock_acquired=0
+recovery_lock_dir=""
+recovery_lock_acquired=0
 pending=""
 repo_root=""
 
@@ -92,6 +94,10 @@ cleanup() {
   if [ "$repository_lock_acquired" -eq 1 ]; then
     rm -f "$repository_lock_dir/pid"
     rmdir "$repository_lock_dir" 2>/dev/null || true
+  fi
+  if [ "$recovery_lock_acquired" -eq 1 ]; then
+    rm -f "$recovery_lock_dir/pid"
+    rmdir "$recovery_lock_dir" 2>/dev/null || true
   fi
   [ -z "$tmp" ] || rm -f "$tmp"
   [ -z "$metadata" ] || rm -f "$metadata"
@@ -236,16 +242,8 @@ PY
 }
 
 remove_stale_lock() {
-  local stale claim_dir recovery_dir directory="${1:-$lock_dir}"
-  recovery_dir="$directory.recovery"
-  mkdir "$recovery_dir" 2>/dev/null || return 0
-  printf '%s\t%s\n' "$$" "$(process_start "$$")" > "$recovery_dir/pid"
-
-  if ! stale="$(python3 "$claim_recovery" claim-stale "$directory" "${CHAIN_LOCK_STALE_SECONDS:-300}")"; then
-    rm -f "$recovery_dir/pid"
-    rmdir "$recovery_dir"
-    return 2
-  fi
+  local stale claim_dir directory="${1:-$lock_dir}"
+  stale="$(python3 "$claim_recovery" claim-stale "$directory" "${CHAIN_LOCK_STALE_SECONDS:-300}")"
 
   if [ "$stale" = "true" ]; then
     claim_dir="$directory.reclaim.$$.$RANDOM"
@@ -254,8 +252,6 @@ remove_stale_lock() {
       rmdir "$claim_dir"
     fi
   fi
-  rm -f "$recovery_dir/pid"
-  rmdir "$recovery_dir"
 }
 
 recover_stale_recovery_lock() {
@@ -274,11 +270,19 @@ fi
 
 acquire_lock() {
   local directory="${1:-$lock_dir}"
+  recovery_lock_dir="$directory.recovery"
   while :; do
     while [ -d "$directory.recovery" ]; do
       recover_stale_recovery_lock "$directory"
       sleep 0.01
     done
+    # A stale check must not outlive the owner it read and reclaim a successor.
+    if ! mkdir "$recovery_lock_dir" 2>/dev/null; then
+      sleep 0.01
+      continue
+    fi
+    recovery_lock_acquired=1
+    printf '%s\t%s\n' "$$" "$(process_start "$$")" > "$recovery_lock_dir/pid"
     if mkdir "$directory" 2>/dev/null; then
       if [ "$#" -gt 0 ]; then
         repository_lock_acquired=1
@@ -286,9 +290,15 @@ acquire_lock() {
         lock_acquired=1
       fi
       printf '%s\t%s\n' "$$" "$(process_start "$$")" > "$directory/pid"
+      rm -f "$recovery_lock_dir/pid"
+      rmdir "$recovery_lock_dir"
+      recovery_lock_acquired=0
       return
     fi
     remove_stale_lock "$directory"
+    rm -f "$recovery_lock_dir/pid"
+    rmdir "$recovery_lock_dir"
+    recovery_lock_acquired=0
     sleep 0.01
   done
 }
