@@ -1,11 +1,14 @@
 """Publish one proved stable snapshot, or refuse before any public tag exists.
 
-A **Promotion** enters here and nowhere else. The entry reuses the three
+A **Promotion** enters here and nowhere else. The entry reuses the
 production boundaries that already exist and adds only their order:
 
 * :func:`git_loopy.release_rehearsal.rehearse_promotion` proves the exact
   candidate. A green ancestor is not that proof.
-* The release smoke proves that candidate's operator path. Evidence is read
+* The Installation proof unconditionally proves that same candidate's install.
+  Its own evidence is confirmed, never converted into smoke evidence.
+* Unless that candidate's committed policy declares it unavailable, the
+  release smoke proves that candidate's operator path. Evidence is read
   back through :func:`git_loopy.release_smoke.confirm_smoke_evidence`, so a
   failed, blocked, edited, or partial smoke cannot be reused.
 * :func:`git_loopy.release_publication.publish_release` is the only writer.
@@ -20,11 +23,22 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
-from typing import Protocol, Sequence
+from typing import Any, Callable, Protocol, Sequence
 
+from git_loopy.distribution_mode import (
+    TRUST_POLICY_PATH,
+    DistributionModeError,
+    read_trust_policy,
+)
 from git_loopy.gate import AgentsMdGateRunner, GateRunner, resolve_gate_timeout_seconds
+from git_loopy.release_installation import (
+    InstallationEvidenceError,
+    confirm_installation_evidence,
+)
 from git_loopy.release_publication import (
     PublicationOutcome,
     ReleasePublicationError,
@@ -67,6 +81,15 @@ class SmokeRunner(Protocol):
         """Write evidence for this candidate and return the smoke's exit code."""
 
 
+class InstallationRunner(Protocol):
+    """The Installation proof, doubled offline at the same boundary as smoke."""
+
+    def prove(
+        self, publication_input: VerifiedPublicationInput, *, evidence_output: Path
+    ) -> int:
+        """Write Installation evidence for this candidate and return its exit code."""
+
+
 def promote_candidate(
     repository_root: Path,
     trigger: PromotionTrigger,
@@ -77,15 +100,16 @@ def promote_candidate(
     gate_runner: GateRunner,
     release_service: ReleaseService,
     smoke: SmokeRunner,
+    installation: InstallationRunner | None = None,
     distribution_mode: str = SOURCE_ONLY,
     remote: str = "origin",
     trunk_ref: str = "refs/heads/main",
 ) -> PublicationOutcome:
-    """Prove one candidate, require its smoke, then publish that snapshot.
+    """Rehearse, prove installation, require the policy's smoke, then publish.
 
     The single boundary both Promotion triggers enter. It either returns what
-    publication did or raises. A smoke that did not pass, evidence that does
-    not prove this candidate, and a publication the host will not confirm all
+    publication did or raises. A required proof that did not pass, evidence that
+    does not prove this candidate, and a publication the host will not confirm all
     refuse here, before a success is reported.
     """
     if distribution_mode != SOURCE_ONLY:
@@ -107,7 +131,49 @@ def promote_candidate(
             f"{trigger.describe()} was not published: {exc}"
         ) from exc
 
-    _require_passed_smoke(smoke, publication_input, evidence_output=evidence_output)
+    declaration = _candidate_smoke_declaration(publication_input, workspace=workspace)
+    if declaration:
+        print(
+            f"::warning::Release smoke declared unavailable: {declaration['reason']} "
+            f"(owed to #{declaration['issue']})",
+            file=sys.stderr,
+        )
+    warnings: list[str] = []
+    if declaration and all(os.environ.get(f"GIT_LOOPY_SMOKE_{name}", "").strip() for name in (
+        "TOKEN", "REPOSITORY", "MAX_RUNS", "DEADLINE_SECONDS", "SPEND_LIMIT_PREMIUM_REQUESTS",
+    )):
+        warning = (
+            "Release smoke inputs are configured while the candidate trust policy "
+            "declares the smoke unavailable; the committed declaration still governs."
+        )
+        warnings.append(warning)
+        print(f"::warning::{warning}", file=sys.stderr)
+    promotion_evidence = {
+        "schema": "git-loopy.release-promotion/1",
+        "candidate": {"proof": publication_input.proof},
+        "unavailable_proofs": [declaration] if declaration else [],
+        "warnings": warnings,
+    }
+    try:
+        record_path = evidence_output.with_suffix(".promotion.json")
+        record_path.parent.mkdir(parents=True, exist_ok=True)
+        record_path.write_text(
+            json.dumps(promotion_evidence, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    except OSError as exc:
+        raise ReleasePromotionError(
+            f"{publication_input.tag} was not published: cannot record Promotion evidence: {exc}"
+        ) from exc
+    _require_passed_installation(
+        installation if installation is not None else _production_installation(
+            workspace.with_name(workspace.name + "-installation")
+        ),
+        publication_input,
+        evidence_output=evidence_output.with_suffix(".installation.json"),
+    )
+    if not declaration:
+        _require_passed_smoke(smoke, publication_input, evidence_output=evidence_output)
 
     try:
         return publish_release(
@@ -120,6 +186,68 @@ def promote_candidate(
         )
     except ReleasePublicationError as exc:
         raise ReleasePromotionError(str(exc)) from exc
+
+
+def _candidate_smoke_declaration(
+    publication_input: VerifiedPublicationInput, *, workspace: Path,
+) -> dict[str, Any] | None:
+    """Only the exact candidate's committed, matching policy can waive smoke."""
+    try:
+        committed = subprocess.run(
+            ["git", "show", f"{publication_input.commit}:{TRUST_POLICY_PATH.as_posix()}"],
+            cwd=workspace, capture_output=True, check=True,
+        ).stdout
+        path = workspace / TRUST_POLICY_PATH
+        if path.read_bytes() != committed:
+            raise DistributionModeError("candidate trust policy differs from its committed policy")
+        policy = read_trust_policy(path)
+    except (OSError, subprocess.SubprocessError, DistributionModeError) as exc:
+        raise ReleasePromotionError(
+            f"{publication_input.tag} was not published: cannot read candidate trust policy: {exc}"
+        ) from exc
+    return next((
+        entry for entry in policy.get("unavailable_proofs", [])
+        if entry["kind"] == "release-smoke"
+    ), None)
+
+
+def _require_passed_installation(
+    installation: InstallationRunner,
+    publication_input: VerifiedPublicationInput,
+    *,
+    evidence_output: Path,
+) -> None:
+    """Every Promotion requires a passed Installation proof of this exact input."""
+    try:
+        exit_code = installation.prove(publication_input, evidence_output=evidence_output)
+    except OSError as exc:
+        raise ReleasePromotionError(
+            f"{publication_input.tag} was not published: the Installation proof "
+            f"could not be run: {exc}"
+        ) from exc
+    try:
+        evidence = json.loads(evidence_output.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ReleasePromotionError(
+            f"{publication_input.tag} was not published: the Installation proof "
+            f"evidence could not be read (exit {exit_code}): {exc}"
+        ) from exc
+    if not isinstance(evidence, dict):
+        raise ReleasePromotionError(
+            f"{publication_input.tag} was not published: the Installation proof "
+            "evidence is not a record"
+        )
+    try:
+        confirm_installation_evidence(evidence, publication_input.payload())
+    except InstallationEvidenceError as exc:
+        raise ReleasePromotionError(
+            f"{publication_input.tag} was not published: {exc}"
+        ) from exc
+    if exit_code != 0:
+        raise ReleasePromotionError(
+            f"{publication_input.tag} was not published: the Installation proof "
+            f"exited {exit_code} even though its evidence says it passed"
+        )
 
 
 def _require_passed_smoke(
@@ -173,6 +301,7 @@ def publish_untagged_stable(
     gate_runner: GateRunner,
     release_service: ReleaseService,
     smoke_for: "SmokeFor",
+    installation_for: Callable[[Path], InstallationRunner] | None = None,
     distribution_mode: str = SOURCE_ONLY,
     remote: str = "origin",
     trunk_ref: str = "refs/heads/main",
@@ -196,6 +325,7 @@ def publish_untagged_stable(
                 gate_runner=gate_runner,
                 release_service=release_service,
                 smoke=smoke_for(workspace),
+                installation=installation_for(workspace) if installation_for else None,
                 distribution_mode=distribution_mode,
                 remote=remote,
                 trunk_ref=trunk_ref,
@@ -227,7 +357,7 @@ def _default_gate_runner() -> GateRunner:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Prove one stable git-loopy snapshot, require its release smoke, "
+            "Prove one stable git-loopy snapshot's installation and required live proof, "
             "and publish that exact snapshot."
         )
     )
@@ -293,6 +423,27 @@ def _production_smoke(smoke_workspace: Path) -> SmokeRunner:
                     str(evidence_output),
                 ]
             )
+
+    return _Runner()
+
+
+def _production_installation(installation_workspace: Path) -> InstallationRunner:
+    from git_loopy.release_installation import main as installation_main
+
+    class _Runner:
+        def prove(
+            self, publication_input: VerifiedPublicationInput, *, evidence_output: Path
+        ) -> int:
+            payload_path = evidence_output.with_suffix(".publication-input.json")
+            payload_path.parent.mkdir(parents=True, exist_ok=True)
+            payload_path.write_text(
+                json.dumps(publication_input.payload()), encoding="utf-8"
+            )
+            return installation_main([
+                "--publication-input", str(payload_path),
+                "--workspace", str(installation_workspace),
+                "--evidence-output", str(evidence_output),
+            ])
 
     return _Runner()
 

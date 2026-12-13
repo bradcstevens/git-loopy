@@ -1,7 +1,7 @@
-"""The composed Promotion: prove, smoke, then publish — or refuse before a tag.
+"""The composed Promotion: rehearse, prove installation, apply policy, publish.
 
-ADR-0059 requires the exact stable commit to pass the Runner-family proof and
-the bounded real-host smoke before any public tag exists. These tests drive
+ADR-0094 requires the exact stable commit to pass its Installation proof and
+either its real-host smoke or a committed Unavailable proof declaration. Tests drive
 that production entry against a real scratch history and a doubled Release
 host. The smoke reaches live services, so it is doubled here at the same
 boundary the workflow calls; evidence is still confirmed by the real
@@ -17,6 +17,10 @@ from pathlib import Path
 import pytest
 
 from git_loopy.gate import AgentsMdGateRunner
+from git_loopy.release_installation import (
+    EVIDENCE_SCHEMA as INSTALLATION_SCHEMA,
+    REQUIRED_OBSERVATIONS,
+)
 from git_loopy.release_publication import release_title
 from git_loopy.release_promotion import (
     ReleasePromotionError,
@@ -34,7 +38,7 @@ from tests.release_fixtures import (
     ReopenWalkCase,
     commit_release_version,
     git,
-    trunk_repository,
+    trunk_repository as _trunk_repository,
     write_release_metadata,
 )
 from tests.test_release_publication import _remote_refs, remote_git
@@ -43,6 +47,22 @@ from tests.test_release_publication import _remote_refs, remote_git
 GATE_RUNNER = AgentsMdGateRunner(timeout_seconds=120.0)
 VERSION = "0.11.0"
 TAG = f"v{VERSION}"
+
+
+def trunk_repository(
+    root: Path, version: str, *, agents_md: str = AGENTS_MD,
+    distribution_mode: str = SOURCE_ONLY, unavailable: bool = False,
+) -> Path:
+    trunk = _trunk_repository(
+        root, version, agents_md=agents_md, distribution_mode=distribution_mode,
+    )
+    if not unavailable:
+        path = trunk / "git-loopy/conformance/release-trust.json"
+        policy = json.loads(path.read_text(encoding="utf-8"))
+        policy.pop("unavailable_proofs", None)
+        path.write_text(json.dumps(policy), encoding="utf-8")
+        _commit_policy_before_release(trunk)
+    return trunk
 
 
 @pytest.mark.parametrize("case", REOPEN_WALK_CASES)
@@ -111,6 +131,7 @@ def test_a_reopen_does_not_withdraw_a_stable_commit_a_public_tag_reaches(
         publish_untagged_stable(
             checkout, workspace_root=tmp_path / "work", gate_runner=GATE_RUNNER,
             release_service=service, smoke_for=lambda workspace: RecordingSmoke(),
+            installation_for=lambda workspace: RecordingInstallation(),
         )
     assert service.create_calls == []
     assert git(trunk, "rev-parse", "refs/tags/v0.11.3") == tag_object
@@ -150,6 +171,28 @@ class RecordingSmoke:
         return self.exit_code
 
 
+class RecordingInstallation(RecordingSmoke):
+    """Write Installation evidence without installing or reaching a service."""
+
+    def prove(self, publication_input, *, evidence_output: Path) -> int:
+        self.proofs.append(publication_input.proof)
+        evidence = {
+            "schema": INSTALLATION_SCHEMA,
+            "verdict": self.verdict,
+            "candidate": {"proof": self.proof_override or publication_input.proof},
+            "observations": [
+                {"name": name, "status": "observed"} for name in REQUIRED_OBSERVATIONS
+            ],
+            "residue": [],
+        }
+        evidence["evidence_digest"] = hashlib.sha256(
+            json.dumps(evidence, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        evidence_output.parent.mkdir(parents=True, exist_ok=True)
+        evidence_output.write_text(json.dumps(evidence), encoding="utf-8")
+        return self.exit_code
+
+
 def test_a_proved_stable_commit_is_published_only_after_its_smoke_passes(
     tmp_path: Path,
 ) -> None:
@@ -157,6 +200,7 @@ def test_a_proved_stable_commit_is_published_only_after_its_smoke_passes(
     trunk = trunk_repository(tmp_path / "trunk", VERSION)
     remote, checkout = _remote_checkout_from_trunk(trunk, tmp_path)
     smoke = RecordingSmoke()
+    installation = RecordingInstallation()
     service = FakeReleaseService()
     workspace = tmp_path / "candidate"
     evidence = tmp_path / "evidence.json"
@@ -170,6 +214,7 @@ def test_a_proved_stable_commit_is_published_only_after_its_smoke_passes(
         gate_runner=GATE_RUNNER,
         release_service=service,
         smoke=smoke,
+        installation=installation,
         distribution_mode=SOURCE_ONLY,
     )
 
@@ -178,6 +223,7 @@ def test_a_proved_stable_commit_is_published_only_after_its_smoke_passes(
     assert outcome.tag_created is True
     assert outcome.release_created is True
     assert smoke.proofs == [json.loads(evidence.read_text(encoding="utf-8"))["candidate"]["proof"]]
+    assert installation.proofs == smoke.proofs
     refs = _remote_refs(remote)
     assert refs[f"refs/tags/{TAG}"] == proved_tag
     assert remote_git(remote, "rev-parse", f"refs/tags/{TAG}^{{commit}}") == git(
@@ -190,6 +236,140 @@ def test_a_proved_stable_commit_is_published_only_after_its_smoke_passes(
     assert published.assets == ()
     notes = git(workspace, "show", f"refs/tags/{TAG}^{{commit}}:docs/releases/v{VERSION}.md")
     assert published.body.strip() == notes.strip()
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_a_declaration_publishes_on_installation_proof_without_running_smoke(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch, configured: bool,
+) -> None:
+    for name in (
+        "TOKEN", "REPOSITORY", "MAX_RUNS", "DEADLINE_SECONDS",
+        "SPEND_LIMIT_PREMIUM_REQUESTS",
+    ):
+        monkeypatch.setenv(f"GIT_LOOPY_SMOKE_{name}", "configured" if configured else "")
+    trunk = trunk_repository(tmp_path / "trunk", VERSION, unavailable=True)
+    policy = json.loads(
+        (trunk / "git-loopy/conformance/release-trust.json").read_text(encoding="utf-8")
+    )
+    remote, checkout = _remote_checkout_from_trunk(trunk, tmp_path)
+    smoke = RecordingSmoke(verdict="blocked")
+    installation = RecordingInstallation()
+    evidence = tmp_path / "evidence.json"
+
+    outcome = promote_candidate(
+        checkout, stable_commit_promotion(),
+        workspace=tmp_path / "candidate",
+        archive_output=tmp_path / "archive.tar",
+        evidence_output=evidence,
+        gate_runner=GATE_RUNNER,
+        release_service=FakeReleaseService(),
+        smoke=smoke,
+        installation=installation,
+    )
+
+    assert outcome.tag_created is True
+    assert f"refs/tags/{TAG}" in _remote_refs(remote)
+    assert smoke.proofs == []
+    assert not evidence.exists()
+    assert len(installation.proofs) == 1
+    recorded = json.loads(evidence.with_suffix(".promotion.json").read_text(encoding="utf-8"))
+    assert recorded["candidate"]["proof"] == installation.proofs[0]
+    assert recorded["unavailable_proofs"] == policy["unavailable_proofs"]
+    warning = capsys.readouterr().err
+    assert policy["unavailable_proofs"][0]["reason"] in warning
+    if configured:
+        assert "::warning::" in warning
+        assert "inputs are configured" in warning
+        assert "declares the smoke unavailable" in warning
+        assert any("inputs are configured" in item for item in recorded["warnings"])
+    else:
+        assert recorded["warnings"] == []
+
+
+@pytest.mark.parametrize("unavailable", [False, True])
+@pytest.mark.parametrize(
+    "installation",
+    [
+        RecordingInstallation(verdict="failed"),
+        RecordingInstallation(verdict="blocked"),
+        RecordingInstallation(verdict="inconclusive"),
+        RecordingInstallation(proof="a-different-candidate"),
+        RecordingInstallation(exit_code=1),
+        RecordingSmoke(),
+    ],
+    ids=["failed", "blocked", "inconclusive", "borrowed", "exit-disagrees", "smoke-is-not-installation"],
+)
+def test_an_installation_that_does_not_prove_the_candidate_never_publishes(
+    tmp_path: Path, unavailable: bool, installation: RecordingInstallation,
+) -> None:
+    trunk = trunk_repository(tmp_path / "trunk", VERSION, unavailable=unavailable)
+    remote, checkout = _remote_checkout_from_trunk(trunk, tmp_path)
+    smoke = RecordingSmoke()
+    service = FakeReleaseService()
+    evidence = tmp_path / "evidence.json"
+
+    with pytest.raises(ReleasePromotionError, match="was not published"):
+        promote_candidate(
+            checkout, stable_commit_promotion(),
+            workspace=tmp_path / "candidate",
+            archive_output=tmp_path / "archive.tar",
+            evidence_output=evidence,
+            gate_runner=GATE_RUNNER,
+            release_service=service,
+            smoke=smoke,
+            installation=installation,
+        )
+
+    assert smoke.proofs == []
+    assert service.create_calls == []
+    assert f"refs/tags/{TAG}" not in _remote_refs(remote)
+    assert evidence.with_suffix(".installation.json").is_file()
+
+
+@pytest.mark.parametrize("candidate_declares", [False, True])
+def test_only_the_candidates_declaration_selects_the_proof_not_the_later_trunk(
+    tmp_path: Path, candidate_declares: bool,
+) -> None:
+    trunk = trunk_repository(tmp_path / "trunk", VERSION, unavailable=candidate_declares)
+    candidate = git(trunk, "rev-parse", "HEAD")
+    path = trunk / "git-loopy/conformance/release-trust.json"
+    policy = json.loads(path.read_text(encoding="utf-8"))
+    if candidate_declares:
+        policy.pop("unavailable_proofs")
+    else:
+        policy["unavailable_proofs"] = [
+            {"kind": "release-smoke", "reason": "Only the later trunk declares this", "issue": 756}
+        ]
+    path.write_text(json.dumps(policy), encoding="utf-8")
+    git(trunk, "add", ".")
+    git(trunk, "commit", "-qm", "Change policy after the stable candidate")
+    remote, checkout = _remote_checkout_from_trunk(trunk, tmp_path)
+    service = FakeReleaseService()
+    smoke = RecordingSmoke(verdict="blocked")
+
+    def promote():
+        return promote_candidate(
+            checkout, stable_commit_promotion(commit=candidate),
+            workspace=tmp_path / "candidate",
+            archive_output=tmp_path / "archive.tar",
+            evidence_output=tmp_path / "evidence.json",
+            gate_runner=GATE_RUNNER,
+            release_service=service,
+            smoke=smoke,
+            installation=RecordingInstallation(),
+        )
+
+    if candidate_declares:
+        assert promote().commit == candidate
+        assert smoke.proofs == []
+        assert f"refs/tags/{TAG}" in _remote_refs(remote)
+    else:
+        with pytest.raises(ReleasePromotionError, match="release smoke did not pass"):
+            promote()
+        assert len(smoke.proofs) == 1
+        assert service.create_calls == []
+        assert f"refs/tags/{TAG}" not in _remote_refs(remote)
 
 
 @pytest.mark.parametrize("smoke_passes", [True, False])
@@ -217,6 +397,7 @@ def test_after_reopen_publication_keeps_order_and_stops_at_the_first_refusal(
             gate_runner=GATE_RUNNER,
             release_service=service,
             smoke_for=lambda workspace: smoke,
+            installation_for=lambda workspace: RecordingInstallation(),
         )
 
     if smoke_passes:
@@ -264,6 +445,7 @@ def test_a_smoke_that_does_not_prove_this_candidate_publishes_nothing(
             gate_runner=GATE_RUNNER,
             release_service=service,
             smoke=smoke,
+            installation=RecordingInstallation(),
             distribution_mode=SOURCE_ONLY,
         )
 
@@ -290,6 +472,7 @@ def test_an_unreadable_release_host_refuses_before_any_tag_is_pushed(
             gate_runner=GATE_RUNNER,
             release_service=service,
             smoke=RecordingSmoke(),
+            installation=RecordingInstallation(),
             distribution_mode=SOURCE_ONLY,
         )
 
@@ -425,6 +608,7 @@ def test_the_buried_stable_commit_is_what_gets_published_not_the_head(
         gate_runner=GATE_RUNNER,
         release_service=service,
         smoke_for=lambda _workspace: RecordingSmoke(),
+        installation_for=lambda _workspace: RecordingInstallation(),
     )
 
     assert [outcome.tag for outcome in outcomes] == [TAG]
@@ -455,6 +639,7 @@ def test_an_archive_rewritten_after_the_smoke_publishes_nothing(tmp_path: Path) 
             gate_runner=GATE_RUNNER,
             release_service=FakeReleaseService(),
             smoke=_RewritingSmoke(),
+            installation=RecordingInstallation(),
             distribution_mode=SOURCE_ONLY,
         )
 
@@ -471,6 +656,7 @@ def test_a_retry_of_the_same_proved_snapshot_publishes_nothing_again(
         gate_runner=GATE_RUNNER,
         release_service=service,
         smoke=RecordingSmoke(),
+        installation=RecordingInstallation(),
         distribution_mode=SOURCE_ONLY,
     )
     first = promote_candidate(
@@ -516,6 +702,7 @@ def test_a_release_write_whose_response_was_lost_is_resolved_by_readback(
         gate_runner=GATE_RUNNER,
         release_service=service,
         smoke=RecordingSmoke(),
+        installation=RecordingInstallation(),
         distribution_mode=SOURCE_ONLY,
     )
 
@@ -540,6 +727,7 @@ def test_a_promotion_that_is_not_source_only_is_refused_before_it_rehearses(
             gate_runner=GATE_RUNNER,
             release_service=service,
             smoke=RecordingSmoke(),
+            installation=RecordingInstallation(),
             distribution_mode="artifact-bearing",
         )
 
@@ -547,18 +735,20 @@ def test_a_promotion_that_is_not_source_only_is_refused_before_it_rehearses(
     assert not (tmp_path / "candidate").exists()
 
 
-@pytest.mark.parametrize("declared", [False, True], ids=["absent", "declared"])
 def test_missing_smoke_credentials_refuse_before_any_tag_exists(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, declared: bool,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Neither absence nor the not-yet-consumed declaration can skip smoke."""
+    """Missing inputs cannot authorize the undeclared path."""
     trunk = trunk_repository(tmp_path / "trunk", VERSION)
-    if not declared:
-        policy_path = trunk / "git-loopy/conformance/release-trust.json"
-        document = json.loads(policy_path.read_text(encoding="utf-8"))
-        document.pop("unavailable_proofs")
-        policy_path.write_text(json.dumps(document), encoding="utf-8")
-        _commit_policy_before_release(trunk)
+    from types import SimpleNamespace
+
+    def installation_main(argv):
+        publication = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
+        return RecordingInstallation().prove(
+            SimpleNamespace(proof=publication["proof"]), evidence_output=Path(argv[5]),
+        )
+
+    monkeypatch.setattr("git_loopy.release_installation.main", installation_main)
     for name in (
         "GIT_LOOPY_SMOKE_TOKEN",
         "GIT_LOOPY_SMOKE_REPOSITORY",
@@ -609,7 +799,7 @@ def test_missing_smoke_credentials_refuse_before_any_tag_exists(
 def test_a_committed_policy_refusal_precedes_smoke_and_publication(
     tmp_path: Path, defect: str, diagnostic: str,
 ) -> None:
-    trunk = trunk_repository(tmp_path / "trunk", VERSION)
+    trunk = trunk_repository(tmp_path / "trunk", VERSION, unavailable=True)
     policy_path = trunk / "git-loopy/conformance/release-trust.json"
     document = json.loads(policy_path.read_text(encoding="utf-8"))
     if defect == "unknown":
@@ -640,6 +830,7 @@ def test_a_committed_policy_refusal_precedes_smoke_and_publication(
             gate_runner=GATE_RUNNER,
             release_service=service,
             smoke=smoke,
+            installation=RecordingInstallation(),
             distribution_mode=SOURCE_ONLY,
         )
 
