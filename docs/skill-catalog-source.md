@@ -168,9 +168,12 @@ unchanged, and the profiles' Required and Permitted Skills are unchanged.
 
 ### Catalog retirement compatibility (#1063)
 
-The front door describes commands that survive the revised catalog. The
-unchanged `d08c50a` pin still contains these historical entries; the links
-document its contents, not actions to take in the revised workflow.
+The pin is
+[`1086502570b4c4123eccc50ba10bb703786bdfe5`](https://github.com/bradcstevens/git-loopy-skills/commit/1086502570b4c4123eccc50ba10bb703786bdfe5).
+It includes [bradcstevens/git-loopy-skills#198](https://github.com/bradcstevens/git-loopy-skills/pull/198)
+and the concurrent ledger-lock repair. The front door covers all 44 top-level
+Skills at that revision. These historical links document the previous
+`d08c50a` pin, not actions to take in the revised workflow.
 
 | Skill at the old pin | Former use |
 | --- | --- |
@@ -185,10 +188,9 @@ document its contents, not actions to take in the revised workflow.
 
 All seven profiles and the setup label vocabulary are unchanged. Older
 installations keep ledger completion without re-entering the retired router;
-see [completion hooks](agents/chain-hooks.md). See the #1063 change's commit
-messages for offline compatibility results. The pin stays unchanged until
-the exact revised commit is published and passes the
-[candidate proof](#judging-a-candidate-before-the-pin-moves).
+see [completion hooks](agents/chain-hooks.md). The exact published revision
+passed the [candidate proof](#judging-a-candidate-before-the-pin-moves) before
+the pin moved.
 
 ---
 
@@ -206,8 +208,8 @@ It fetches the pinned commit SHA itself â€” not a ref that points at it today â€
 unless it proves out. On success:
 
 ```
-acquired bradcstevens/git-loopy-skills @ d08c50a517cb4334b6c047b88e6a03514a8fe6c1 into .git-loopy/skill-source
-45 Skills, licence MIT (LICENSE), provenance README.md
+acquired bradcstevens/git-loopy-skills @ 1086502570b4c4123eccc50ba10bb703786bdfe5 into .git-loopy/skill-source
+44 Skills, licence MIT (LICENSE), provenance README.md
 ```
 
 | Flag | Use |
