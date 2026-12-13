@@ -102,8 +102,8 @@ work needs it.
 [`docs/skills-setup.md`](docs/skills-setup.md#prerequisites).
 
 ```bash
-# Install the current published Release once, user-global.
-uv tool install "git+https://github.com/bradcstevens/git-loopy@v0.11.2#subdirectory=git-loopy/python"
+# Install v0.11.3 once, user-global.
+uv tool install "git+https://github.com/bradcstevens/git-loopy@v0.11.3#subdirectory=git-loopy/python"
 
 # In the repository you want it to work on:
 cd ~/code/my-project
@@ -115,10 +115,9 @@ git-loopy init
 git-loopy
 ```
 
-This installs the latest published stable **v0.11.2** Release. The current
-source is at 0.11.3 and includes the named Planner, activated Agent profiles,
-Issue-clone Lanes, and Copilot Sandbox support; use an Edge install for those
-until v0.11.3 is published.
+Release `v0.11.3` includes the named Planner, activated Agent profiles,
+Issue-clone Lanes, and Copilot Sandbox support. The command needs the
+published tag; before Publication, use `v0.11.2` for the previous stable Release.
 
 The terminal interface is included in the base installation. An older install
 command that names the removed `[tui]` extra still succeeds, but your package
@@ -150,8 +149,8 @@ Python is required for the current active Release; see the
 
 ### Installation identity and channels
 
-The default command installs the published **v0.11.2 Release**. Its
-installation identity is therefore `git-loopy 0.11.2`: `git-loopy --version`
+The command above installs **v0.11.3**. Its installation identity is
+`git-loopy 0.11.3`: `git-loopy --version`
 and `wrapper.run.start` report that exact Release version.
 
 To install another named, published Release, replace the tag with the Release
@@ -290,10 +289,9 @@ outside Runs. For catalog retirements and saved policy repair, see
 
 ## The complete workflow, start to finish
 
-> **Version note:** Step 4, the task-specific Agent session in Step 6, and the
-> diagram below use current-source features added after v0.11.2. They require
-> an Edge install until v0.11.3 is published. With v0.11.2, invoke
-> `/to-tickets` directly in Copilot; issue binding at Pickup is already present.
+> With `v0.11.2`, invoke `/to-tickets` directly in Copilot instead of Step 4;
+> issue binding at Pickup is already present. The named Planner and
+> task-specific Agent sessions are shipped in `v0.11.3`.
 
 1. **Start with the vague idea.** Use `/grill-with-docs` for repository or domain
    work and `/grill-me` for a general plan. When the answers live in someone
