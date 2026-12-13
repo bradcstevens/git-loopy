@@ -55,7 +55,15 @@ from git_loopy.release_rehearsal import (
     stable_commit_promotion,
     walk_untagged_stable,
 )
-from git_loopy.release_smoke import SmokeEvidenceError, confirm_smoke_evidence
+from git_loopy.release_smoke import (
+    DEADLINE_ENV,
+    MAX_RUNS_ENV,
+    REPOSITORY_ENV,
+    SPEND_LIMIT_ENV,
+    TOKEN_ENV,
+    SmokeEvidenceError,
+    confirm_smoke_evidence,
+)
 
 
 class ReleasePromotionError(ValueError):
@@ -100,7 +108,7 @@ def promote_candidate(
     gate_runner: GateRunner,
     release_service: ReleaseService,
     smoke: SmokeRunner,
-    installation: InstallationRunner | None = None,
+    installation: InstallationRunner,
     distribution_mode: str = SOURCE_ONLY,
     remote: str = "origin",
     trunk_ref: str = "refs/heads/main",
@@ -139,9 +147,10 @@ def promote_candidate(
             file=sys.stderr,
         )
     warnings: list[str] = []
-    if declaration and all(os.environ.get(f"GIT_LOOPY_SMOKE_{name}", "").strip() for name in (
-        "TOKEN", "REPOSITORY", "MAX_RUNS", "DEADLINE_SECONDS", "SPEND_LIMIT_PREMIUM_REQUESTS",
-    )):
+    if declaration and all(
+        os.environ.get(name, "").strip()
+        for name in (TOKEN_ENV, REPOSITORY_ENV, MAX_RUNS_ENV, DEADLINE_ENV, SPEND_LIMIT_ENV)
+    ):
         warning = (
             "Release smoke inputs are configured while the candidate trust policy "
             "declares the smoke unavailable; the committed declaration still governs."
@@ -166,9 +175,7 @@ def promote_candidate(
             f"{publication_input.tag} was not published: cannot record Promotion evidence: {exc}"
         ) from exc
     _require_passed_installation(
-        installation if installation is not None else _production_installation(
-            workspace.with_name(workspace.name + "-installation")
-        ),
+        installation,
         publication_input,
         evidence_output=evidence_output.with_suffix(".installation.json"),
     )
@@ -301,7 +308,7 @@ def publish_untagged_stable(
     gate_runner: GateRunner,
     release_service: ReleaseService,
     smoke_for: "SmokeFor",
-    installation_for: Callable[[Path], InstallationRunner] | None = None,
+    installation_for: Callable[[Path], InstallationRunner],
     distribution_mode: str = SOURCE_ONLY,
     remote: str = "origin",
     trunk_ref: str = "refs/heads/main",
@@ -325,7 +332,7 @@ def publish_untagged_stable(
                 gate_runner=gate_runner,
                 release_service=release_service,
                 smoke=smoke_for(workspace),
-                installation=installation_for(workspace) if installation_for else None,
+                installation=installation_for(workspace),
                 distribution_mode=distribution_mode,
                 remote=remote,
                 trunk_ref=trunk_ref,
@@ -458,6 +465,7 @@ def _promote_one(args: argparse.Namespace, trigger: PromotionTrigger) -> Publica
         gate_runner=_default_gate_runner(),
         release_service=SubprocessReleaseService(args.repository_root),
         smoke=_production_smoke(args.workspace / "smoke"),
+        installation=_production_installation(args.workspace / "installation"),
         distribution_mode=args.distribution_mode,
     )
 
@@ -473,6 +481,9 @@ def _publish_untagged(args: argparse.Namespace) -> None:
         gate_runner=_default_gate_runner(),
         release_service=SubprocessReleaseService(args.repository_root),
         smoke_for=lambda workspace: _production_smoke(workspace.with_name(workspace.name + "-smoke")),
+        installation_for=lambda workspace: _production_installation(
+            workspace.with_name(workspace.name + "-installation")
+        ),
         distribution_mode=args.distribution_mode,
     )
     for outcome in outcomes:
