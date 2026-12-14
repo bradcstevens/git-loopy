@@ -53,8 +53,8 @@ base: preserve its changes and create a correctly based worktree instead.
    - calls the Skill tool with `tdd` to build the ticket;
    - commits the intended change, merges the integration branch tip into its own
      branch, and runs its declared checks before reporting its full commit SHA.
-   Implementers execute this ticket brief directly; they do not invoke the
-   user-only `/implement` skill, publish a PR, or close the ticket themselves.
+   Implementers execute this ticket brief directly. They do not invoke
+   `/implement`, publish a PR, or close the ticket themselves.
 
 5. Once an implementer completes, integrate its reported commit with a merger
    using `git merge --no-ff`. Serialize these merges. Run the declared feedback

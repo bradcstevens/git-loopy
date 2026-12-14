@@ -1,11 +1,11 @@
 ---
 name: implement-agent
-description: Finish a legacy /implement reservation at its human-invocation boundary.
+description: Finish a legacy /implement reservation without running implementation.
 ---
 
-`/implement` is user-invoked only. Return a HITL recommendation naming the target
-and ask the routing session to leave invocation to the human. This compatibility
-carrier does not invoke the skill, edit files, commit, or publish.
+Return a HITL recommendation naming the target. This compatibility carrier
+does not invoke the skill, edit files, commit, or publish. Model invocation of
+the skill in a normal session does not enable this legacy chain route.
 
 ## Why this is not general-purpose
 

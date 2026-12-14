@@ -9,9 +9,11 @@ disable-model-invocation: false
 
 # Publish the Current Work
 
-Treat invocation as approval to persist the work in scope from the current
-conversation. Preserve unrelated worktree changes. Honor any commit message,
-remote, base branch, or pull-request preference supplied by the user.
+A user request to publish authorizes publication of the work in scope. A model
+invocation must not grant missing publication authority. If the user did not
+authorize publication, stop before staging or committing. Honor the user's
+commit message, remote, base branch, and pull-request preferences. Preserve
+unrelated worktree changes.
 
 ## 1. Establish the publication state
 
@@ -24,9 +26,9 @@ Inspect:
 - commits ahead of the upstream
 
 A detached `HEAD` needs a user-selected branch before publication. For an active
-merge, rebase, or cherry-pick conflict, hand off to `/implement`, naming the
-branch and the conflicted operation as a HITL recommendation. `/implement` is
-user-invoked only; leave invocation to the human.
+merge, rebase, or cherry-pick conflict, stop and recommend a separate `/implement`
+run. Name the branch and the conflicted operation. Review the resolved head before
+publication.
 
 This step is complete when the intended paths, branch, remote, upstream state,
 and existing local commits are known.
@@ -40,6 +42,12 @@ checks, or build commands that cover it. Resolve failures before publication.
 This step is complete when the exact work being published has current passing
 validation, or consists only of documentation with no repository-specific docs
 check.
+
+For a reviewed-head handoff, require the full clean review SHA and compare it
+to HEAD. If they differ, stop and recommend a fresh review. If unrelated edits
+can affect validation, validate the reviewed SHA in a clean worktree.
+If the SHAs match, skip staging and committing. Report unrelated changes and
+leave them untouched. Continue at step 5 after validation.
 
 ## 3. Stage exactly the intended change
 
@@ -64,15 +72,18 @@ Otherwise report that there is nothing to publish.
 This step is complete when `HEAD` contains the intended change, the index is
 clear of it, and any remaining worktree diff is identified as unrelated.
 
-If publication was authorized by a clean review, compare the committed head to
-that review's SHA after commit hooks have run. A new commit or hook change
-invalidates that evidence: recommend `/code-review` of the new head and stop
-this reviewed-head publication. A standalone user-requested push may publish
-unreviewed work, but must label it unreviewed and carry no clean-review claim.
+A standalone user-requested push may publish unreviewed work, but must label
+it unreviewed and carry no clean-review claim.
 
 ## 5. Push the branch
 
-Use a normal fast-forward push:
+For a reviewed candidate, check HEAD against the reviewed SHA again immediately
+before pushing. If it differs, stop and recommend a fresh review. Push the
+reviewed SHA itself to the intended remote branch with a normal fast-forward
+push. Do not use a moving branch ref as the source. If the local branch needs
+an upstream, set it to the published branch after the push succeeds.
+
+For a standalone push, use a normal fast-forward push:
 
 - Existing upstream: `git push`
 - No upstream: choose the configured remote, preferring `origin`, then run

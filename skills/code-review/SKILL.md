@@ -37,7 +37,8 @@ Untracked files count as changes. Reject a bad ref or empty scope before dispatc
 
 ### 2. Identify the spec source
 
-Look for the originating spec, in this order:
+Use the originating ticket, spec, or scoped user brief if the caller supplies
+it. Otherwise, look for the originating spec in this order:
 
 1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
 2. A path the user passed as an argument.

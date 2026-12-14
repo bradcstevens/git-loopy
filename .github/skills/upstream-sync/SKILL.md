@@ -25,8 +25,8 @@ git-loopy-skills revision containing it.
   consumers git-loopy's `docs/skill-catalog-source.md` lists.
 - **Review evidence.** Load `code-review` through the Skill tool. Only it records the verdict
   the merge gate reads. For other actions, work from Selected work and the procedures below.
-  `/implement`, `/to-spec` and `/to-tickets` are user-invoked; read their templates as reference
-  when relevant, without starting those skills.
+  Read the templates from `/implement`, `/to-spec` and `/to-tickets` when relevant.
+  Do not start those skills from the upstream-sync loop.
 - **Your branch only.** Work and push on the branch you were given. Read other revisions with
   `git show` and `git diff` rather than `git checkout`, `git switch` or `git reset`, and give every
   review sub-agent the same instruction.

@@ -39,7 +39,7 @@ usage:
 
 A PID-less ledger lock is recoverable after CHAIN_LOCK_STALE_SECONDS (default: 300).
 ROUTE is a slash-command name and carries its leading slash. The allowlist is
-/code-review, /research, and /push; /implement is user-invoked only. A bare
+/code-review, /research, and /push; /implement is not a chain route. A bare
 name such as "implement" is not a route and plan declines it as
 route-not-allowlisted.
 --parent-pid names the running process whose death orphans the reservation, which

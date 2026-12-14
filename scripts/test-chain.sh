@@ -1455,7 +1455,7 @@ if [ -z "$conflicted_before" ]; then
   err "conflicted target fixture has no unmerged entries"
 fi
 conflicted_route="$(plan /implement issue-6 AFK-safe implement-agent gpt-5.6-terra high default "$conflicted_worktree")"
-assert_plan "user-only implement remains a human boundary for conflicts" "$conflicted_route" \
+assert_plan "model invocation does not make implement a chain route" "$conflicted_route" \
   '{"decision":"decline","reason":"route-not-allowlisted","route":"/implement","target":"issue-6"}'
 if [ "$(git -C "$conflicted_worktree" ls-files --unmerged)" != "$conflicted_before" ]; then
   err "planning changed the conflicted target"

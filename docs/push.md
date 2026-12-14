@@ -14,8 +14,8 @@ npx skills add bradcstevens/git-loopy-skills --skill=push
 
 `push` publishes the work in scope from the current conversation: it checks the
 publication state and validation, stages the intended paths, commits, pushes the
-branch, and resolves the pull request. Invocation is approval to persist that
-work, not permission to sweep unrelated edits into the commit.
+branch, and resolves the pull request. A request to publish authorizes the work
+in scope, not unrelated edits.
 
 It inspects staged and unstaged changes, the branch and upstream, remotes, the
 remote default branch, and existing unpublished commits before acting. Successful
@@ -25,12 +25,10 @@ Repository-specific documentation checks still apply to documentation-only work.
 
 ## When to reach for it
 
-Type `/push` when the current work is ready to publish. The skill is also
-model-invocable, so a workflow can reach it without you: `/code-review` recommends
-it on a clean head. Either way, invocation is the approval to publish the
-work in scope from the current conversation, never unrelated worktree changes.
-Include any preferred commit message, remote, base branch, or PR instructions in
-the request.
+Type `/push` when the current work is ready to publish. `/implement` can also
+call it after a clean review when you authorize publication. A model invocation
+does not supply missing authorization. Include any preferred commit message,
+remote, base branch, or PR instructions in the request.
 
 Use [implement](./implement.md) first for an active
 merge, rebase, or cherry-pick conflict. A detached HEAD needs a user-selected
@@ -44,8 +42,9 @@ still publish existing unpublished commits or create/update a missing PR for
 an already-pushed non-default head. With neither, it reports that there is
 nothing to publish.
 
-On the reviewed-head path, the committed head must still equal the review SHA
-after commit hooks. A changed head returns to review before publication.
+On the reviewed-head path, the skill leaves the index and working tree alone.
+It checks that HEAD still matches the review SHA and pushes that exact commit.
+A changed head returns to review before publication.
 Standalone user-requested publication may be unreviewed, but says so explicitly.
 
 Pushing uses a normal fast-forward push, setting an upstream when necessary.

@@ -167,7 +167,8 @@ fallback `/to-tickets` keeps the conversation. Neither is an AFK subagent.
 **Side-effecting or state-bound.** `/setup-git-loopy-skills` configures the repo once.
 
 Publication through `/push` requires a specified target and authorization.
-Conflict resolution is part of the user-invoked `/implement` skill.
+The `/implement` skill handles conflict resolution in the current session, not
+through a chain carrier.
 
 
 Reference skills — `/mermaid-diagrams`, `/writing-for-agents`, `/domain-modeling`'s vocabulary —

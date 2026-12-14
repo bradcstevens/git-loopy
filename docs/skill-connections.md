@@ -12,9 +12,9 @@ then follow the first unmet gate below.
 | An idea needs decisions | Use `/grill-with-docs` in a repo or `/grill-me` outside one. Both use `/grilling`; the former also uses `/domain-modeling`. Choose `/wayfinder` for a decision map larger than one session. | Confirmed decisions, glossary entries and ADRs, plus any cited research or prototype. For a raw inbound request, `/triage` can produce the implementation brief instead. |
 | Work needs several tickets | Use `/to-spec` in the interview context. Publish the decisions the Planner needs, without requiring it to reconstruct the conversation. | A spec URL or local path. It identifies a planning artifact, not an executable ticket. |
 | The spec needs decomposition | Where the repository has tracker instructions, chain hook configuration, and a compatible `git-loopy` on `PATH`, run `git-loopy plan <spec>` in a fresh **interactive** Planner session. Otherwise use the `/to-tickets` fallback in the current context; a failed launch is not approval to publish through a different path. | Independently verifiable tickets with parent and blocking edges, routing roles, a task type and an explicit parallel-safety decision. Approve the graph before publication. On GitHub, use native issue relationships; locally, use the recorded paths and `Blocked by` references. |
-| A ticket is unblocked | Invoke `/implement` yourself. It uses `/tdd` at pre-agreed seams. Use `/implement-spec` instead when intentionally coordinating the whole graph on one integration branch. | Full candidate SHA, the starting base, originating ticket or spec, and executed feedback loops. An individual ticket is not integrated just because an agent exited. |
+| A ticket is unblocked | The user or model can invoke `/implement` in the current session. It uses `/tdd` at pre-agreed seams. Use `/implement-spec` to coordinate the whole graph on one integration branch. | Full candidate SHA, the starting base, originating ticket or spec, and executed feedback loops. An individual ticket is not integrated just because an agent exited. |
 | The candidate needs review | `/code-review` checks Standards and Spec against a fixed base. Review findings go back through `/implement`; a clean report applies to only the SHA reviewed. | Findings or a head-pinned clean review. A moved or resolved head needs its own review, even if the diff looks similar. |
-| The candidate needs publishing | `/push` verifies the remote head and creates or updates the PR using `/pr`. If the remote diverged, return to `/implement` to reconcile and review the new head. | Published head, PR with closing references and validation evidence, and the remaining merge gate. A non-default branch push is not a merge. |
+| The candidate needs publishing | `/implement` calls `/push` for an authorized, clean-reviewed head. `/push` verifies the remote head and creates or updates the PR using `/pr`. If the remote diverged, reconcile and review the new head before publishing. | Published head, PR with closing references and validation evidence, and the remaining merge gate. A non-default branch push is not a merge. |
 
 For GitLab, local Markdown, or a custom tracker, use the operations documented by setup.
 Having a tracker document does not prove that the installed Planner supports it. The Copilot
@@ -32,8 +32,9 @@ chain's GitHub issue/PR and ledger paths are not the local Markdown fallback.
 
 The allowlisted chain routes are `/code-review`, `/research` and `/push`.
 An allowlisted route still needs an AFK-safe gate and an accepted reservation; a HITL decision stays with
-the user. `/implement` is user-invoked, even on a ready ticket. The `*-agent` carriers are separate
-from the same-named skill personas. A recommendation already marked running must not be launched again.
+the user. `/implement` is model-invocable in a normal session, not in the chain.
+The `*-agent` carriers are separate from the same-named skill personas.
+A recommendation already marked running must not be launched again.
 
 The setup skill bundles the chain commands for existing integrations.
 `subagentStop` closes the bound spawn ledger row. `agentStop` asks the
@@ -77,7 +78,7 @@ Links point to the installed procedure's source. Read only the row for the route
 | [`codebase-design`](../skills/codebase-design/SKILL.md) | Module shape or test seam; no tracker needed for the vocabulary. | Design vocabulary and interface alternatives for `/tdd` and architecture work. |
 | [`diagnosing-bugs`](../skills/diagnosing-bugs/SKILL.md) | A failing behavior and a reproducible feedback loop. | Reproduction, cause, fix and regression check; structural causes can feed `/improve-codebase-architecture`. |
 | [`git-workflow-and-versioning`](../skills/git-workflow-and-versioning/SKILL.md) | Git and the project's checks and release conventions. | Branch, commit and versioning discipline; `/code-review` checks the candidate separately. |
-| [`implement`](../skills/implement/SKILL.md) | A scoped brief and, for a ticket, holder and prerequisite checks that fit the tracker. Uses `/tdd` and `/code-review`. | Committed candidate and evidence for review and publication; no automatic spawn. |
+| [`implement`](../skills/implement/SKILL.md) | A scoped brief and, for a ticket, holder and prerequisite checks that fit the tracker. Uses `/tdd` and `/code-review`. | Reviewed candidate and evidence. Calls `/push` for the exact clean head when the user authorizes publication. |
 | [`implement-spec`](../skills/implement-spec/SKILL.md) | Spec and ticket graph, owners' worktrees, `/tdd` implementers and final read-only `/code-review`. | Serialized, verified integration and per-ticket evidence. A failed merge does not unblock dependents. |
 | [`improve-codebase-architecture`](../skills/improve-codebase-architecture/SKILL.md) | `/codebase-design`; `/grilling` and `/domain-modeling` after a candidate is picked. | Candidate report and design decision for planning, not an implementation. |
 | [`pr`](../skills/pr/SKILL.md) | Diff, evidence, repository requirements. Called by `/push` for applicable PRs. | Summary, Evidence and Merge Danger sections; no publishing on its own. |

@@ -105,8 +105,11 @@ class ExecutionContracts(unittest.TestCase):
         )
         return json.loads(result.stdout)
 
-    def test_user_only_implementation_is_declined_before_tracker_access(self):
-        self.assertIn("disable-model-invocation: true", skill("implement"))
+    def test_model_invocation_does_not_enable_legacy_implementation_routes(self):
+        frontmatter = skill("implement").split("---", 2)[1].splitlines()
+        self.assertIn("disable-model-invocation: false", frontmatter)
+        metadata = ROOT / "skills/implement/agents/openai.yaml"
+        self.assertIn("  allow_implicit_invocation: true", metadata.read_text().splitlines())
         for route in ("/implement", "/implement-spec", "/handoff", "/ghcp-handoff"):
             with self.subTest(route=route):
                 result = self.plan(route)
@@ -115,6 +118,18 @@ class ExecutionContracts(unittest.TestCase):
         carrier = (ROOT / ".github/agents/implement-agent.agent.md").read_text()
         self.assertIn("HITL recommendation", carrier)
         self.assertNotIn("Invoke the `/implement` skill", carrier)
+
+    def test_implementation_hands_only_the_authorized_reviewed_head_to_push(self):
+        implementation = " ".join(skill("implement").split())
+        self.assertLess(implementation.index('Call the Skill tool with "code-review"'),
+                        implementation.index('call the Skill tool with "push"'))
+        self.assertIn("both review axes are clean for the current HEAD", implementation)
+        self.assertIn("if the user authorized publication", implementation)
+        self.assertIn("Pass the reviewed SHA", implementation)
+        publication = " ".join(skill("push").split())
+        self.assertIn("must not grant missing publication authority", publication)
+        self.assertIn("If the SHAs match, skip staging and committing", publication)
+        self.assertIn("Push the reviewed SHA itself", publication)
 
     def test_review_route_and_completed_legacy_run_reenter_once(self):
         self.assertEqual(self.plan("/code-review")["decision"], "spawn")
@@ -146,7 +161,7 @@ class ExecutionContracts(unittest.TestCase):
         self.resolve_conflict("cherry-pick")
 
     def resolve_conflict(self, operation):
-        guidance = skill("implement")
+        guidance = " ".join(skill("implement").split())
         self.assertIn("operation's continue command", guidance)
         self.assertIn("without rewriting published history", guidance)
         self.git("branch", "feature")
@@ -210,7 +225,7 @@ class ExecutionContracts(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "@{u}"))
         publication = " ".join(skill("push").split())
         self.assertIn("already-pushed non-default head still needs its PR", publication)
-        self.assertIn("after commit hooks have run", publication)
+        self.assertIn("check HEAD against the reviewed SHA again immediately before pushing", publication)
         self.assertIn("recommend `/implement` (HITL)", publication)
 
     def test_single_skill_gate_uses_its_bundled_canonical_helper(self):

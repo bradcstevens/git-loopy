@@ -9,12 +9,14 @@ npx skills add bradcstevens/git-loopy-skills --skill=implement
 ## What it does
 
 `/implement` builds the spec, ticket or small change the user has selected.
-It is **user-invoked only**; chain carriers do not invoke it automatically.
+The user or the model can invoke it in the current session. It is not a
+git-loopy chain route.
 
 It uses [tdd](./tdd.md) at pre-agreed seams, checks the work, commits the intended
 change on the current branch, then calls [code-review](./code-review.md) with
-the exact candidate SHA and fixed point. [push](./push.md), not implementation,
-owns remote publication and the PR.
+the exact candidate SHA and fixed point. After a clean review, it calls
+[push](./push.md) for authorized publication. `push` owns the remote operation
+and any PR.
 
 ## Prerequisites
 
@@ -33,15 +35,16 @@ and are not supported chain backends.
 
 1. Read the spec or fetch the ticket and confirm its target and holders.
 2. Build through `tdd` at the agreed seams.
-3. Typecheck and run targeted tests regularly, then the full suite at the end.
+3. Run targeted tests and type checks, then the applicable repository feedback loops.
 4. Commit only intended paths, preserving unrelated staged and unstaged work.
 5. Record the full local candidate SHA and exact checks on the ticket, or return
    that evidence to the user when no ticket exists.
 6. Review that committed candidate against its resolved starting base.
 
-A clean review recommends `/push`. Findings recommend a human invocation of
-`/implement` with those findings; each changed candidate needs its own review.
-A local candidate is not yet a pushed branch, PR, accepted ticket or merge.
+Fix blocking findings and review each new commit. If both review axes pass on
+the current commit and the user authorized publication, call `/push` with that
+SHA. An incomplete or stale review does not permit publication. If the user did
+not authorize publication, report the reviewed candidate as unpublished.
 
 ## Conflicts and divergence
 
@@ -57,15 +60,15 @@ judgment. The resolved head still requires review before publication.
 
 **Can next run implementation unattended?**
 
-No. The skill is user-only and outside the chain allowlist, even when the ticket
-is fully specified. The legacy `implement-agent` carrier returns this HITL
-boundary so an old reservation can finish without performing implementation.
+No. Model invocation in the current session does not add an allowlisted route.
+The legacy `implement-agent` carrier can finish an old reservation without
+performing implementation.
 
 **Can it build a whole ticket graph?**
 
 Use [implement-spec](./implement-spec.md) for a whole spec on one integration
-branch. Its agents execute ticket briefs directly; they do not invoke this
-user-only skill.
+branch. Its agents execute ticket briefs directly and do not invoke `/implement`
+or publish a PR for each ticket.
 
 **Why commit before review?**
 
@@ -79,4 +82,5 @@ review is available, but does not earn head-only clean evidence.
 - Holder checks precede writes and unrelated changes remain untouched.
 - The trace shows `tdd`, targeted validation and the final full suite.
 - Evidence names the committed candidate and exact checks before review.
-- Publication is left to `/push`, with human merge authority preserved.
+- `/push` receives only the exact clean, authorized commit. A non-default
+  branch still needs a human merge decision.

@@ -56,24 +56,22 @@ class SkillSyncTests(unittest.TestCase):
         self.assertIn('Call the Skill tool with "microsoft-docs"', text)
 
     def test_implementation_records_a_stable_candidate_before_review(self):
-        text = (ROOT / "skills/implement/SKILL.md").read_text(encoding="utf-8")
+        text = " ".join((ROOT / "skills/implement/SKILL.md").read_text(encoding="utf-8").split())
         for required in (
-            "disable-model-invocation: true",
-            "fetch it (and its spec, if any) from the issue tracker and state its title before starting",
-            "If the reference is ambiguous, ask.",
+            "If a ticket reference is ambiguous, ask before choosing a ticket",
+            "Fetch the ticket from the configured tracker",
+            "State the ticket title before starting",
             'Call the Skill tool with "tdd"',
-            "## Record the implementation",
-            "leave the ticket open",
+            "Leave the ticket open",
             "without rewriting published history",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, text)
         commit = text.index("Commit only the intended work")
         evidence = text.index("Record the full candidate SHA", commit)
-        review = text.index('call the Skill tool with "code-review"', evidence)
+        review = text.index('Call the Skill tool with "code-review"', evidence)
         self.assertLess(commit, evidence)
         self.assertLess(evidence, review)
-        self.assertIn("publication belongs to that skill", text[review:])
         self.assertNotIn("`git push`", text)
 
     def test_prototype_guides_match_the_upstream_pin(self):

@@ -35,7 +35,8 @@ You must supply the fixed point. If you do not, the skill asks for one rather th
 
 The Standards axis needs no setup. It searches the repo for every file documenting how code should be written; when `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list. It falls back on a built-in baseline when the repo documents nothing.
 
-The Spec axis needs a spec to exist and be findable. It looks in this order:
+The Spec axis uses the originating ticket, spec, or scoped user brief when the
+caller supplies it. Otherwise, it looks in this order:
 
 1. Issue references in the commit messages (`#123`, `Closes #45`, a GitLab `!67`), fetched through the tracker doc.
 2. A path you pass in as an argument.
