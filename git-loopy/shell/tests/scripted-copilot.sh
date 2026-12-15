@@ -9,6 +9,13 @@ export LC_ALL=C
 }
 [[ -z "${FAKE_COPILOT_FLAGS:-}" ]] || printf '%s\n' "$@" >"$FAKE_COPILOT_FLAGS"
 [[ -z "${FAKE_COPILOT_SIGNALS:-}" ]] || trap -p PIPE >"$FAKE_COPILOT_SIGNALS"
+if [[ -n "${FAKE_COPILOT_TUI_FD:-}" ]]; then
+  if { : >&8; } 2>/dev/null; then
+    printf 'inherited\n' >"$FAKE_COPILOT_TUI_FD"
+  else
+    printf 'closed\n' >"$FAKE_COPILOT_TUI_FD"
+  fi
+fi
 if [[ -n "${FAKE_COPILOT_PIDS:-}" ]]; then
   printf '%s\n' "$$" >>"$FAKE_COPILOT_PIDS"
   # A stubborn grandchild must be reclaimed by the Run, not by this double.

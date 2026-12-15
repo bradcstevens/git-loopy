@@ -273,7 +273,8 @@ git_loopy_session_start() {
   # Job control gives this child its own process group, including descendants
   # whose immediate parent exits before teardown. No external session helper.
   set -m
-  coproc GIT_LOOPY_HEADLESS { exec "${launch[@]}"; }
+  # The server must not hold the TUI's writer open on an early Run refusal.
+  coproc GIT_LOOPY_HEADLESS { exec "${launch[@]}" 8>&-; }
   _GIT_LOOPY_SESSION_PID="$GIT_LOOPY_HEADLESS_PID"
   # Bash 4.0 needs fixed descriptors: 6/7 are distinct from the TUI's 8.
   exec 6<&"${GIT_LOOPY_HEADLESS[0]}"

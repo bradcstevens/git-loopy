@@ -4802,7 +4802,7 @@ def test_routing_provenance_names_the_same_later_advances_as_the_contract() -> N
     Its sentence about
     ``event-schema.json`` and ``dashboard-insights.json`` must name the same
     later advances the contract names, or a bump leaves the notes disagreeing,
-    and     the latest common advance named must be the Dashboard fixture's version.
+    and the latest common advance named must be the Dashboard fixture's version.
     The headless transport's Event-only advance is recorded separately.
     """
     clause = (

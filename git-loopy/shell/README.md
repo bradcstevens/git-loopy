@@ -74,6 +74,8 @@ server, that turn is reconciled normally; if further Iterations would be needed,
 the Run ends explicitly as `preflight_failed` rather than starting a second
 server or leaving an unfinished Iteration. An already reached Iteration cap or
 Strike limit keeps its normal outcome.
+The server does not inherit the TUI writer, so it cannot delay the helper's EOF
+when the Run refuses work before normal Wind-down.
 Subagent idle/error and assistant-message events do not complete or speak for
 the root turn; their tool permission requests still pass through the handler.
 

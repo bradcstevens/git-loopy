@@ -71,8 +71,12 @@ run() {
   ) >"$temp_dir/stdout" 2>"$temp_dir/stderr"
 }
 
-run 2 --model test-model --reasoning-effort high ||
+export FAKE_COPILOT_TUI_FD="$temp_dir/tui-fd"
+run 2 --model test-model --reasoning-effort high 8>"$temp_dir/tui-output" ||
   fail "Run refused: $(<"$temp_dir/stderr")"
+[[ "$(<"$FAKE_COPILOT_TUI_FD")" == closed ]] ||
+  fail "headless server inherited the TUI writer and can delay helper EOF"
+unset FAKE_COPILOT_TUI_FD
 [[ "$(<"$FAKE_COPILOT_CALLS")" == 2 ]] || fail "two work sessions expected"
 jq -se 'length == 2 and all(.[]; .memory.enabled == false
   and .model == "test-model" and .reasoningEffort == "high"
