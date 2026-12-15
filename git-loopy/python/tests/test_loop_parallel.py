@@ -3643,10 +3643,16 @@ class _BaseWatchingGateRunner(FakeGateRunner):
         super().__init__(**kwargs)
         self._base = base
         self.base_heads: list[str] = []
+        self.verified_heads: list[str] = []
 
     def run(self, worktree: Path):  # type: ignore[no-untyped-def]
         self.base_heads.append(self._base.head_sha())
-        return super().run(worktree)
+        result = super().run(worktree)
+        if result.passed:
+            stage = self._base.worktree_client(worktree)
+            assert stage is not None
+            self.verified_heads.append(stage.head_sha())
+        return result
 
 
 def test_parallel_integration_gates_privately_before_publishing(
@@ -3710,7 +3716,7 @@ def test_parallel_integration_gates_privately_before_publishing(
     assert [n for (n, _c) in fake_gh.issue_close_calls] == [42]
     # Base received exactly one merge: the verified private Integration result,
     # never the raw Lane branch.
-    assert [b for b in fake_git.merge_calls if "/integrate/" not in b] == []
+    assert fake_git.merge_calls == gate.verified_heads
 
 
 def test_parallel_rollup_preserves_published_unclosed_contribution_and_stops(
@@ -3718,14 +3724,6 @@ def test_parallel_rollup_preserves_published_unclosed_contribution_and_stops(
 ) -> None:
     """Durable advancement counts, but pending closure stops fresh execution."""
     fake_git = _wire_repo(tmp_path)
-    merge = fake_git.merge
-
-    def merge_with_noop(branch: str) -> None:
-        if branch.endswith("/issue-43"):
-            return
-        merge(branch)
-
-    monkeypatch.setattr(fake_git, "merge", merge_with_noop)
     monkeypatch.setattr(loop_module, "_make_git_client", lambda: fake_git)
     fake_gh = FakeGitHubClient(
         repo=gh_module.Repo(owner="x", name="y", default_branch="main"),
@@ -3766,7 +3764,7 @@ def test_parallel_rollup_preserves_published_unclosed_contribution_and_stops(
 
     assert exit_code == 1
     # #42 published (base advanced) but its close call failed -> stays open,
-    # retried once. #43's merge was a no-op -> never even attempted.
+    # retried once. Pending publication stops #43 before its Integration.
     assert [n for (n, _msg) in fake_gh.issue_close_calls] == [42, 42]
     assert fake_gh.issue_view(42).state == "OPEN"
     assert fake_gh.issue_view(43).state == "OPEN"
@@ -3923,11 +3921,8 @@ def test_parallel_integration_auto_resolves_red_lane_then_lands(
     monkeypatch.setattr(loop_module, "_make_client", lambda: fake_client)
     # 42 is red on its initial landing and its first auto-resolution attempt,
     # green on the second; 43 (default) is green.
-    monkeypatch.setattr(
-        loop_module,
-        "_make_gate_runner",
-        lambda **_kwargs: FakeGateRunner(outcomes=[False, False, True], default=True),
-    )
+    gate = _BaseWatchingGateRunner(fake_git, outcomes=[False, False, True], default=True)
+    monkeypatch.setattr(loop_module, "_make_gate_runner", lambda **_kwargs: gate)
 
     cfg = RunConfig(
         model="claude-opus-4.8-max",
@@ -3943,8 +3938,8 @@ def test_parallel_integration_auto_resolves_red_lane_then_lands(
 
     # Base stayed green without any unwinding: 42's red result lived and died in
     # its private stage, so base only ever received the two verified Integration
-    # branches.
-    assert all("/integrate/" in b for b in fake_git.merge_calls)
+    # SHAs, not mutable branch names.
+    assert fake_git.merge_calls == gate.verified_heads
 
     # The K-bounded auto-resolution agent ran exactly twice for 42, each session
     # pinned to 42's dedicated integration worktree (never 43's).

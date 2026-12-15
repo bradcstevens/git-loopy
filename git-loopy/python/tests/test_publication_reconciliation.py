@@ -608,7 +608,139 @@ def test_base_moved_outside_the_run_is_not_published_as_an_unverified_merge(
     assert source.head_sha() == gate.pulled
     assert not (tmp_path / ".git-loopy/publication.json").exists()
     assert tracker.issue_view(42).state == "OPEN"
+    assert git_module.lane_branch_name(lp._run_id(tmp_path), 42) in source.list_branches()
     assert "commit(s) the verified stage lacks" in diagnostics(tmp_path)
+
+
+@pytest.mark.parametrize("boundary", ["upstream", "tracker", "stage"])
+def test_publication_identity_changes_after_history_check_are_not_published(
+    tmp_path, monkeypatch, boundary,
+):
+    source = repository(tmp_path)
+    _, client = wire(tmp_path, monkeypatch)
+    tracker = Tracker(tmp_path)
+    monkeypatch.setattr(loop_module, "_make_github_client", lambda: tracker)
+    stages = []
+    changed = []
+
+    class Gate(FakeGateRunner):
+        def run(self, worktree):
+            stages.append(worktree)
+            return super().run(worktree)
+
+    def change_identity():
+        if not stages or changed:
+            return
+        root = Path(stages[-1]) if boundary == "stage" else tmp_path
+        (root / "outside").write_text("outside publication change\n")
+        git(root, "add", "outside")
+        git(root, "commit", "-m", "outside publication change")
+        changed.append(source.head_sha())
+
+    original_upstream = SubprocessGitClient.publication_upstream
+    original_repo_view = tracker.repo_view
+
+    def upstream(self):
+        if self.root == tmp_path and boundary == "upstream":
+            change_identity()
+        return original_upstream(self)
+
+    def repo_view():
+        if boundary in {"tracker", "stage"}:
+            change_identity()
+        return original_repo_view()
+
+    monkeypatch.setattr(loop_module, "_make_gate_runner", lambda **kw: Gate())
+    monkeypatch.setattr(SubprocessGitClient, "publication_upstream", upstream)
+    monkeypatch.setattr(tracker, "repo_view", repo_view)
+
+    assert run() == 0
+
+    assert changed
+    assert source.head_sha() == changed[0]
+    assert len(client.created) == 1
+    assert tracker.issue_view(42).state == "OPEN"
+    assert not tracker.issue_close_calls
+    assert not (tmp_path / ".git-loopy/publication.json").exists()
+    assert git_module.lane_branch_name(lp._run_id(tmp_path), 42) in source.list_branches()
+    assert "changed during publication preparation" in diagnostics(tmp_path)
+
+
+def test_rewritten_stage_without_current_base_is_not_published(
+    tmp_path, monkeypatch,
+):
+    source = repository(tmp_path)
+    _, client = wire(tmp_path, monkeypatch)
+    tracker = Tracker(tmp_path)
+    monkeypatch.setattr(loop_module, "_make_github_client", lambda: tracker)
+    original_open = loop_module._ParallelLoop._open_integration_stage
+    before_gate = []
+
+    def open_stage(self, ref):
+        (tmp_path / "published").write_text("base advanced before Integration\n")
+        git(tmp_path, "add", "published")
+        git(tmp_path, "commit", "-m", "earlier publication")
+        before_gate.append(source.head_sha())
+        return original_open(self, ref)
+
+    class RewrittenStageGate(FakeGateRunner):
+        def run(self, worktree):
+            # Recovery can replace the Integration merge with the old Lane tip.
+            lane = git(worktree, "rev-parse", "HEAD^2")
+            git(worktree, "reset", "--hard", lane)
+            assert source.head_sha() == before_gate[0]
+            assert not SubprocessGitClient(worktree).is_merged_into(before_gate[0], lane)
+            return super().run(worktree)
+
+    monkeypatch.setattr(loop_module._ParallelLoop, "_open_integration_stage", open_stage)
+    monkeypatch.setattr(loop_module, "_make_gate_runner", lambda **kw: RewrittenStageGate())
+
+    assert run() == 0
+
+    assert source.head_sha() == before_gate[0]
+    assert len(client.created) == 1
+    assert tracker.issue_view(42).state == "OPEN"
+    assert not tracker.issue_close_calls
+    assert not (tmp_path / ".git-loopy/publication.json").exists()
+    assert git_module.lane_branch_name(lp._run_id(tmp_path), 42) in source.list_branches()
+    assert "commit(s) the verified stage lacks" in diagnostics(tmp_path)
+
+
+def test_stage_branch_move_after_final_check_cannot_change_the_published_tree(
+    tmp_path, monkeypatch,
+):
+    source = repository(tmp_path)
+    _, client = wire(tmp_path, monkeypatch)
+    tracker = Tracker(tmp_path)
+    monkeypatch.setattr(loop_module, "_make_github_client", lambda: tracker)
+    verified = []
+
+    class Gate(FakeGateRunner):
+        def run(self, worktree):
+            stage = SubprocessGitClient(worktree)
+            verified.append((worktree, stage.commit_identity(stage.head_sha())[0]))
+            return super().run(worktree)
+
+    original_merge = SubprocessGitClient.merge
+
+    def merge(self, ref):
+        if self.root == tmp_path:
+            path, _ = verified[-1]
+            (path / "ungated").write_text("not part of the checked tree\n")
+            git(path, "add", "ungated")
+            git(path, "commit", "-m", "stage branch moved after final check")
+        original_merge(self, ref)
+
+    monkeypatch.setattr(loop_module, "_make_gate_runner", lambda **kw: Gate())
+    monkeypatch.setattr(SubprocessGitClient, "merge", merge)
+
+    assert run() == 0
+
+    assert len(client.created) == 1
+    assert source.commit_identity(source.head_sha())[0] == verified[0][1]
+    assert not (tmp_path / "ungated").exists()
+    assert tracker.issue_view(42).state == "CLOSED"
+    assert not (tmp_path / ".git-loopy/publication.json").exists()
 
 
 def test_restart_names_an_unverified_merge_onto_base_moved_outside_the_run(
