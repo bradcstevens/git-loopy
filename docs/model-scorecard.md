@@ -41,17 +41,17 @@ SDK-pinned roster and Config drift, rather than general model ranking.
 
 ## Inputs and build
 
-Follow the [bundled browser setup](../skills/model-scorecard/references/browser-setup.md): an absolute
-`JEV_ULTRAFAST_HOME` that imports `jev_ultrafast.Agent` and working provider
-credentials. It also resolves the git-loopy checkout, defaulting to
+Leaderboard capture uses the Python standard library. It needs no browser or
+provider credentials. The skill resolves the git-loopy checkout, defaulting to
 `~/code/github/bradcstevens/git-loopy` and asking for a path if absent. That
 checkout's `git-loopy/python/.venv` supplies the Copilot SDK; its Run logs and
 configuration feed the comparison.
 
 The [build script](../skills/model-scorecard/scripts/build.sh) runs five stages
-fail-fast. Jev opens the live leaderboard and verifies its embedded dataset
-against visible rows. The SDK lists the models available through the installed
-Copilot CLI for subagents and git-loopy's pinned CLI for task types. Local
+fail-fast. The capture script compares the embedded dataset with the
+server-rendered HTML table in the same response. It checks each model's
+measurements only against cells in that row. The SDK lists the models available
+through the installed Copilot CLI for subagents and git-loopy's pinned CLI for task types. Local
 Copilot sessions and git-loopy Runs supply each role's p95 working set, and the
 sessions a user started with `/<skill>` supply each skill's. Finally, the scorer
 ranks selectable model-and-effort combinations, gives each skill its role's pick
@@ -65,7 +65,6 @@ every non-ignored `skills/**/SKILL.md` and creating or updating
 to the checkout containing the skill, following symlinks. With an independently
 installed copy, pass `--skills-repo <checkout>`; a missing projection helper fails
 before the live stages start.
-`--no-headless` lets the user watch Jev.
 
 The [profiles](../skills/model-scorecard/profiles.json) are the tuning surface:
 they define Intelligence Index bands, relevant benchmarks, working-set
@@ -88,10 +87,10 @@ the profile estimate. git-loopy task rows currently use default-tier context;
 they do not establish per-task context configuration support.
 
 **What if a model or stage is missing?** Coverage gaps remain visible, including
-selectable models absent from the current leaderboard. A failed Jev, browser,
-SDK, or sign-in stage is reported as an error, not replaced with a success-shaped
-scorecard. Completion requires at least five matched visible rows, no conflicts,
-and `jev_status` equal to `done`.
+selectable models absent from the current leaderboard. Capture requires at
+least five matching HTML rows and no conflicts. If the table is missing or
+the check fails, the build stops before scoring or changing any files in the
+checkout. SDK and sign-in errors also stop the build.
 
 **Does it commit the result or enforce the picks?** It does not commit or change
 global settings. It automatically writes each skill's `model`, `effort` and
@@ -128,7 +127,7 @@ references can remain on disk, and any write-time partial state is reported.
 
 ## It's working if
 
-- The build exits successfully with the required Jev verification.
+- The build exits successfully with at least five matched table rows and zero conflicts.
 - Every role has a model, effort, context, and score in the regenerated reference,
   and every skill has a header pick.
 - The report shows the subagent, git-loopy and skill tables and changes from the

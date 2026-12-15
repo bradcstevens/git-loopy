@@ -523,7 +523,7 @@ Skills here that no current upstream skill maps to:
   `design-control-loop`, `narrow-react-prop-types`. A third import,
   `build-iterated-agentic-loop`, was folded into `design-control-loop` and removed.
 - **Everything else:** `push`, `release`, `set-task-models`, `sync-model-roster`, `codebase-audit`,
-  `create-readme`, `mermaid-diagrams`, `playwright-cli`, `jev-ultrafast`,
+  `create-readme`, `mermaid-diagrams`, `playwright-cli`,
   `microsoft-code-reference`, `microsoft-docs`, `microsoft-foundry`.
 
 Not counted: `azure-mcaps-resource-deployment` is git-ignored, so local only, and

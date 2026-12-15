@@ -117,8 +117,8 @@ class BuildCommand(unittest.TestCase):
 
     def build(self):
         return subprocess.run(
-            ["bash", str(self.skill / "scripts/build.sh"), "--jev-home", str(self.repo / "jev"),
-             "--git-loopy", str(self.repo / "loopy"), "--main-model", "alpha-1"],
+            ["bash", str(self.skill / "scripts/build.sh"), "--git-loopy", str(self.repo / "loopy"),
+             "--main-model", "alpha-1"],
             capture_output=True, text=True, env=self.env,
         )
 
@@ -178,25 +178,50 @@ class WeightsAndNames(unittest.TestCase):
 
 
 class Capture(unittest.TestCase):
-    def test_helper_runs_from_a_standalone_scorecard_install(self):
-        with tempfile.TemporaryDirectory() as directory:
-            scripts = Path(directory) / "model-scorecard/scripts"
-            shutil.copytree(SKILL / "scripts", scripts)
-            result = subprocess.run(
-                [sys.executable, str(scripts / "run_jev.py"), "--help"],
-                capture_output=True, text=True, timeout=10,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("--headless", result.stdout)
-
     MODELS = [row("Model A (high)", 57.6, cost=5.98, tps=99.0, ttfa=704.18, e2e=709.24),
               row("Model B (low)", 41.2, cost=None, tps=None, ttfa=None, e2e=None)]
 
-    def page(self):
-        payload = json.dumps({"rows": [{"slug": "a", **self.MODELS[0], "x": "$undefined"}]})
+    def page(self, models=None):
+        payload = json.dumps({"rows": models or [{"slug": "a", **self.MODELS[0], "x": "$undefined"}]})
         half = len(payload) // 2
         chunks = [json.dumps(payload[:half])[1:-1], json.dumps(payload[half:])[1:-1]]
         return "".join(f'<script>self.__next_f.push([1,"{c}"])</script>' for c in chunks)
+
+    def table(self, *rows):
+        body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>" for cells in rows)
+        return f"<table><thead><tr><th>Model</th></tr></thead><tbody>{body}</tbody></table>"
+
+    def test_standalone_capture_requires_five_matches_and_no_conflicts(self):
+        models = [row(f"Model {i}", 40 + i) for i in range(6)]
+        rows = [(f"Model {i}", 40 + i, "$0.50", "100") for i in range(5)]
+        cases = {
+            "missing": "",
+            "template": f"<template>{self.table(*rows)}</template>",
+            "few": self.table(*rows[:4]),
+            "conflict": self.table(*rows, ("Model 5", 0)),
+            "verified": self.table(*rows),
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = shutil.copy2(SKILL / "scripts/capture_leaderboard.py", root)
+            source = root / "fixture.html"
+            for case, markup in cases.items():
+                with self.subTest(case=case):
+                    output = root / f"{case}.json"
+                    source.write_text(markup + self.page(models))
+                    result = subprocess.run(
+                        [sys.executable, "-I", "-S", script, "--url", source.as_uri(), "--out", str(output)],
+                        capture_output=True, text=True, timeout=10,
+                    )
+                    if case == "verified":
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        data = json.loads(output.read_text())
+                        self.assertEqual(data["verification"]["rows_matched"], 5)
+                        self.assertEqual(data["models"], models)
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("capture not verified", result.stderr)
+                        self.assertFalse(output.exists())
 
     def test_parse_models_decodes_flight_payload(self):
         models = capture.parse_models(self.page())
@@ -213,19 +238,41 @@ class Capture(unittest.TestCase):
         self.assertEqual(capture.resolve_dataset_page("space", get=pages.__getitem__)[0], "embed")
 
     def test_cross_check_matches_and_conflicts(self):
-        seen = "Model A (high)\n1M\nVendor A\n58\n$5.98\n99\n704.18\n709.24\nModel C\n"
+        seen = self.table(("Model A (high)", "1M", "Vendor A", "58", "$5.98", "99", "704.18", "709.24"))
         result = capture.cross_check(self.MODELS, seen)
         self.assertEqual((result["matched"], result["conflicts"]), (["Model A (high)"], []))
-        wrong = "Model A (high)\n1M\nVendor A\n12\n$1.00\n5\n1.00\n2.00\n"
+        wrong = self.table(("Model A (high)", "12", "$1.00"), ("Unknown", "58", "$5.98", "99"))
         self.assertEqual(len(capture.cross_check(self.MODELS, wrong)["conflicts"]), 1)
 
     def test_cross_check_reads_time_per_task_and_first_answer_columns(self):
         current = {"shortName": "Model A (xhigh)", "intelligenceIndex": 55.31, "intelligenceIndexCostPerTask": 3.6589,
                    "intelligenceIndexTimePerTask": 622.64, "timeToFirstAnswerToken": 124.0888}
-        seen = "Model A (xhigh)\n1M\nVendor A\n55\n$3.66\n10.4\n124.09\nModel\n"
+        seen = self.table(("Model A (xhigh)", "55", "$3.66", "10.4", "124.09"))
         self.assertEqual(capture.cross_check([current], seen)["matched"], ["Model A (xhigh)"])
-        wrong = "Model A (xhigh)\n1M\nVendor A\n55\n$3.66\n99.9\n1.00\nModel\n"
+        wrong = self.table(("Model A (xhigh)", "55", "$3.66", "99.9", "1.00"))
         self.assertEqual(len(capture.cross_check([current], wrong)["conflicts"]), 1)
+
+    def test_cross_check_matches_split_display_names_without_borrowing_cells(self):
+        models = [
+            row("Model A (max)", 63.8, name="Model A (Max)", cost=6.13, intelligenceIndexTimePerTask=726),
+            row("Model B (max)", 65, name="Model B (Max, Default Fallback)", cost=26.54, intelligenceIndexTimePerTask=726),
+        ]
+        seen = self.table(
+            ("<button>Model A<!-- --> <span>Max</span></button>", "<div>64</div>", "$6.13", "12.1"),
+            ("Model B<span>Max, Default Fallback</span>", "65", "$26.54", "12.1"),
+        )
+        self.assertEqual(capture.cross_check(models, seen), {
+            "rows_seen": 2, "matched": ["Model A (max)", "Model B (max)"], "conflicts": [],
+        })
+        wrong = capture.cross_check(models, seen.replace("12.1", "99.9", 1))
+        self.assertEqual(wrong["matched"], ["Model B (max)"])
+        self.assertEqual([conflict["model"] for conflict in wrong["conflicts"]], ["Model A (max)"])
+
+    def test_split_display_name_selects_the_right_row_when_short_names_repeat(self):
+        models = [row("Model A", 58, name="Model A (Reasoning)", cost=5.98, tps=99),
+                  row("Model A", 41, name="Model A Instruct")]
+        seen = self.table(("Model A<span>Reasoning</span>", "58", "$5.98", "99"))
+        self.assertEqual(capture.cross_check(models, seen)["matched"], ["Model A"])
 
 
 class Scoring(unittest.TestCase):
@@ -296,7 +343,7 @@ class SkillWorkingSets(unittest.TestCase):
         {"type": "skill.invoked", "data": {"name": "wayfinder"}},
         {"type": "user.message", "data": {"content": "/wayfinder continue the map"}},
         {"type": "session.usage_record", "data": {"usage": {"inputTokens": 120_000}}},
-        {"type": "skill.invoked", "data": {"name": "jev-ultrafast"}},
+        {"type": "skill.invoked", "data": {"name": "research"}},
         {"type": "session.usage_record", "data": {"usage": {"inputTokens": 150_000}}},
         {"type": "skill.invoked", "data": {"name": "model-scorecard"}},
         {"type": "user.message", "data": {"content": "per the results of /model-scorecard, which model?"}},

@@ -3,22 +3,20 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: build.sh --jev-home PATH --git-loopy PATH [--skills-repo PATH] [--main-model ID] [--no-headless]" >&2
+  echo "usage: build.sh --git-loopy PATH [--skills-repo PATH] [--main-model ID]" >&2
   exit 2
 }
 
-jev_home="" git_loopy="" skills_repo="" main_model="" headless="--headless"
+git_loopy="" skills_repo="" main_model=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --jev-home) jev_home="${2:?}"; shift 2 ;;
     --git-loopy) git_loopy="${2:?}"; shift 2 ;;
     --skills-repo) skills_repo="${2:?}"; shift 2 ;;
     --main-model) main_model="${2:?}"; shift 2 ;;
-    --no-headless) headless="--no-headless"; shift ;;
     *) usage ;;
   esac
 done
-[ -n "$jev_home" ] && [ -n "$git_loopy" ] || usage
+[ -n "$git_loopy" ] || usage
 
 skill_dir="$(cd "$(dirname "$0")/.." && pwd -P)"
 scripts="$skill_dir/scripts"
@@ -32,8 +30,8 @@ sdk_project="$git_loopy/git-loopy/python"
 run_dir="$(mktemp -d "${TMPDIR:-/tmp}/model-scorecard.XXXXXX")"
 echo "run dir: $run_dir"
 
-echo "== capture leaderboard (Jev)"
-python3 "$scripts/capture_leaderboard.py" --jev-home "$jev_home" --out "$run_dir/leaderboard.json" "$headless"
+echo "== capture leaderboard"
+python3 "$scripts/capture_leaderboard.py" --out "$run_dir/leaderboard.json"
 
 echo "== inventory harnesses"
 uv run --project "$sdk_project" --no-sync python "$scripts/list_models.py" --harness copilot-cli --out "$run_dir/models-copilot.json"

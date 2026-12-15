@@ -510,7 +510,7 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
         "",
         f"Generated {meta['generated']} by `/model-scorecard`; regenerate rather than edit.",
         f"Leaderboard: {meta['page']}, captured {meta['captured']}: {meta['current_models']} current models; "
-        f"Jev verified {meta['rows_matched']} visible rows with 0 conflicts.",
+        f"{meta['rows_matched']} table rows matched the dataset with 0 conflicts.",
         f"Harnesses: installed `copilot` {meta['copilot_version']} (subagents) and git-loopy's SDK CLI "
         f"{meta['sdk_version']} (task types). Compaction triggers at {meta['ratio']} of the window.",
         "",
