@@ -1,11 +1,11 @@
 ---
 name: sync-model-roster
 description: Run the /sync-model-roster skill.
-model: gpt-6.1-sol
-reasoning-effort: low
+model: claude-sonnet-5.5
+reasoning-effort: medium
 disable-model-invocation: true
 metadata:
-  scorecard-context: "272K"
+  scorecard-context: "200K"
   scorecard-context-tier: "default"
 ---
 
@@ -15,7 +15,7 @@ Read and follow [SKILL.md](../../skills/sync-model-roster/SKILL.md). Outside thi
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent sync-model-roster --model gpt-6.1-sol --reasoning-effort low --context default -i 'Invoke the /sync-model-roster skill.'
+copilot --agent sync-model-roster --model claude-sonnet-5.5 --reasoning-effort medium --context default -i 'Invoke the /sync-model-roster skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

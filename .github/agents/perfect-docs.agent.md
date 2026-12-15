@@ -1,7 +1,7 @@
 ---
 name: perfect-docs
 description: Run the /perfect-docs skill.
-model: gpt-6-astra
+model: gpt-6.2-sol
 reasoning-effort: low
 metadata:
   scorecard-context: "272K"
@@ -15,7 +15,7 @@ If the skill is not installed, read and follow [SKILL.md](../../skills/perfect-d
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent perfect-docs --model gpt-6-astra --reasoning-effort low --context default -i 'Invoke the /perfect-docs skill.'
+copilot --agent perfect-docs --model gpt-6.2-sol --reasoning-effort low --context default -i 'Invoke the /perfect-docs skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

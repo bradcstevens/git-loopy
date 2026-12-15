@@ -1,7 +1,7 @@
 ---
 name: software-factory
 description: "Shared language for designing a software factory: the tasks it runs and the services it plugs into."
-model: gpt-6-astra
+model: gpt-6.2-sol
 effort: medium
 context: 272K
 disable-model-invocation: true

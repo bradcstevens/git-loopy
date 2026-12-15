@@ -1,7 +1,7 @@
 ---
 name: pr
 description: "Use when writing a PR body."
-model: gpt-6.1-terra
+model: gpt-6.2-sol
 effort: low
 context: 272K
 metadata:

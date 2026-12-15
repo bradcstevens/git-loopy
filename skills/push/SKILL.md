@@ -1,9 +1,9 @@
 ---
 name: push
 description: Publish current work by staging intended changes, committing, pushing, and opening a pull request when needed.
-model: gpt-6.1-terra
-effort: low
-context: 272K
+model: claude-sonnet-5.5
+effort: medium
+context: 200K
 disable-model-invocation: false
 ---
 

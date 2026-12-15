@@ -1,7 +1,7 @@
 ---
 name: perfect-docs
 description: "The target state for a library's documentation site: quick starts, Learn, Guides and Reference, one home per fact, concepts taught in learning-graph order, every code example checked against the source, every export covered, rigorous cross-links, redirects for every moved URL. Use when writing, restructuring or auditing a docs site, deciding where a piece of documentation belongs, or adding a check that keeps docs true to the code."
-model: gpt-6-astra
+model: gpt-6.2-sol
 effort: low
 context: 272K
 ---

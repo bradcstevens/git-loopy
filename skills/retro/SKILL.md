@@ -1,9 +1,9 @@
 ---
 name: retro
 description: "Conduct a retrospective on a coding session."
-model: claude-opus-5.5
-effort: xhigh
-context: 1M
+model: gpt-6.2-sol
+effort: medium
+context: 272K
 disable-model-invocation: true
 ---
 

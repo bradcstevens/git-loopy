@@ -1,9 +1,9 @@
 ---
 name: sync-model-roster
 description: Reconcile git-loopy's pinned model roster and one config.toml scope with authenticated harness evidence.
-model: gpt-6.1-sol
-effort: low
-context: 272K
+model: claude-sonnet-5.5
+effort: medium
+context: 200K
 disable-model-invocation: true
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: improve-codebase-architecture
 description: Scan a codebase for deepening opportunities, present them as a visual HTML report, then grill through whichever one you pick.
-model: gpt-6-astra
+model: gpt-6.2-sol
 effort: medium
 context: 272K
 disable-model-invocation: true

@@ -1,11 +1,11 @@
 ---
 name: diagnosing-bugs
 description: Run the /diagnosing-bugs skill.
-model: claude-opus-5.5
-reasoning-effort: xhigh
+model: gpt-6.2-sol
+reasoning-effort: medium
 metadata:
-  scorecard-context: "1050K"
-  scorecard-context-tier: "long_context"
+  scorecard-context: "272K"
+  scorecard-context-tier: "default"
 ---
 
 <!-- model-scorecard: start -->
@@ -15,7 +15,7 @@ If the skill is not installed, read and follow [SKILL.md](../../skills/diagnosin
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent diagnosing-bugs --model claude-opus-5.5 --reasoning-effort xhigh --context long_context -i 'Invoke the /diagnosing-bugs skill.'
+copilot --agent diagnosing-bugs --model gpt-6.2-sol --reasoning-effort medium --context default -i 'Invoke the /diagnosing-bugs skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

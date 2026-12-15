@@ -1,8 +1,19 @@
 {
   "schema_version": 1,
-  "generated": "2026-11-06T06:54+00:00",
-  "compaction_ratio": 0.808,
+  "generated": "2026-12-15T21:41+00:00",
+  "compaction_ratio": 0.804,
   "models": {
+    "avocet": {
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_cap": 300000,
+      "long_cap": 922000
+    },
     "claude-haiku-4.5": {
       "efforts": [],
       "default_cap": 136000,
@@ -52,6 +63,35 @@
       "default_cap": 200000,
       "long_cap": 936000
     },
+    "gemini-4-carbon": {
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default_cap": 200000,
+      "long_cap": 936000
+    },
+    "gemini-4-hydrogen": {
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "default_cap": 983040,
+      "long_cap": null
+    },
+    "gemini-4-neon": {
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "default_cap": 200000,
+      "long_cap": 983040
+    },
     "gpt-5.3-codex": {
       "efforts": [
         "low",
@@ -87,18 +127,6 @@
       "long_cap": 922000
     },
     "gpt-5.6-sol-fast": {
-      "efforts": [
-        "none",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max"
-      ],
-      "default_cap": 272000,
-      "long_cap": 922000
-    },
-    "gpt-5.6-terra": {
       "efforts": [
         "none",
         "low",
@@ -167,15 +195,38 @@
       "default_cap": 272000,
       "long_cap": 1000000
     },
-    "grok-4.6": {
+    "gpt-6.2-astra": {
       "efforts": [
         "low",
         "medium",
         "high",
-        "xhigh"
+        "xhigh",
+        "max"
       ],
-      "default_cap": 200000,
-      "long_cap": 500000
+      "default_cap": 272000,
+      "long_cap": 1050000
+    },
+    "gpt-6.2-sol": {
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_cap": 272000,
+      "long_cap": 1050000
+    },
+    "gpt-6.3-astra": {
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_cap": 272000,
+      "long_cap": 1050000
     },
     "grok-4.7": {
       "efforts": [
@@ -196,6 +247,17 @@
       "default_cap": 128000,
       "long_cap": null
     },
+    "mai-code-2": {
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "default_cap": 922000,
+      "long_cap": null
+    },
     "mai-code-2-flash": {
       "efforts": [
         "low",
@@ -211,81 +273,79 @@
   "skills": {
     "ask": {
       "role": "copilot:task",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
-      "need": 94368,
-      "need_source": "copilot:task p95 of 27 runs"
+      "need": 70000,
+      "need_source": "copilot:task profile estimate"
     },
     "capacity": {
       "role": "copilot:task",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
-      "need": 94368,
-      "need_source": "copilot:task p95 of 27 runs"
+      "need": 70000,
+      "need_source": "copilot:task profile estimate"
     },
     "chief-of-staff": {
       "role": "git-loopy:planning",
-      "tier": "default",
-      "need": 170000,
-      "need_source": "git-loopy:planning profile estimate",
-      "model": "auto",
-      "effort": "max",
-      "selection_source": "user"
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "context": "1050K",
+      "tier": "long_context",
+      "need": 707309,
+      "need_source": "p95 of 6 /chief-of-staff runs"
     },
     "code-review": {
       "role": "copilot:code-review",
-      "model": "claude-opus-5.5",
-      "effort": "high",
-      "context": "200K",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "context": "272K",
       "tier": "default",
-      "need": 87776,
-      "need_source": "copilot:code-review p95 of 215 runs"
+      "need": 102072,
+      "need_source": "copilot:code-review p95 of 277 runs"
     },
     "codebase-design": {
       "role": "git-loopy:planning",
-      "tier": "long_context",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "context": "272K",
+      "tier": "default",
       "need": 170000,
-      "need_source": "git-loopy:planning profile estimate",
-      "model": "claude-opus-5.5",
-      "effort": "high",
-      "context": "1050K",
-      "selection_source": "user"
+      "need_source": "git-loopy:planning profile estimate"
     },
     "customize": {
       "role": "git-loopy:chore",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
       "need": 72309,
-      "need_source": "git-loopy:chore p95 of 14 runs"
+      "need_source": "git-loopy:chore p95 of 16 runs"
     },
     "deploy-model": {
       "role": "git-loopy:chore",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
       "need": 72309,
-      "need_source": "git-loopy:chore p95 of 14 runs"
+      "need_source": "git-loopy:chore p95 of 16 runs"
     },
     "diagnosing-bugs": {
       "role": "git-loopy:bugfix",
-      "tier": "long_context",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "context": "272K",
+      "tier": "default",
       "need": 174065,
-      "need_source": "git-loopy:bugfix p95 of 19 runs",
-      "model": "claude-opus-5.5",
-      "effort": "xhigh",
-      "context": "1050K",
-      "selection_source": "user"
+      "need_source": "git-loopy:bugfix p95 of 20 runs"
     },
     "domain-modeling": {
       "role": "git-loopy:planning",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "medium",
       "context": "272K",
       "tier": "default",
@@ -294,94 +354,88 @@
     },
     "ghcp-handoff": {
       "role": "copilot:task",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
-      "need": 94368,
-      "need_source": "copilot:task p95 of 27 runs"
+      "need": 70000,
+      "need_source": "copilot:task profile estimate"
     },
     "git-workflow-and-versioning": {
       "role": "git-loopy:chore",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
       "need": 72309,
-      "need_source": "git-loopy:chore p95 of 14 runs"
+      "need_source": "git-loopy:chore p95 of 16 runs"
     },
     "github-repo-setup": {
       "role": "git-loopy:chore",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
       "need": 72309,
-      "need_source": "git-loopy:chore p95 of 14 runs"
+      "need_source": "git-loopy:chore p95 of 16 runs"
     },
     "grill-me": {
       "role": "git-loopy:planning",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "context": "272K",
       "tier": "default",
       "need": 170000,
-      "need_source": "git-loopy:planning profile estimate",
-      "model": "gpt-6.1-terra",
-      "effort": "low",
-      "context": "272K",
-      "selection_source": "user"
+      "need_source": "git-loopy:planning profile estimate"
     },
     "grill-with-docs": {
       "role": "git-loopy:planning",
-      "tier": "long_context",
-      "need": 376597,
-      "need_source": "p95 of 10 /grill-with-docs runs",
-      "model": "claude-opus-5.5",
-      "effort": "xhigh",
-      "context": "1050K",
-      "selection_source": "user"
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "context": "272K",
+      "tier": "default",
+      "need": 170000,
+      "need_source": "git-loopy:planning profile estimate"
     },
     "grilling": {
       "role": "git-loopy:planning",
-      "tier": "long_context",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "context": "272K",
+      "tier": "default",
       "need": 170000,
-      "need_source": "git-loopy:planning profile estimate",
-      "model": "claude-opus-5.5",
-      "effort": "xhigh",
-      "context": "1050K",
-      "selection_source": "user"
+      "need_source": "git-loopy:planning profile estimate"
     },
     "handoff": {
       "role": "git-loopy:docs",
-      "tier": "default",
-      "need": 100997,
-      "need_source": "git-loopy:docs p95 of 11 runs",
-      "model": "gpt-6.1-sol",
+      "model": "gpt-6.2-sol",
       "effort": "low",
-      "context": "272K",
-      "selection_source": "user"
+      "context": "1050K",
+      "tier": "long_context",
+      "need": 430760,
+      "need_source": "p95 of 7 /handoff runs"
     },
     "implement": {
       "role": "git-loopy:implementation",
+      "model": "gemini-4-hydrogen",
+      "effort": "high",
+      "context": "983K",
       "tier": "default",
-      "need": 401327,
-      "need_source": "p95 of 54 /implement runs",
-      "model": "gpt-6.1-terra",
-      "effort": "low",
-      "context": "272K",
-      "selection_source": "user"
+      "need": 715772,
+      "need_source": "p95 of 15 /implement runs"
     },
     "implement-spec": {
       "role": "git-loopy:implementation",
-      "tier": "long_context",
-      "need": 203521,
-      "need_source": "git-loopy:implementation p95 of 319 runs",
-      "model": "claude-opus-5.5",
-      "effort": "xhigh",
-      "context": "1M",
-      "selection_source": "user"
+      "model": "gemini-4-hydrogen",
+      "effort": "high",
+      "context": "983K",
+      "tier": "default",
+      "need": 201425,
+      "need_source": "git-loopy:implementation p95 of 320 runs"
     },
     "improve-codebase-architecture": {
       "role": "git-loopy:planning",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "medium",
       "context": "272K",
       "tier": "default",
@@ -390,7 +444,7 @@
     },
     "loop-me": {
       "role": "git-loopy:planning",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "medium",
       "context": "272K",
       "tier": "default",
@@ -399,7 +453,7 @@
     },
     "mermaid-diagrams": {
       "role": "git-loopy:docs",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "low",
       "context": "272K",
       "tier": "default",
@@ -408,45 +462,43 @@
     },
     "microsoft-code-reference": {
       "role": "copilot:research",
-      "tier": "default",
-      "need": 233000,
-      "need_source": "copilot:research profile estimate",
-      "model": "gpt-6.1-terra",
-      "effort": "low",
-      "context": "272K",
-      "selection_source": "user"
-    },
-    "microsoft-docs": {
-      "role": "copilot:research",
-      "tier": "long_context",
-      "need": 233000,
-      "need_source": "copilot:research profile estimate",
-      "model": "gpt-6.1-terra",
-      "effort": "low",
-      "context": "922K",
-      "selection_source": "user"
-    },
-    "microsoft-foundry": {
-      "role": "copilot:general-purpose",
-      "model": "gpt-6.1-sol",
+      "model": "gpt-6.2-sol",
       "effort": "medium",
       "context": "272K",
       "tier": "default",
-      "need": 123846,
-      "need_source": "copilot:general-purpose p95 of 52 runs"
+      "need": 182869,
+      "need_source": "copilot:research p95 of 50 runs"
+    },
+    "microsoft-docs": {
+      "role": "copilot:research",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "context": "272K",
+      "tier": "default",
+      "need": 182869,
+      "need_source": "copilot:research p95 of 50 runs"
+    },
+    "microsoft-foundry": {
+      "role": "copilot:general-purpose",
+      "model": "gemini-4-hydrogen",
+      "effort": "high",
+      "context": "983K",
+      "tier": "default",
+      "need": 219281,
+      "need_source": "copilot:general-purpose p95 of 254 runs"
     },
     "model-scorecard": {
       "role": "copilot:task",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
-      "need": 94368,
-      "need_source": "copilot:task p95 of 27 runs"
+      "need": 70000,
+      "need_source": "copilot:task profile estimate"
     },
     "perfect-docs": {
       "role": "git-loopy:docs",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "low",
       "context": "272K",
       "tier": "default",
@@ -455,92 +507,88 @@
     },
     "playwright-cli": {
       "role": "copilot:task",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
-      "need": 94368,
-      "need_source": "copilot:task p95 of 27 runs"
+      "need": 70000,
+      "need_source": "copilot:task profile estimate"
     },
     "pr": {
       "role": "git-loopy:docs",
-      "tier": "default",
-      "need": 100997,
-      "need_source": "git-loopy:docs p95 of 11 runs",
-      "model": "gpt-6.1-terra",
+      "model": "gpt-6.2-sol",
       "effort": "low",
       "context": "272K",
-      "selection_source": "user"
+      "tier": "default",
+      "need": 100997,
+      "need_source": "git-loopy:docs p95 of 11 runs"
     },
     "preset": {
       "role": "git-loopy:chore",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
       "need": 72309,
-      "need_source": "git-loopy:chore p95 of 14 runs"
+      "need_source": "git-loopy:chore p95 of 16 runs"
     },
     "prototype": {
       "role": "git-loopy:implementation",
-      "model": "gpt-6.1-sol",
-      "effort": "medium",
-      "context": "272K",
+      "model": "gemini-4-hydrogen",
+      "effort": "high",
+      "context": "983K",
       "tier": "default",
-      "need": 203521,
-      "need_source": "git-loopy:implementation p95 of 319 runs"
+      "need": 201425,
+      "need_source": "git-loopy:implementation p95 of 320 runs"
     },
     "push": {
       "role": "git-loopy:chore",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
       "need": 72309,
-      "need_source": "git-loopy:chore p95 of 14 runs",
-      "model": "gpt-6.1-terra",
-      "effort": "low",
-      "context": "272K",
-      "selection_source": "user"
+      "need_source": "git-loopy:chore p95 of 16 runs"
     },
     "research": {
       "role": "copilot:research",
-      "model": "gpt-6.1-sol",
+      "model": "gpt-6.2-sol",
       "effort": "medium",
-      "context": "922K",
-      "tier": "long_context",
-      "need": 233000,
-      "need_source": "copilot:research profile estimate"
+      "context": "272K",
+      "tier": "default",
+      "need": 182869,
+      "need_source": "copilot:research p95 of 50 runs"
     },
     "retro": {
       "role": "git-loopy:planning",
-      "tier": "long_context",
-      "need": 681880,
-      "need_source": "p95 of 16 /retro runs",
-      "model": "claude-opus-5.5",
-      "effort": "xhigh",
-      "context": "1M",
-      "selection_source": "user"
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "context": "272K",
+      "tier": "default",
+      "need": 170000,
+      "need_source": "git-loopy:planning profile estimate"
     },
     "set-task-models": {
       "role": "copilot:research",
-      "tier": "default",
-      "need": 233000,
-      "need_source": "copilot:research profile estimate",
-      "model": "gpt-6.1-terra",
-      "effort": "low",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
       "context": "272K",
-      "selection_source": "user"
+      "tier": "default",
+      "need": 182869,
+      "need_source": "copilot:research p95 of 50 runs"
     },
     "setup-git-loopy-skills": {
       "role": "git-loopy:chore",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
       "need": 72309,
-      "need_source": "git-loopy:chore p95 of 14 runs"
+      "need_source": "git-loopy:chore p95 of 16 runs"
     },
     "show-me": {
       "role": "git-loopy:docs",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "low",
       "context": "272K",
       "tier": "default",
@@ -549,7 +597,7 @@
     },
     "software-factory": {
       "role": "git-loopy:planning",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "medium",
       "context": "272K",
       "tier": "default",
@@ -558,26 +606,25 @@
     },
     "sync-model-roster": {
       "role": "git-loopy:chore",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
       "tier": "default",
       "need": 72309,
-      "need_source": "git-loopy:chore p95 of 14 runs"
+      "need_source": "git-loopy:chore p95 of 16 runs"
     },
     "tdd": {
       "role": "git-loopy:test",
+      "model": "gemini-4-hydrogen",
+      "effort": "high",
+      "context": "983K",
       "tier": "default",
       "need": 161743,
-      "need_source": "git-loopy:test p95 of 27 runs",
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "context": "272K",
-      "selection_source": "user"
+      "need_source": "git-loopy:test p95 of 30 runs"
     },
     "teach": {
       "role": "git-loopy:docs",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "low",
       "context": "272K",
       "tier": "default",
@@ -586,7 +633,7 @@
     },
     "to-questionnaire": {
       "role": "git-loopy:planning",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "medium",
       "context": "272K",
       "tier": "default",
@@ -595,35 +642,34 @@
     },
     "to-spec": {
       "role": "git-loopy:planning",
-      "tier": "long_context",
-      "need": 471773,
-      "need_source": "p95 of 7 /to-spec runs",
-      "model": "gpt-6-astra",
-      "effort": "high",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
       "context": "1050K",
-      "selection_source": "user"
+      "tier": "long_context",
+      "need": 501313,
+      "need_source": "p95 of 6 /to-spec runs"
     },
     "to-tickets": {
       "role": "git-loopy:planning",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "medium",
       "context": "1050K",
       "tier": "long_context",
-      "need": 411196,
-      "need_source": "p95 of 22 /to-tickets runs"
+      "need": 766163,
+      "need_source": "p95 of 6 /to-tickets runs"
     },
     "triage": {
       "role": "git-loopy:planning",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "medium",
       "context": "1050K",
       "tier": "long_context",
-      "need": 378207,
+      "need": 590752,
       "need_source": "p95 of 5 /triage runs"
     },
     "wait-what": {
       "role": "git-loopy:docs",
-      "model": "gpt-6-astra",
+      "model": "gpt-6.2-sol",
       "effort": "low",
       "context": "272K",
       "tier": "default",
@@ -632,33 +678,30 @@
     },
     "wayfinder": {
       "role": "git-loopy:planning",
-      "tier": "long_context",
-      "need": 337155,
-      "need_source": "p95 of 5 /wayfinder runs",
-      "model": "claude-opus-5.5",
-      "effort": "xhigh",
-      "context": "1050K",
-      "selection_source": "user"
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "context": "272K",
+      "tier": "default",
+      "need": 170000,
+      "need_source": "git-loopy:planning profile estimate"
     },
     "wizard": {
       "role": "git-loopy:implementation",
+      "model": "gemini-4-hydrogen",
+      "effort": "high",
+      "context": "983K",
       "tier": "default",
-      "need": 203521,
-      "need_source": "git-loopy:implementation p95 of 319 runs",
-      "model": "gpt-6.1-terra",
-      "effort": "low",
-      "context": "272K",
-      "selection_source": "user"
+      "need": 201425,
+      "need_source": "git-loopy:implementation p95 of 320 runs"
     },
     "writing-for-agents": {
       "role": "git-loopy:docs",
-      "tier": "long_context",
+      "model": "gpt-6.2-sol",
+      "effort": "low",
+      "context": "272K",
+      "tier": "default",
       "need": 100997,
-      "need_source": "git-loopy:docs p95 of 11 runs",
-      "model": "claude-opus-5.5",
-      "effort": "xhigh",
-      "context": "1M",
-      "selection_source": "user"
+      "need_source": "git-loopy:docs p95 of 11 runs"
     }
   }
 }

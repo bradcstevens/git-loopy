@@ -1,9 +1,9 @@
 ---
 name: implement-spec
 description: "Implement the result of /to-spec and /to-tickets in code."
-model: claude-opus-5.5
-effort: xhigh
-context: 1M
+model: gemini-4-hydrogen
+effort: high
+context: 983K
 disable-model-invocation: true
 ---
 

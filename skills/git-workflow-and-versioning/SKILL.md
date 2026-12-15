@@ -1,9 +1,9 @@
 ---
 name: git-workflow-and-versioning
 description: Git workflow for code changes, branches, atomic commits, conflict resolution, parallel worktrees, pull requests, pushes, and versioning. Use for commit messages and changelog entries too.
-model: gpt-6.1-sol
-effort: low
-context: 272K
+model: claude-sonnet-5.5
+effort: medium
+context: 200K
 ---
 
 # Git Workflow and Versioning

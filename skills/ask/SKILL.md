@@ -1,9 +1,9 @@
 ---
 name: ask
 description: Choose a skill or workflow for your goal.
-model: gpt-6.1-sol
-effort: low
-context: 272K
+model: claude-sonnet-5.5
+effort: medium
+context: 200K
 disable-model-invocation: true
 ---
 

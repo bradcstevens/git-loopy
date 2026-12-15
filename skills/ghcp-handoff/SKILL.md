@@ -1,9 +1,9 @@
 ---
 name: ghcp-handoff
 description: Hand the current conversation off to a fresh background agent that picks up the work immediately.
-model: gpt-6.1-sol
-effort: low
-context: 272K
+model: claude-sonnet-5.5
+effort: medium
+context: 200K
 argument-hint: "What will the next session be used for?"
 disable-model-invocation: true
 ---

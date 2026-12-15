@@ -1,8 +1,8 @@
 ---
 name: set-task-models
 description: Set the model, effort, and context of every Copilot built-in subagent and git-loopy task type from fresh model research, and enforce them.
-model: gpt-6.1-terra
-effort: low
+model: gpt-6.2-sol
+effort: medium
 context: 272K
 disable-model-invocation: true
 ---

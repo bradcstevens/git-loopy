@@ -1,9 +1,9 @@
 ---
 name: grilling
 description: Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.
-model: claude-opus-5.5
-effort: xhigh
-context: 1050K
+model: gpt-6.2-sol
+effort: medium
+context: 272K
 ---
 
 Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
