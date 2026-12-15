@@ -489,7 +489,18 @@ and leaves the candidate admissible again. A pull-request candidate is never Awa
 _Avoid_: **Blocked** (that names an open `blocked_by` dependency, and a closing pull request is
 not one); **Pool exclusion** (nothing about how the issue was authored is wrong, and it stays in
 the Pool); **Unresolved readiness** (a pull-request state that could not be read proves no wait);
-in review, has a PR.
+**Already delivered** (its pull request has merged, and the issue is open anyway); in review, has
+a PR.
+
+**Already delivered**:
+A candidate whose acceptance criteria already hold on the base, so a session has nothing to change.
+Typically its closing pull request merged and something then reopened the issue. It is not a
+**Readiness** fact, because a merged pull request never holds a candidate; only its **Agent** finds
+it, in session. The Agent opens the closure as a decision for a human and records that decision
+issue as the candidate's blocker, so the candidate is **Blocked** from then on, and its session
+ends declaring no more tasks (ADR-0100).
+_Avoid_: done, completed (both name a closed issue); **Awaiting merge** (an open pull request is
+still to deliver it).
 
 **Unresolved readiness**:
 A candidate whose **Readiness** could not be read and that proved no wait. Its `blockedBy`
@@ -2094,6 +2105,27 @@ means the issue waits on a human. An open dependency, which this glossary calls
 from the same rules as Pickup, Ready shows exactly the issues a Run would admit.
 _Avoid_: state label, Status (that is an issue's lifecycle within one Run), Blocked
 unqualified when the column is meant.
+
+### Web client (accepted design)
+
+These terms complete the vocabulary of
+[ADR-0107](docs/adr/0107-the-web-client-renders-on-the-server-and-ships-no-client-build.md),
+within the lifecycle of
+[ADR-0081](docs/adr/0081-the-web-board-is-a-foreground-loopback-client-of-the-clone.md). The
+existing **Dashboard**, **Log** and **Attach** entries above describe the terminal client and
+keep their meanings. Once the Web client ships, a Run's **Dashboard** is that Run's screen in
+either client. This decision record does not establish delivery acceptance.
+
+**Web client**:
+The foreground **Run** client that `git-loopy web`, or `--web` on a Run launch, starts for one
+clone, showing browsers the **Board**, the clone's Runs, each Run's **Dashboard** and the
+completion figures. A browser tab is not a Run client; the Web client is.
+_Avoid_: web board (the **Board** is one of its screens), web frontend, web UI, web server.
+
+**Card drawer**:
+The panel a **Board** card opens: one issue's details and dependencies, its attempts and
+**Review verdicts**, its activity, and its **Log** from the Run that holds it.
+_Avoid_: issue page, detail view, modal.
 
 ### Task-graph closure (accepted design)
 

@@ -20,12 +20,11 @@ name: Promote Release line
 # than overlooked, and it is not to be re-added as an implementation detail.
 #
 # The tag is the whole point of the workflow, and it is not created here.
-# `git_loopy.release_promotion` rehearses the exact commit, requires a passed
-# release smoke of that proof, and publishes the proved tag object through the
+# `git_loopy.release_promotion` rehearses the exact commit, requires its passed
+# Installation proof and either its passed smoke or its committed Unavailable
+# proof declaration, and publishes the proved tag object through the
 # reconciliation boundary. A tag pushed with the default `GITHUB_TOKEN` creates
-# no workflow run at all, and a smoke whose credential or limits were invented
-# is not proof, so the Promotion is refused before it mutates anything when
-# either is missing, rather than half happening.
+# no workflow run at all. Missing smoke inputs never authorize skipping smoke.
 #
 # A tag is immutable once it is public (ADR-0059). A refusal leaves no tag
 # rather than a public identity nothing verified. `source-release.yml` still
@@ -67,22 +66,62 @@ jobs:
     # 6000s) reclaims its work. The step timeout has to outlast both.
     timeout-minutes: 360
     steps:
-      # First, before the checkout: a Promotion is all-or-nothing. Committing a
-      # stable version to the trunk and then discovering there is no token, no
-      # smoke credential, or no finite limit to publish it with would leave
-      # `main` claiming a Release that does not exist. Nothing here is invented.
-      - name: Require the publication token and smoke limits a Promotion cannot finish without
+      - name: Require the publication token a Promotion cannot finish without
         shell: bash
         env:
           RELEASE_PUBLICATION_TOKEN: ${{ secrets.RELEASE_PUBLICATION_TOKEN }}
+        run: |
+          if [[ -z "$RELEASE_PUBLICATION_TOKEN" ]]; then
+            echo "::error::a Promotion cannot finish without RELEASE_PUBLICATION_TOKEN." \
+              "A v* tag pushed with GITHUB_TOKEN starts no publication run." \
+              "See docs/releases/README.md." >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'push' && github.sha || github.event.repository.default_branch }}
+          token: ${{ secrets.RELEASE_PUBLICATION_TOKEN }}
+
+      # A milestone is about to write this checkout's stable commit. Validate
+      # its policy and required inputs first. Pushes can carry older candidates:
+      # their exact policies and smoke inputs are checked by the runtime, never
+      # inferred from the policy at HEAD.
+      - name: Require smoke inputs before a milestone writes a candidate that needs them
+        if: github.event_name == 'milestone'
+        shell: bash
+        env:
           RELEASE_SMOKE_TOKEN: ${{ secrets.RELEASE_SMOKE_TOKEN }}
           RELEASE_SMOKE_REPOSITORY: ${{ vars.RELEASE_SMOKE_REPOSITORY }}
           RELEASE_SMOKE_MAX_RUNS: ${{ vars.RELEASE_SMOKE_MAX_RUNS }}
           RELEASE_SMOKE_DEADLINE_SECONDS: ${{ vars.RELEASE_SMOKE_DEADLINE_SECONDS }}
           RELEASE_SMOKE_SPEND_LIMIT_PREMIUM_REQUESTS: ${{ vars.RELEASE_SMOKE_SPEND_LIMIT_PREMIUM_REQUESTS }}
         run: |
+          unavailable=$(PYTHONPATH=git-loopy/python python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          from git_loopy.distribution_mode import (
+              TRUST_POLICY_PATH, read_trust_policy, resolve_distribution_mode,
+          )
+          committed = subprocess.check_output(
+              ["git", "show", f"HEAD:{TRUST_POLICY_PATH.as_posix()}"],
+          )
+          if TRUST_POLICY_PATH.read_bytes() != committed:
+              raise SystemExit("trust policy differs from its committed policy")
+          resolve_distribution_mode(Path("."), "source-only")
+          policy = read_trust_policy(TRUST_POLICY_PATH)
+          unavailable = any(
+              entry["kind"] == "release-smoke"
+              for entry in policy.get("unavailable_proofs", [])
+          )
+          print("true" if unavailable else "false")
+          PY
+          )
+          if [[ "$unavailable" == "true" ]]; then
+            exit 0
+          fi
           missing=()
-          [[ -n "$RELEASE_PUBLICATION_TOKEN" ]] || missing+=("RELEASE_PUBLICATION_TOKEN")
           [[ -n "$RELEASE_SMOKE_TOKEN" ]] || missing+=("RELEASE_SMOKE_TOKEN")
           [[ -n "$RELEASE_SMOKE_REPOSITORY" ]] || missing+=("RELEASE_SMOKE_REPOSITORY")
           [[ -n "$RELEASE_SMOKE_MAX_RUNS" ]] || missing+=("RELEASE_SMOKE_MAX_RUNS")
@@ -114,12 +153,6 @@ jobs:
               "See docs/releases/README.md." >&2
             exit 1
           fi
-
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          ref: ${{ github.event_name == 'push' && github.sha || github.event.repository.default_branch }}
-          token: ${{ secrets.RELEASE_PUBLICATION_TOKEN }}
 
       # `git commit` refuses without one, and a GitHub runner configures none.
       # The proved tag is created inside the rehearsal, which sets its own.
@@ -170,8 +203,8 @@ jobs:
       # issue's prerelease advance inside the same push: reading `VERSION` alone
       # would see a prerelease and drop the stable Release, with nothing red to
       # say so. The entry walks those commits itself. It rehearses each exact
-      # commit, requires a passed release smoke of that proof, and publishes
-      # the proved tag object. It does not compose a second tag, and a refusal
+      # commit, requires its Installation proof and the policy's live proof,
+      # and publishes the proved tag object. It does not compose a second tag, and a refusal
       # leaves no new public tag.
       - name: Publish every untagged stable Release the trunk already carries
         timeout-minutes: 300
@@ -195,7 +228,7 @@ jobs:
           --distribution-mode source-only
           --publish-untagged-stable
 
-      - name: Upload the release-smoke evidence
+      - name: Upload Promotion, Installation proof and release-smoke evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:

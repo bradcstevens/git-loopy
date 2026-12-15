@@ -13918,10 +13918,29 @@ def test_saved_context_control_refuses_a_lane_when_its_proposed_tier_is_withdraw
     tmp_path, monkeypatch, entrypoint
 ) -> None:
     assessed = False
+    first_assessment = asyncio.Event()
+
+    def serialize_withdrawal():
+        fetch = loop_module._fetch_harness_evidence
+        listings = 0
+
+        async def fetch_after_withdrawal(**kwargs):
+            nonlocal listings
+            listings += 1
+            # Preflight and the first proposal see support. Later candidates
+            # must observe the withdrawal, not race the first selector call.
+            if listings > 2:
+                await asyncio.wait_for(first_assessment.wait(), timeout=2)
+            return await fetch(**kwargs)
+
+        monkeypatch.setattr(
+            loop_module, "_fetch_harness_evidence", fetch_after_withdrawal
+        )
 
     def answer(request):
         nonlocal assessed
         assessed = True
+        first_assessment.set()
         return _elects_lane_model("claude-opus-5", "long_context")(request)
 
     client, spied, code = _rolling_dynamic_run(
@@ -13929,21 +13948,24 @@ def test_saved_context_control_refuses_a_lane_when_its_proposed_tier_is_withdraw
         run_args=["--context-tier", "long_context"],
         long_context_models=lambda: () if assessed else ("claude-opus-5",),
         answer=answer,
+        before_run=serialize_withdrawal,
     )
 
     assert code != 0
     assert client.create_calls == [] and _lane_routing_records(tmp_path) == []
-    assert len(spied["assessments"]) == 2
+    assert len(spied["assessments"]) == 1
     assert all(
         {c.context_tier for c in request.candidates} == {"long_context"}
         for _, request in spied["assessments"]
     )
     events = _logged_events(tmp_path)
     assert not any(e["type"] == "wrapper.pickup.bound" for e in events)
-    assert any(
-        e["type"] == "wrapper.pickup.skipped" and "no_runnable_candidate" in e["reason"]
+    assert {
+        e["issue"]
         for e in events
-    )
+        if e["type"] == "wrapper.pickup.skipped"
+        and "no_runnable_candidate" in e["reason"]
+    } == {42, 43}
 
 
 def _lane_routing_records(tmp_path) -> list[dict[str, Any]]:

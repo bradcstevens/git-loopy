@@ -89,7 +89,7 @@ When changing a Skill or Agent profile, follow [Skills repository guidance](docs
 
 ### Chain hook
 
-For `/next` hook mechanics and setup ownership, see [Chain hooks](docs/agents/chain-hooks.md).
+For completion hook behavior and migration, see [Chain hooks](docs/agents/chain-hooks.md).
 
 ### Planning documents and Task types
 
