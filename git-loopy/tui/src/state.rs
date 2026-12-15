@@ -1966,6 +1966,9 @@ fn python_repr(value: &Value) -> String {
         Value::Null => "None".to_string(),
         Value::Bool(true) => "True".to_string(),
         Value::Bool(false) => "False".to_string(),
+        Value::Number(number) if number.is_f64() => {
+            python_float_repr(number.as_f64().expect("a JSON float is finite"))
+        }
         Value::Number(number) => number.to_string(),
         Value::String(text) => python_string_repr(text),
         Value::Array(items) => format!(
@@ -1979,6 +1982,19 @@ fn python_repr(value: &Value) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+    }
+}
+
+fn python_float_repr(number: f64) -> String {
+    // Rust's shortest Debug form uses Python's fixed/scientific thresholds;
+    // Python additionally signs and zero-pads scientific exponents.
+    let text = format!("{number:?}");
+    match text.split_once('e') {
+        Some((mantissa, exponent)) => {
+            let exponent: i32 = exponent.parse().expect("a float exponent is an integer");
+            format!("{mantissa}e{exponent:+03}")
+        }
+        None => text,
     }
 }
 
@@ -2002,6 +2018,7 @@ fn python_string_repr(text: &str) -> String {
                 repr.push('\\');
                 repr.push(other);
             }
+            other if other.is_control() => repr.push_str(&format!("\\x{:02x}", other as u32)),
             other => repr.push(other),
         }
     }

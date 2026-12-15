@@ -137,6 +137,17 @@ Observed PR advances likewise appear beside **advanced**, from the issue's
 `wrapper.pr.advanced` records or a sole-issue serial summary. An unknown commit
 count never implies that a PR advanced.
 
+The per-issue **Log** and its **Activity window** include the Python Runner's
+`assistant.message`, `assistant.reasoning` and `tool.call` Events, whether
+attributed by `lane_issue`, a contribution triple, or the serial Active issue.
+Messages retain their lines; non-empty reasoning opens with `✻ Thinking:`;
+tools show compact arguments or `◇ skill <name>`. Legacy `agent.output`
+rendering is unchanged. Tool values use Python-style floating-point exponents
+and escaped control characters in nested strings. JSON decoding still uses
+the existing numeric range: integers outside signed/unsigned 64-bit bounds
+can lose precision before formatting. Exact arbitrary-precision integer parity
+requires a separate decoder/dependency decision.
+
 ### Navigation
 
 `DashboardSession` owns selection, pointer hit-testing, and view positions.
@@ -372,6 +383,8 @@ other's oracle, so the two cannot drift toward each other:
 | `tests/run_loop.rs` | Quitting, ticks, an unrecoverable read, bounded diagnostics, and restoration on every exit path |
 | `tests/unbound_run_notice.rs` | Every `unbound-run-notice.json` case: an Unbound Run holds the Dashboard with the fixture's lines plus the caller's hint until the operator quits, and on a drill-in too; every other Run end still closes it |
 | `tests/log_guarantees.rs` | Logs are bounded per issue, retain pre-activation output with its own instants, and span Iterations |
+| `tests/semantic_view.rs` | The shared `agent_log_parity` case matches Python's `LiveRunState` for Lane, contribution-triple and serial Agent Events, including tool-value formatting and legacy output |
+| `tests/rolling_dashboard_conformance.rs` | Every rolling fixture snapshot, including the Lane Agent's Log and Activity window |
 | `src/main.rs` unit tests | Attach parsing, replay from byte zero, temporary-EOF polling, run-end termination, and control-lock termination |
 | `tests/standalone_helper.rs` | `--schema-version` answers without reading stdin; `--render` selects the terminal; a mostly-unreadable trace still finishes, silently on stdout; the projection stays the default |
 

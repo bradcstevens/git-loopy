@@ -2981,3 +2981,44 @@ fn a_tool_lines_arguments_read_as_the_python_core_writes_them() {
         ]
     );
 }
+
+#[test]
+fn all_agent_log_attributions_match_the_python_replay_oracle() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../conformance/dashboard-insights.json"))
+            .expect("the shared fixture is valid JSON");
+    let case = &fixture["agent_log_parity"];
+    let expected: Vec<_> = case["expected_lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|line| {
+            (
+                line["kind"].as_str().unwrap().to_string(),
+                line["text"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    for attribution in case["attributions"].as_array().unwrap() {
+        let mut events = attribution["setup"].as_array().unwrap().clone();
+        for event in case["events"].as_array().unwrap() {
+            let mut event = event.clone();
+            event
+                .as_object_mut()
+                .unwrap()
+                .extend(attribution["stamp"].as_object().unwrap().clone());
+            events.push(event);
+        }
+        for event in &mut events {
+            event["ts"] = serde_json::json!("2026-05-16T00:00:01.000Z");
+            event["run_id"] = serde_json::json!("r1");
+        }
+        let projected = reduce(&events, IssueRef::from_value(&case["issue"]).unwrap());
+        assert_eq!(
+            log_kinds_and_texts(&projected),
+            expected,
+            "{} attribution",
+            attribution["id"]
+        );
+    }
+}
