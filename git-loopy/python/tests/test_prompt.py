@@ -30,6 +30,7 @@ import git_loopy
 from git_loopy import loop as loop_module
 from git_loopy import settings
 from git_loopy.skill_source import read_skill_source_pin
+from tests.pinned_catalog import documented_skill_links, retired_skill_links_at_pin
 
 
 def _global_env(global_home: Path) -> dict[str, str]:
@@ -225,7 +226,7 @@ def test_domain_guidance_reads_only_the_glossary_entry_points() -> None:
 #: The external Skill catalog revision the name set below was read at. Asserted
 #: against ``git_loopy/skill_source.json`` so that moving the pin has to walk
 #: *through* this list rather than around it.
-_PINNED_CATALOG_REVISION = "d08c50a517cb4334b6c047b88e6a03514a8fe6c1"
+_PINNED_CATALOG_REVISION = "1086502570b4c4123eccc50ba10bb703786bdfe5"
 
 #: Every canonical Skill name in the **installed catalog** at that revision.
 #:
@@ -235,13 +236,15 @@ _PINNED_CATALOG_REVISION = "d08c50a517cb4334b6c047b88e6a03514a8fe6c1"
 #: which the revision assertion below forces you to notice.
 _PINNED_CATALOG_SKILLS: frozenset[str] = frozenset(
     {
+        "ask",
+        "chief-of-staff",
         "code-review",
-        "codebase-audit",
         "codebase-design",
-        "create-readme",
-        "design-control-loop",
         "diagnosing-bugs",
         "domain-modeling",
+        "ghcp-handoff",
+        "git-workflow-and-versioning",
+        "github-repo-setup",
         "grill-me",
         "grill-with-docs",
         "grilling",
@@ -249,26 +252,23 @@ _PINNED_CATALOG_SKILLS: frozenset[str] = frozenset(
         "implement",
         "implement-spec",
         "improve-codebase-architecture",
-        "jev-ultrafast",
         "loop-me",
         "mermaid-diagrams",
         "microsoft-code-reference",
         "microsoft-docs",
         "microsoft-foundry",
         "model-scorecard",
-        "narrow-react-prop-types",
-        "next",
+        "perfect-docs",
         "playwright-cli",
         "pr",
         "prototype",
         "push",
-        "release",
-        "release-assessment",
         "research",
         "retro",
         "set-task-models",
         "setup-git-loopy-skills",
         "show-me",
+        "software-factory",
         "sync-model-roster",
         "tdd",
         "teach",
@@ -285,15 +285,11 @@ _PINNED_CATALOG_SKILLS: frozenset[str] = frozenset(
 
 _SKILL_REFERENCE = re.compile(r"`/([a-z][a-z0-9]*(?:-[a-z0-9]+)*)`")
 
-#: Run-wide service exclusions, independent of profile-specific role rules.
-_PINNED_SERVICE_EXCLUSIONS = frozenset({"release-assessment"})
-
-
-def test_assessment_service_skills_are_explicitly_excluded_from_runs() -> None:
-    section = _packaged_prompt_text().split("# SKILLS NOT TO INVOKE\n", 1)[1]
+def test_release_assessment_is_explicitly_excluded_from_runs() -> None:
+    section = _packaged_prompt_text().split("# RELEASE ASSESSMENT\n", 1)[1]
     section = section.split("\n# ", 1)[0]
 
-    assert set(_SKILL_REFERENCE.findall(section)) == _PINNED_SERVICE_EXCLUSIONS
+    assert not _SKILL_REFERENCE.findall(section)
     assert "A Run has no Release assessment service" in section
     assert "even if an operator enables" in section
 
@@ -308,15 +304,12 @@ def test_the_pinned_catalog_revision_is_the_one_this_repository_pins() -> None:
 
 
 def test_documented_skills_match_the_pinned_catalog_offline() -> None:
-    """Keep the front door honest even without an acquired catalog in CI."""
-    readme = Path(__file__).resolve().parents[3] / "README.md"
-    documented = {
-        name
-        for line in readme.read_text(encoding="utf-8").splitlines()
-        if line.startswith("| [`/")
-        for name in _SKILL_REFERENCE.findall(line.split("|")[1])
-    }
-    assert documented == _PINNED_CATALOG_SKILLS
+    """Keep the pinned inventory honest even without an acquired catalog."""
+    repo_root = Path(__file__).resolve().parents[3]
+    routes = documented_skill_links(repo_root / "README.md").keys()
+    retired = retired_skill_links_at_pin(repo_root, read_skill_source_pin())
+    assert not routes & retired, "retired entries must not be front-door routes"
+    assert routes | retired == _PINNED_CATALOG_SKILLS
 
 
 def test_new_catalog_skills_have_bounded_prompt_guidance() -> None:
@@ -327,7 +320,6 @@ def test_new_catalog_skills_have_bounded_prompt_guidance() -> None:
     assert "it does not authorize creating, merging, or closing a PR" in prompt
     assert set(_SKILL_REFERENCE.findall(prompt)) <= _PINNED_CATALOG_SKILLS
     for name in ("to-handoff", "chief-of-staff"):
-        assert name not in _PINNED_CATALOG_SKILLS
         assert f"`/{name}`" not in prompt
 
 

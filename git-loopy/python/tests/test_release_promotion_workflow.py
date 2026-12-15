@@ -9,13 +9,16 @@ green and still publish nothing.
 from __future__ import annotations
 
 import os
+import json
 from pathlib import Path
+import shutil
 import subprocess
 from typing import Any
 
 import pytest
 import yaml
 
+from tests.release_fixtures import git
 
 REPOSITORY_ROOT = Path(__file__).parents[3]
 WORKFLOW_PATH = REPOSITORY_ROOT / ".github/workflows/release-promotion.yml"
@@ -101,17 +104,57 @@ def test_a_promotion_is_refused_before_it_mutates_anything_without_its_token(
     preflight, checkout = _steps(workflow)[:2]
 
     assert PUBLICATION_TOKEN in yaml.safe_dump(preflight)
-    assert "secrets.RELEASE_SMOKE_TOKEN" in yaml.safe_dump(preflight)
-    assert "vars.RELEASE_SMOKE_REPOSITORY" in yaml.safe_dump(preflight)
-    assert "vars.RELEASE_SMOKE_MAX_RUNS" in yaml.safe_dump(preflight)
-    assert "vars.RELEASE_SMOKE_DEADLINE_SECONDS" in yaml.safe_dump(preflight)
-    assert "vars.RELEASE_SMOKE_SPEND_LIMIT_PREMIUM_REQUESTS" in yaml.safe_dump(preflight)
+    assert "if" not in preflight
     assert "exit 1" in preflight["run"]
-    assert "6000" in preflight["run"]
     assert checkout["uses"].startswith("actions/checkout@")
     # Publication rides the same token: the checkout's remote is what every
     # later `git push` in this job authenticates as.
     assert PUBLICATION_TOKEN in checkout["with"]["token"]
+
+
+def _smoke_preflight(workflow: dict[Any, Any]) -> dict[Any, Any]:
+    return next(
+        step for step in _steps(workflow)
+        if "RELEASE_SMOKE_MAX_RUNS" in step.get("env", {})
+    )
+
+
+def test_pushes_leave_smoke_requirements_at_the_exact_candidate_boundary(
+    workflow: dict[Any, Any],
+) -> None:
+    preflight = _smoke_preflight(workflow)
+    assert preflight["if"] == "github.event_name == 'milestone'"
+    steps = _steps(workflow)
+    writer = next(step for step in steps if "git commit" in step.get("run", ""))
+    assert steps.index(preflight) < steps.index(writer)
+    assert "6000" in preflight["run"]
+    assert "secrets.RELEASE_SMOKE_TOKEN" in yaml.safe_dump(preflight)
+    for name in (
+        "REPOSITORY", "MAX_RUNS", "DEADLINE_SECONDS", "SPEND_LIMIT_PREMIUM_REQUESTS",
+    ):
+        assert f"vars.RELEASE_SMOKE_{name}" in yaml.safe_dump(preflight)
+
+
+@pytest.fixture
+def preflight_root(tmp_path: Path) -> Path:
+    package = tmp_path / "git-loopy/python/git_loopy"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    shutil.copyfile(
+        REPOSITORY_ROOT / "git-loopy/python/git_loopy/distribution_mode.py",
+        package / "distribution_mode.py",
+    )
+    path = tmp_path / "git-loopy/conformance/release-trust.json"
+    path.parent.mkdir(parents=True)
+    policy = json.loads((REPOSITORY_ROOT / path.relative_to(tmp_path)).read_text(encoding="utf-8"))
+    policy.pop("unavailable_proofs", None)
+    path.write_text(json.dumps(policy), encoding="utf-8")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "config", "user.name", "Workflow proof")
+    git(tmp_path, "config", "user.email", "proof@example.invalid")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "Would-be Promotion input")
+    return tmp_path
 
 
 def test_the_workflows_own_token_stays_read_only(workflow: dict[Any, Any]) -> None:
@@ -120,10 +163,12 @@ def test_the_workflows_own_token_stays_read_only(workflow: dict[Any, Any]) -> No
 
 
 def _run_preflight(
-    workflow: dict[Any, Any], overrides: dict[str, str]
+    workflow: dict[Any, Any], overrides: dict[str, str], root: Path,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", _steps(workflow)[0]["run"]],
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c",
+         _steps(workflow)[0]["run"] + "\n" + _smoke_preflight(workflow)["run"]],
+        cwd=root,
         env={
             **os.environ,
             "RELEASE_PUBLICATION_TOKEN": "publication-placeholder",
@@ -146,7 +191,7 @@ def _run_preflight(
     [("3600", "20"), ("6000", "1"), ("0.1", "0.1")],
 )
 def test_preflight_accepts_valid_smoke_limits(
-    workflow: dict[Any, Any], deadline: str, spend: str
+    workflow: dict[Any, Any], preflight_root: Path, deadline: str, spend: str
 ) -> None:
     result = _run_preflight(
         workflow,
@@ -154,6 +199,7 @@ def test_preflight_accepts_valid_smoke_limits(
             "RELEASE_SMOKE_DEADLINE_SECONDS": deadline,
             "RELEASE_SMOKE_SPEND_LIMIT_PREMIUM_REQUESTS": spend,
         },
+        preflight_root,
     )
     assert result.returncode == 0, result.stderr
 
@@ -170,9 +216,9 @@ def test_preflight_accepts_valid_smoke_limits(
     ],
 )
 def test_preflight_refuses_each_missing_input(
-    workflow: dict[Any, Any], setting: str
+    workflow: dict[Any, Any], preflight_root: Path, setting: str
 ) -> None:
-    result = _run_preflight(workflow, {setting: ""})
+    result = _run_preflight(workflow, {setting: ""}, preflight_root)
     assert result.returncode == 1
     assert f"cannot finish without {setting}" in result.stderr
     assert "publication-placeholder" not in result.stdout + result.stderr
@@ -195,11 +241,81 @@ def test_preflight_refuses_each_missing_input(
     ],
 )
 def test_preflight_refuses_invalid_smoke_limits(
-    workflow: dict[Any, Any], setting: str, value: str
+    workflow: dict[Any, Any], preflight_root: Path, setting: str, value: str
 ) -> None:
-    result = _run_preflight(workflow, {setting: value})
+    result = _run_preflight(workflow, {setting: value}, preflight_root)
     assert result.returncode == 1
     assert f"{setting} must be" in result.stderr
+
+
+@pytest.mark.parametrize("publication_token", ["publication-placeholder", ""])
+@pytest.mark.parametrize("smoke_input", ["", "not-a-valid-limit"])
+def test_a_milestone_declaration_needs_no_smoke_inputs_but_still_needs_publication_token(
+    workflow: dict[Any, Any], preflight_root: Path, publication_token: str,
+    smoke_input: str,
+) -> None:
+    path = preflight_root / "git-loopy/conformance/release-trust.json"
+    policy = json.loads(path.read_text(encoding="utf-8"))
+    policy["unavailable_proofs"] = [
+        {"kind": "release-smoke", "reason": "Not yet commissioned", "issue": 756}
+    ]
+    path.write_text(json.dumps(policy), encoding="utf-8")
+    git(preflight_root, "commit", "-aqm", "Declare unavailable smoke")
+    result = _run_preflight(
+        workflow,
+        {
+            "RELEASE_PUBLICATION_TOKEN": publication_token,
+            "RELEASE_SMOKE_TOKEN": smoke_input,
+            "RELEASE_SMOKE_REPOSITORY": smoke_input,
+            "RELEASE_SMOKE_MAX_RUNS": smoke_input,
+            "RELEASE_SMOKE_DEADLINE_SECONDS": smoke_input,
+            "RELEASE_SMOKE_SPEND_LIMIT_PREMIUM_REQUESTS": smoke_input,
+        },
+        preflight_root,
+    )
+    assert result.returncode == (0 if publication_token else 1), result.stderr
+
+
+@pytest.mark.parametrize("defect", ["unknown", "malformed", "missing", "uncommitted", "artifact-bearing"])
+def test_a_milestone_cannot_skip_smoke_on_an_invalid_or_uncommitted_policy(
+    workflow: dict[Any, Any], preflight_root: Path, defect: str,
+) -> None:
+    path = preflight_root / "git-loopy/conformance/release-trust.json"
+    policy = json.loads(path.read_text(encoding="utf-8"))
+    policy["unavailable_proofs"] = [
+        {"kind": "release-smoke", "reason": "Not yet commissioned", "issue": 756}
+    ]
+    if defect == "unknown":
+        policy["unavailable_proofs"][0]["kind"] = "other-proof"
+    elif defect == "malformed":
+        policy["unavailable_proofs"][0].pop("issue")
+    elif defect == "artifact-bearing":
+        policy["distribution_mode"] = "artifact-bearing"
+    path.write_text(json.dumps(policy), encoding="utf-8")
+    if defect == "missing":
+        path.unlink()
+    if defect != "uncommitted":
+        git(preflight_root, "commit", "-aqm", "Invalid policy input")
+
+    result = _run_preflight(workflow, {}, preflight_root)
+
+    assert result.returncode != 0
+
+
+def test_all_installation_verdicts_are_uploaded_alongside_smoke_evidence(
+    workflow: dict[Any, Any],
+) -> None:
+    upload = next(
+        step for step in _steps(workflow)
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    )
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == "${{ runner.temp }}/promotion"
+    publish = next(
+        step for step in _steps(workflow)
+        if "git_loopy.release_promotion" in step.get("run", "")
+    )
+    assert '--workspace "$RUNNER_TEMP/promotion"' in publish["run"]
 
 
 def test_a_promotion_commits_and_tags_with_a_committer_git_will_accept(

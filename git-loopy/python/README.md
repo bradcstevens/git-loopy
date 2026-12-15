@@ -236,14 +236,16 @@ a fallback. The other prerequisites (`gh` signed in, `git`, `copilot`) are liste
 The bootstrap is per-clone; subsequent invocations of `git-loopy` use
 the cached environment under `git-loopy/python/.venv/`.
 
-The corporate-compatible Runner pins stable `github-copilot-sdk==1.0.22`, which runs
-Copilot CLI `1.0.98` by default. Updating the separate `copilot` command on `PATH`
+The corporate-compatible Runner pins stable `github-copilot-sdk==1.0.35`, which runs
+Copilot CLI `1.0.112` by default. Updating the separate `copilot` command on `PATH`
 does not update that harness. `python -m git_loopy.sdk_feed` reports when the
 corporate feed has ingested a newer release; it does not change the pin, and it
 is not an Integration feedback loop because an unreachable feed must not redden
-a Lane merge. The refreshed roster adds `mai-code-2-flash` (`low` through
-`max`, default context only) and removes the unsupported `none` effort from
-`gpt-6.1-sol`. The same pinned harness confirms context tiers for the 18 concrete
+a Lane merge. The refreshed roster adds `gpt-6.1-terra`, `gpt-6.2-astra`,
+`gpt-6.2-sol`, `mai-code-2` (all `low` through `max`), and
+`gemini-4-carbon`, `gemini-4-argon`, `gemini-4-hydrogen`, `gemini-4-neon`
+(all `low` through `high`). Existing effort rows are unchanged.
+The same pinned harness confirms context tiers for the 25 concrete
 listed models; `auto` remains model-dependent. Unlisted models retain their
 compatibility efforts, not a current context-tier claim. The
 pinned-harness listing did not offer Gemini 3.8 on the account used for this
@@ -255,7 +257,7 @@ Roster membership does not guarantee account availability.
 SDK upgrades must move the pin, lockfile, and roster CLI-version stamp
 together. Offline tests check that stamp and the installed SDK's client,
 session, permission, event, and Skill-discovery interfaces. SDK-provided
-Skills normalize to the existing `custom` source kind; a pathless provider
+and MCP-provided Skills normalize to the existing `custom` source kind; a pathless provider
 Skill still cannot enter a Run's isolated Skill exposure unless the
 installed catalog supplies a filesystem-backed winner of the same name.
 Global Skill discovery uses the typed metadata RPC without creating an agent
@@ -271,8 +273,8 @@ deferred, so the install string points at this repo's nested package via
 `#subdirectory=git-loopy/python`:
 
 ```bash
-# Put a single `git-loopy` command for the published v0.11.2 Release on PATH.
-uv tool install "git+https://github.com/bradcstevens/git-loopy@v0.11.2#subdirectory=git-loopy/python"
+# Put a single `git-loopy` command for the published v0.11.3 Release on PATH.
+uv tool install "git+https://github.com/bradcstevens/git-loopy@v0.11.3#subdirectory=git-loopy/python"
 
 # ...then run it from inside any git repo:
 cd ~/some/other/repo && git-loopy
@@ -282,14 +284,14 @@ For an ephemeral, npx-style run (no install), use `uvx` with the same spec (a
 bare `uvx git-loopy` is reserved for a future PyPI release):
 
 ```bash
-uvx --from "git+https://github.com/bradcstevens/git-loopy@v0.11.2#subdirectory=git-loopy/python" git-loopy
+uvx --from "git+https://github.com/bradcstevens/git-loopy@v0.11.3#subdirectory=git-loopy/python" git-loopy
 ```
 
 Repos already on Python/uv can instead add it as a **project-local dev
 dependency** and run it through their own environment:
 
 ```bash
-uv add --dev "git+https://github.com/bradcstevens/git-loopy@v0.11.2#subdirectory=git-loopy/python"
+uv add --dev "git+https://github.com/bradcstevens/git-loopy@v0.11.3#subdirectory=git-loopy/python"
 uv run git-loopy
 ```
 
@@ -299,16 +301,14 @@ in a repo that has no `git-loopy/` folder at all. Persist per-run knobs in a
 [`config.toml`](#persistent-config-configtoml) — hand-written, or scaffolded for
 you by [`git-loopy init`](#first-run-setup-git-loopy-init) — when you want them.
 
-The commands above are all **v0.11.2 Release** installs: `git-loopy --version`
-reports `git-loopy 0.11.2`, the installation's Release identity. To choose a
+The commands above are all **v0.11.3 Release** installs: `git-loopy --version`
+reports `git-loopy 0.11.3`, the installation's Release identity. To choose a
 different named Release, use its published tag in the same position (for
 example, `@v0.8.0`). To deliberately install unreleased source, pin a full
 commit SHA instead; that is an **Edge install**, whose identity is the SHA, not
 the source `VERSION` value. See the root
 [installation channels](../../README.md#installation-identity-and-channels)
-for commands. The commands and features documented below describe current
-source; features added after v0.11.2 require an Edge install until v0.11.3 is
-published.
+for commands.
 
 ---
 
@@ -418,6 +418,11 @@ the initial prompt is simply `/to-tickets`.
 This is **not a Run**: it creates no Run records, picks up no issue, and opens
 no SDK session. The Planner drafts a complete graph for the Loop engineer's
 approval; launching it grants no execution approval (ADR-0071).
+
+After `/to-spec` publishes a planning document, pass its issue reference or
+file path to `git-loopy plan` from the configured repository. The installed
+Planner and its `to-tickets` Skill handle the handoff; it does not need
+completion hooks or a separate planning persona.
 
 `--yolo` forwards Copilot's permission mode for this session: tools, paths and
 URLs are allowed without confirmation. Omit it to retain your harness's normal
@@ -2709,16 +2714,26 @@ reasoning; an omitted effort remains unset so the backend can choose.
 | `mai-code-1.1-flash`          | `low` `medium` `high`                    |
 | `mai-code-2-flash`            | `low` `medium` `high` `xhigh` `max`      |
 | `mai-code-1-flash-picker`     | `low` `medium` `high`                    |
+| `gpt-6.1-terra`              | `low` `medium` `high` `xhigh` `max`      |
+| `gemini-4-carbon`            | `low` `medium` `high`                    |
+| `gemini-4-argon`             | `low` `medium` `high`                    |
+| `gemini-4-hydrogen`          | `low` `medium` `high`                    |
+| `gemini-4-neon`              | `low` `medium` `high`                    |
+| `gpt-6.2-astra`              | `low` `medium` `high` `xhigh` `max`      |
+| `gpt-6.2-sol`                | `low` `medium` `high` `xhigh` `max`      |
+| `mai-code-2`                 | `low` `medium` `high` `xhigh` `max`      |
 
 This fallback carries the observed rows returned by the SDK-pinned CLI
-`1.0.98`, plus retained compatibility entries:
+`1.0.112`, plus retained compatibility entries:
 `claude-sonnet-4.6`, `claude-sonnet-4.5`, `claude-opus-5`, `claude-opus-4.8`,
 `claude-opus-4.7`, `claude-opus-4.6`, `gpt-5.5`, `gpt-5.4`, `gpt-5.4-mini`,
-`gpt-5-mini`, `grok-4.5`, all three Gemini rows, and `mai-code-1-flash-picker`.
-Those fifteen were not offered
+`gpt-5-mini`, `gpt-5.6-terra`, `grok-4.5`, the three Gemini 3.x rows, and
+`mai-code-1-flash-picker`. Those sixteen were not offered
 by that account; their retained efforts are not a claim of current availability.
-Context tiers are captured for the 18 concrete listed models; `auto` remains
+Context tiers are captured for the 25 concrete listed models; `auto` remains
 model-dependent, and no tier is invented for a compatibility-only model.
+Both MAI Code 2 models and `gemini-4-hydrogen` offer only `default`; the other
+newly observed models offer both `default` and `long_context`.
 `gemini-3.8-flash` is not one of those existing entries and remains off-roster:
 its configured model and effort pass through with a warning rather than being
 gated against an unverified effort set. Live Harness capabilities remain

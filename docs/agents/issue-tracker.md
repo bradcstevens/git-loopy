@@ -84,6 +84,11 @@ creates them and `git-loopy labels` reports them. See
 
 Create a GitHub issue.
 
+Title a specification `Spec: ...` and follow the
+[planning label rules](triage-labels.md). For decomposition, give the published
+issue reference to the Loop engineer for `git-loopy plan <spec>`. The Planner
+needs approval of the proposed graph before publishing execution tickets.
+
 ## When a skill says "fetch the relevant ticket"
 
 Read it as in **Read an issue** above.

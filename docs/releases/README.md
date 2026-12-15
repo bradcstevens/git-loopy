@@ -155,21 +155,10 @@ and ensure the compiled `git-loopy-tui` binary is available on `PATH` or placed 
 
 ## Release target and Promotion
 
-### Releasing a completed batch with `/release`
-
-The user-invoked
-[`/release` skill](https://github.com/bradcstevens/git-loopy-skills/blob/main/docs/release.md)
-operates in the repository where git-loopy completed the work. It groups all
-unreleased, integrated issue completions into one release and follows that
-project's own versioning and publication procedure. Install it in your agent from
-the external skills catalog; this does not change git-loopy's pinned Run catalog
-or add publication authority to an Agent.
-
-For this repository, `/release` promotes the existing Release target through the
-Promotion path below. It does not bump again per issue, invent a milestone, or
-bypass candidate proof. Its stable batch includes the development fragments
-since the previous stable release. Missing prerequisites are reported as blockers,
-and an already-published batch is a no-op.
+Follow the target repository's release procedure. For this repository, a human
+promotes the existing Release target through the Promotion path below. The
+stable batch includes the development fragments since the previous stable
+release; it does not require a second per-issue bump.
 
 ### Advancing the target
 
@@ -270,16 +259,21 @@ taken deliberately — a closed milestone publishes without further review — a
 it is not to be re-added as an implementation detail. An agent's inferred label
 can no longer publish a stable Release on its own (ADR-0066).
 
-A Promotion needs **`RELEASE_PUBLICATION_TOKEN`**, a repository secret carrying
-`contents: write`, and the release-smoke credential and limits
+A Promotion always needs **`RELEASE_PUBLICATION_TOKEN`**, a repository secret
+carrying `contents: write`. Unless the exact candidate's committed
+`git-loopy/conformance/release-trust.json` declares the Release smoke an
+**Unavailable proof**, it also needs the release-smoke credential and limits
 (`RELEASE_SMOKE_TOKEN`, `RELEASE_SMOKE_REPOSITORY`, `RELEASE_SMOKE_MAX_RUNS`,
 `RELEASE_SMOKE_DEADLINE_SECONDS`, `RELEASE_SMOKE_SPEND_LIMIT_PREMIUM_REQUESTS`).
 Publication pushes the proved annotated tag, and a tag pushed with the
 workflow's own `GITHUB_TOKEN` starts no workflow run at all — the Release
 pipeline would simply never happen, with nothing red to say so. A smoke whose
 credential or limits were invented is not proof. The Promotion is therefore
-refused before it commits or publishes anything when any of them is absent,
-rather than leaving `main` claiming a stable version that was never published.
+refused when required inputs are absent. The publication-token preflight is
+unconditional, before checkout. A milestone validates its committed policy
+and required smoke inputs before writing the would-be stable commit. Pushes
+leave smoke preconditions at the exact-candidate runtime boundary: HEAD's
+policy cannot refuse an older declared candidate or waive its required smoke.
 The publication token is not a signing or channel credential and lives outside
 the protected `release` environment described below, because a Promotion that
 waited on that environment's reviewers would be the human gate this design
@@ -351,12 +345,27 @@ candidate makes a *new* candidate that has to be rehearsed again — that is wha
 `confirm_publication_input` refuses on, and it is also why concurrent work on
 `main` cannot retarget a proof: the input binds a commit SHA, and a moved trunk
 is visible in `base_commit` rather than silently substituted. And the rehearsal
-is not a bypass: `source-release.yml` still reconciles the pushed tag, and the
-release-only real-host smoke ADR-0059 requires is a condition of the Promotion.
-`git_loopy.release_promotion` rehearses the exact commit, requires
-`confirm_smoke_evidence` to accept that proof, and only then calls
-`publish_release`. A failed, blocked, inconclusive, or borrowed smoke publishes
-nothing.
+is not a bypass: `source-release.yml` still reconciles the pushed tag.
+`git_loopy.release_promotion` rehearses the exact commit, unconditionally runs
+its Installation proof, and requires `confirm_installation_evidence` to accept
+that same Publication input. It then requires `confirm_smoke_evidence`, unless
+the candidate's committed, matching trust policy declares `release-smoke`
+unavailable ([ADR-0094](../adr/0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md)).
+Only then does it call the unchanged `publish_release` readback boundary.
+A failed, blocked, inconclusive, borrowed or missing Installation proof
+publishes nothing, even with a passed smoke or a declaration. Without a
+declaration, a smoke that does not pass also publishes nothing.
+
+The declaration, never missing inputs, authorizes the narrower live proof.
+Its reason and owed issue are recorded verbatim in Promotion evidence.
+When all five smoke inputs are configured while the declaration stands, the
+declaration still wins: Promotion emits a workflow warning and records the
+contradiction, rather than refusing or attempting smoke. This permits trialling
+`release-smoke.yml` by dispatch before removing the declaration to pay #756.
+Installation evidence (`*.installation.json`) and the policy/contradiction
+record (`*.promotion.json`) live beside smoke evidence in the Promotion
+workspace. The workflow uploads that workspace with `if: always()`, including
+evidence from refused proofs. No smoke verdict is synthesized.
 
 ### The Installation proof
 
@@ -400,7 +409,7 @@ digest. `confirm_installation_evidence` refuses non-passed, edited, incomplete
 or borrowed evidence. This is **not** Release smoke evidence:
 `confirm_smoke_evidence` still accepts only a full passed smoke on every
 Execution host. Nothing composes a smoke verdict from this proof. Promotion
-consumption is separate delivery work; this entry point publishes
+consumes it unconditionally; the Installation entry point itself publishes
 nothing and is not an Integration feedback loop. Its offline coverage is
 `tests/test_release_installation.py`.
 
@@ -445,20 +454,24 @@ unbounded; a missing value blocks the smoke before any service is touched.
 | Time limit, seconds | `--deadline-seconds` | `GIT_LOOPY_SMOKE_DEADLINE_SECONDS` | variable `RELEASE_SMOKE_DEADLINE_SECONDS` |
 | Spend limit, premium requests | `--spend-limit-premium-requests` | `GIT_LOOPY_SMOKE_SPEND_LIMIT_PREMIUM_REQUESTS` | variable `RELEASE_SMOKE_SPEND_LIMIT_PREMIUM_REQUESTS` |
 
-The Promotion preflight requires a positive integer Run limit, a positive
+When smoke is required, the milestone preflight and the exact-candidate smoke
+runtime require a positive integer Run limit, a positive
 deadline of at most **6000 seconds**, and a positive premium-request limit.
 Decimal deadlines and spend limits are accepted. The example below illustrates
 values; it does not authorize spending them.
 
-After configuring these inputs, rerun a failed **push** run of **Promote Release
-line** and inspect its new attempt's **Require the publication token and smoke
-limits a Promotion cannot finish without** step. Do not use **Run workflow**
-(`workflow_dispatch`) for this check: that advances the prerelease stage instead.
-A rerun uses the original run's workflow revision; if the workflow was repaired,
-choose a push run created after that repair landed. Passing the preflight proves
-the inputs are present and the limits valid, not that the token can perform the
-smoke or that publication succeeded. The rest of the job can perform real smoke
-work and publish previously untagged stable Releases.
+While the Unavailable proof declaration stands, trial configured inputs with
+`release-smoke.yml` by dispatch; the Promotion deliberately does not run smoke
+under that declaration. Remove the declaration only after the trial establishes
+availability. Do not use **Run workflow** on **Promote Release line** for a
+smoke trial: its `workflow_dispatch` advances the prerelease stage.
+
+Without a declaration, a rerun of a failed **push** run of **Promote Release
+line** checks each pending candidate's smoke inputs at runtime. A rerun uses
+the original run's workflow revision; if the workflow was repaired, choose a
+push run created after that repair landed. Valid inputs alone do not prove
+the token can perform smoke or that publication succeeded. The job can perform
+real smoke work and publish previously untagged stable Releases.
 
 An ambient `GH_TOKEN`, `GITHUB_TOKEN` or stored `gh` login is never
 authorization. The token needs repository contents, issues and Actions write on
@@ -576,8 +589,10 @@ first — but after it exists there is no third option.
 
 `publish_release` has no command line of its own. The only entry that may
 expose a tag is `python -m git_loopy.release_promotion`, and it calls
-`publish_release` only after the rehearsal and a passed smoke of that same
-proof. `source-release.yml` still runs when that tag is pushed. It reconciles
+`publish_release` only after the rehearsal, a passed Installation proof, and
+either a passed smoke of that same proof or the candidate's committed
+Unavailable proof declaration. `source-release.yml` still runs when that tag
+is pushed. It reconciles
 the Release — a match is a no-op, a mismatch refuses, an absent Release for a
 human prerelease tag is created — and it never pushes a tag or attaches an
 artifact. A source-only tag does not launch helper-build, signing, attachment,
