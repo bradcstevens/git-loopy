@@ -3724,9 +3724,9 @@ def test_the_roster_preserves_compatibility_efforts_alongside_pinned_models() ->
     """A pinned-harness refresh does not erase saved Config's compatibility rows.
 
     ADR-0019 recorded that CLI ``1.0.67`` lacked the later Gemini capabilities.
-    CLI ``1.0.98`` verified the current observed rows. The upgrade account did
-    not list Gemini, so those rows are retained compatibility data, not a live
-    capture.
+    CLI ``1.0.112`` verified the current observed rows. The upgrade account did
+    not list the earlier Gemini models, so those rows are retained compatibility
+    data, not a live capture.
     """
     roster = _MODEL_ROSTER["roster"]
     assert "minimal" in roster["gemini-3.5-flash"]
@@ -3739,9 +3739,9 @@ def test_the_roster_fixture_pins_the_context_tier_half_of_the_roster() -> None:
     """Tier capability lives **on** the roster, not in a parallel table (ADR-0017).
 
     One lockstep point with the live catalog, not two. ADR-0017 requires a
-    pinned-harness capture before a tier row is added. The CLI ``1.0.98``
-    capture lists Opus 5.5 and Astra with long context and MAI Code 2 with only
-    the default tier; models absent from that capture retain no tier claim.
+    pinned-harness capture before a tier row is added. The CLI ``1.0.112``
+    capture lists Opus 5.5 and Astra with long context and both MAI Code 2
+    models with only the default tier; absent models retain no tier claim.
     """
     tiers = {
         model: frozenset(offered)
@@ -3755,7 +3755,7 @@ def test_the_roster_fixture_pins_the_context_tier_half_of_the_roster() -> None:
     assert tiers["mai-code-2-flash"] == frozenset({"default"})
     for unlisted in (
         "claude-opus-5", "claude-opus-4.8", "claude-opus-4.7", "gpt-5.5",
-        "gpt-5.4", "gpt-5.4-mini", "gpt-5-mini", "grok-4.5",
+        "gpt-5.4", "gpt-5.4-mini", "gpt-5-mini", "grok-4.5", "gpt-5.6-terra",
     ):
         assert unlisted not in tiers
 

@@ -86,7 +86,7 @@ options, same-name agent refusals, and the open-world harness boundary.
 
 This skill is the first thing to run in Copilot CLI for any new project, **before** any of the other planning or implementation skills. It does two things:
 
-1. **Populates the `## Agent skills` block at the bottom of `AGENTS.md`** with concrete pointers to the per-repo config below.
+1. **Updates the `## Agent skills` block** in the selected harness instructions with concrete pointers to the per-repo config below.
 2. **Writes `docs/agents/{issue-tracker,triage-labels,domain}.md`** — the per-repo config files that `/wayfinder`, `/to-spec`, `/to-tickets`, `/triage`, `/diagnosing-bugs`, `/tdd`, and `/codebase-design` read to learn which issue tracker, label vocabulary, and context layout this project uses.
 
 The skill walks you through three decisions one at a time:
@@ -105,13 +105,15 @@ If `/wayfinder`, `/to-spec`, `/to-tickets`, `/triage`, `/diagnosing-bugs`,
 
 ### Re-running it
 
-`/setup-git-loopy-skills` is idempotent. Re-run it whenever you want to:
+Re-run `/setup-git-loopy-skills` to preview a configuration change when you want to:
 
 - Switch issue trackers (GitHub → GitLab → local markdown → other).
 - Rename triage labels (e.g., to match a label scheme your repo already has).
 - Move from single-context to multi-context (or vice versa).
 
-It edits the existing `## Agent skills` block in place and rewrites `docs/agents/*.md`. Your hand-edits inside `docs/agents/*.md` are preserved when possible, but if you've done substantial customization there, diff before accepting the rewrite.
+Review the proposed edits to the existing block and `docs/agents/*.md` before
+approving them. Catalog repair and completion hooks are separate from
+[tracker setup](skills-setup.md#part-2--configure-this-repo-with-setup-git-loopy-skills).
 
 ### Auto-bootstrap behavior
 
