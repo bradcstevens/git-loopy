@@ -59,9 +59,9 @@ model, effort and context remain Run-wide, no custom agents or profiles are
 introduced, and the adapter remains the sole permission handler. See the
 [#1005 decision](https://github.com/bradcstevens/git-loopy/issues/1005#issuecomment-6378754787),
 [implementation](https://github.com/bradcstevens/git-loopy/issues/1005#issuecomment-6379073827),
-and [approval](https://github.com/bradcstevens/git-loopy/issues/1005#issuecomment-6379132444).
-A pre-excluded Skill generates no permission request, so the adapter fabricates
-no denial event. The handler still refuses any matching request it receives.
+and [independent review](https://github.com/bradcstevens/git-loopy/issues/1005#issuecomment-6379132444).
+If no permission request is emitted for a pre-excluded Skill, there is no denial
+to record. The handler still refuses any matching request it receives.
 The adapter accepts exact names/kinds and `skill(name)`, not Copilot's general
 permission-selector language. Entries such as `shell(git push)`, `MyMCP(tool)`,
 or wildcard selectors refuse the Run before starting a server. Use an exact
