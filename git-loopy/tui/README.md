@@ -143,7 +143,7 @@ attributed by `lane_issue`, a contribution triple, or the serial Active issue.
 Messages retain their lines; non-empty reasoning opens with `✻ Thinking:`;
 tools show compact arguments or `◇ skill <name>`. Legacy `agent.output`
 rendering is unchanged. Tool values use Python-style floating-point exponents
-and escaped control characters in nested strings. JSON decoding still uses
+and escaped nonprintable characters in nested strings. JSON decoding still uses
 the existing numeric range: integers outside signed/unsigned 64-bit bounds
 can lose precision before formatting. Exact arbitrary-precision integer parity
 requires a separate decoder/dependency decision.

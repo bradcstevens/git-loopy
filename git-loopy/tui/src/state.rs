@@ -2018,12 +2018,30 @@ fn python_string_repr(text: &str) -> String {
                 repr.push('\\');
                 repr.push(other);
             }
-            other if other.is_control() => repr.push_str(&format!("\\x{:02x}", other as u32)),
+            other if python_nonprintable(other) => {
+                let code = other as u32;
+                let escaped = match code {
+                    0..=0xff => format!("\\x{code:02x}"),
+                    0x100..=0xffff => format!("\\u{code:04x}"),
+                    _ => format!("\\U{code:08x}"),
+                };
+                repr.push_str(&escaped);
+            }
             other => repr.push(other),
         }
     }
     repr.push(quote);
     repr
+}
+
+fn python_nonprintable(character: char) -> bool {
+    if character.is_ascii() {
+        return character.is_ascii_control();
+    }
+    // String Debug uses Unicode printability. A prefix prevents it from also
+    // escaping a printable combining mark solely because that mark comes first.
+    let prefixed = format!(" {character}");
+    prefixed.escape_debug().skip(1).take(3).eq("\\u{".chars())
 }
 
 fn subagent_lifecycle_text(kind: &str, lifecycle: &SubagentLifecycle) -> String {
