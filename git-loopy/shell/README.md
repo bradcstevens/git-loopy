@@ -52,15 +52,24 @@ matches the deny list, including when no tool name is available.
 Configured Skill denials are also applied through `disabledSkills` at session
 creation, including `--deny-tool 'skill(name)'`; `--deny-tool skill` excludes
 the entire Skill tool through `excludedTools`. This keeps exposure restricted
-without relying on a built-in Skill emitting a permission callback. The handler
-still refuses and records any matching request it receives.
+without relying on a built-in Skill emitting a permission callback.
+These creation-time exposure controls qualify the “only” wording in
+[ADR-0103 decisions 5–6](../../docs/adr/0103-the-resumed-shell-path-speaks-headless-json-rpc-from-bash.md):
+model, effort and context remain Run-wide, no custom agents or profiles are
+introduced, and the adapter remains the sole permission handler. See the
+[#1005 decision](https://github.com/bradcstevens/git-loopy/issues/1005#issuecomment-6378754787),
+[implementation](https://github.com/bradcstevens/git-loopy/issues/1005#issuecomment-6379073827),
+and [approval](https://github.com/bradcstevens/git-loopy/issues/1005#issuecomment-6379132444).
+A pre-excluded Skill generates no permission request, so the adapter fabricates
+no denial event. The handler still refuses any matching request it receives.
 The adapter accepts exact names/kinds and `skill(name)`, not Copilot's general
 permission-selector language. Entries such as `shell(git push)`, `MyMCP(tool)`,
 or wildcard selectors refuse the Run before starting a server. Use an exact
 name/kind (for example `shell` to deny all shell tools) rather than silently
 losing the restriction.
-Every refusal records `tool.permission_denied` with `request_id`, `tool_call_id`,
-`tool_name`, and its reason. Managed requests requiring a human are refused too.
+Every received permission request denied by the handler records
+`tool.permission_denied` with `request_id`, `tool_call_id`, `tool_name`, and its
+reason. Managed requests requiring a human are refused too.
 
 The adapter's deadline covers session creation and work, not just the wait for a
 reply. An overrun sends `session.abort` and attempts a bounded detach. An
