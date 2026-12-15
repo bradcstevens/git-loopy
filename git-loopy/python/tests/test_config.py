@@ -166,7 +166,7 @@ def test_run_config_routing_copies_input_not_aliased() -> None:
 
 
 def test_supported_models_matrix_covers_pinned_catalog_and_compatibility_ids() -> None:
-    """Pin CLI 1.0.98's observed capabilities without dropping compatibility IDs."""
+    """Pin CLI 1.0.112's observed capabilities without dropping compatibility IDs."""
     from git_loopy.config import (
         MODEL_REASONING_EFFORTS,
         REASONING_EFFORTS,
@@ -226,6 +226,14 @@ def test_supported_models_matrix_covers_pinned_catalog_and_compatibility_ids() -
         "mai-code-1.1-flash": frozenset({"low", "medium", "high"}),
         "mai-code-2-flash": frozenset({"low", "medium", "high", "xhigh", "max"}),
         "mai-code-1-flash-picker": frozenset({"low", "medium", "high"}),
+        "gpt-6.1-terra": frozenset({"low", "medium", "high", "xhigh", "max"}),
+        "gemini-4-carbon": frozenset({"low", "medium", "high"}),
+        "gemini-4-argon": frozenset({"low", "medium", "high"}),
+        "gemini-4-hydrogen": frozenset({"low", "medium", "high"}),
+        "gemini-4-neon": frozenset({"low", "medium", "high"}),
+        "gpt-6.2-astra": frozenset({"low", "medium", "high", "xhigh", "max"}),
+        "gpt-6.2-sol": frozenset({"low", "medium", "high", "xhigh", "max"}),
+        "mai-code-2": frozenset({"low", "medium", "high", "xhigh", "max"}),
     }
 
     assert tuple(MODEL_REASONING_EFFORTS) == tuple(expected)
@@ -235,21 +243,46 @@ def test_supported_models_matrix_covers_pinned_catalog_and_compatibility_ids() -
         assert efforts <= REASONING_EFFORTS, model
 
 
-def test_mai_code_2_flash_accepts_max_but_not_long_context() -> None:
+@pytest.mark.parametrize("model", ["mai-code-2-flash", "mai-code-2"])
+def test_mai_code_2_accepts_max_but_not_long_context(model: str) -> None:
     from git_loopy.config import (
         ContextTierGateWarning,
         gate_context_tier,
         gate_reasoning_effort,
     )
 
-    gated = gate_reasoning_effort("mai-code-2-flash", "max")
+    gated = gate_reasoning_effort(model, "max")
     assert (gated.model, gated.effort, gated.warning) == (
-        "mai-code-2-flash", "max", None,
+        model, "max", None,
     )
-    assert gate_context_tier("mai-code-2-flash", "default") == ("default", None)
-    assert gate_context_tier("mai-code-2-flash", "long_context") == (
+    assert gate_context_tier(model, "default") == ("default", None)
+    assert gate_context_tier(model, "long_context") == (
         "default", ContextTierGateWarning.UNSUPPORTED_CONTEXT_TIER,
     )
+
+
+@pytest.mark.parametrize(
+    ("model", "effort", "context_tier", "expected_tier"),
+    [
+        ("gemini-4-carbon", "high", "long_context", "long_context"),
+        ("gemini-4-argon", "high", "long_context", "long_context"),
+        ("gemini-4-neon", "high", "long_context", "long_context"),
+        ("gemini-4-hydrogen", "high", "long_context", "default"),
+        ("gpt-6.1-terra", "max", "long_context", "long_context"),
+        ("gpt-6.2-astra", "max", "long_context", "long_context"),
+        ("gpt-6.2-sol", "max", "long_context", "long_context"),
+    ],
+)
+def test_new_pinned_models_gate_observed_efforts_and_context(
+    model: str, effort: str, context_tier: str, expected_tier: str,
+) -> None:
+    from git_loopy.config import gate_context_tier, gate_reasoning_effort
+
+    gated = gate_reasoning_effort(model, effort)
+    assert (gated.model, gated.effort, gated.warning) == (model, effort, None)
+    tier, warning = gate_context_tier(model, context_tier)
+    assert tier == expected_tier
+    assert (warning is not None) == (context_tier != expected_tier)
 
 
 @pytest.mark.parametrize(
@@ -275,20 +308,20 @@ def test_recommended_routing_is_the_locked_core() -> None:
     surfaces present. ``bugfix`` is the seventh key (#294) and is **appended**,
     so the original six keep the sequence the guided walk shipped with.
 
-    These are ADR-0048's 2026-10-12 evidence-calibrated values. Review stays
-    on Anthropic, implementation/test on OpenAI, and no row spends the ``max``
+    These are ADR-0048's 2026-11-06 speed-first values. Review stays on
+    Anthropic, every other row on OpenAI, and no row spends the ``max``
     escalation rung.
     """
     from git_loopy.config import RECOMMENDED_ROUTING
 
     assert dict(RECOMMENDED_ROUTING) == {
-        "planning": ("claude-opus-5.5", "medium"),
-        "review": ("claude-opus-5.5", "medium"),
-        "implementation": ("gpt-6-astra", "medium"),
-        "test": ("gpt-6-astra", "medium"),
-        "docs": ("claude-sonnet-5.5", "medium"),
-        "chore": ("claude-sonnet-5.5", "low"),
-        "bugfix": ("claude-opus-5.5", "medium"),
+        "planning": ("gpt-6-astra", "medium"),
+        "review": ("claude-opus-5.5", "high"),
+        "implementation": ("gpt-6.1-sol", "medium"),
+        "test": ("gpt-6.1-sol", "medium"),
+        "docs": ("gpt-6-astra", "low"),
+        "chore": ("gpt-6.1-sol", "low"),
+        "bugfix": ("gpt-6-astra", "medium"),
     }
     # Ladder order is load-bearing: the guided walk presents the core in this
     # sequence, so a plain set/dict-equality check is not enough.
@@ -346,13 +379,13 @@ def test_recommended_routing_pairs_are_valid_against_the_roster() -> None:
 @pytest.mark.parametrize(
     ("task_type", "model", "effort"),
     [
-        ("planning", "claude-opus-5.5", "medium"),
-        ("review", "claude-opus-5.5", "medium"),
-        ("implementation", "gpt-6-astra", "medium"),
-        ("test", "gpt-6-astra", "medium"),
-        ("docs", "claude-sonnet-5.5", "medium"),
-        ("chore", "claude-sonnet-5.5", "low"),
-        ("bugfix", "claude-opus-5.5", "medium"),
+        ("planning", "gpt-6-astra", "medium"),
+        ("review", "claude-opus-5.5", "high"),
+        ("implementation", "gpt-6.1-sol", "medium"),
+        ("test", "gpt-6.1-sol", "medium"),
+        ("docs", "gpt-6-astra", "low"),
+        ("chore", "gpt-6.1-sol", "low"),
+        ("bugfix", "gpt-6-astra", "medium"),
     ],
 )
 def test_recommended_routes_resolve_with_explicit_long_context(
@@ -507,12 +540,12 @@ def test_the_tracked_project_config_preserves_all_task_type_routes(
     ).run
 
     assert dict(run.routing) == {
-        "planning": ("claude-opus-5.5", "medium"),
-        "review": ("claude-opus-5.5", "medium"),
-        "implementation": ("gpt-6-astra", "medium"),
-        "test": ("gpt-6-astra", "medium"),
-        "docs": ("claude-sonnet-5.5", "medium"),
-        "chore": ("claude-sonnet-5.5", "low"),
-        "bugfix": ("claude-opus-5.5", "medium"),
+        "planning": ("gpt-6-astra", "medium"),
+        "review": ("claude-opus-5.5", "high"),
+        "implementation": ("gpt-6.1-sol", "medium"),
+        "test": ("gpt-6.1-sol", "medium"),
+        "docs": ("gpt-6-astra", "low"),
+        "chore": ("gpt-6.1-sol", "low"),
+        "bugfix": ("gpt-6-astra", "medium"),
     }
     assert warnings == []

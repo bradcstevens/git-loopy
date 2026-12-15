@@ -32,11 +32,11 @@ These are not Required Skills. Use them only when your profile exposes them, the
 
 - `/pr` — writes a pull-request body for the bound work; it does not authorize creating, merging, or closing a PR.
 
-# SKILLS NOT TO INVOKE
+# RELEASE ASSESSMENT
 
-A Run has no Release assessment service. Do not invoke `/release-assessment`,
-even if an operator enables it in the Skill policy. It belongs to the Loop
-engineer's advisory conversation in Copilot App, outside Runs.
+A Run has no Release assessment service, even if an operator enables it.
+Assessment belongs to the Loop engineer's advisory conversation in Copilot App,
+outside Runs.
 
 # EXPLORATION
 

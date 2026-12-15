@@ -86,7 +86,7 @@ options, same-name agent refusals, and the open-world harness boundary.
 
 This skill is the first thing to run in Copilot CLI for any new project, **before** any of the other planning or implementation skills. It does two things:
 
-1. **Populates the `## Agent skills` block at the bottom of `AGENTS.md`** with concrete pointers to the per-repo config below.
+1. **Updates the `## Agent skills` block** in the selected harness instructions with concrete pointers to the per-repo config below.
 2. **Writes `docs/agents/{issue-tracker,triage-labels,domain}.md`** — the per-repo config files that `/wayfinder`, `/to-spec`, `/to-tickets`, `/triage`, `/diagnosing-bugs`, `/tdd`, and `/codebase-design` read to learn which issue tracker, label vocabulary, and context layout this project uses.
 
 The skill walks you through three decisions one at a time:
@@ -105,13 +105,15 @@ If `/wayfinder`, `/to-spec`, `/to-tickets`, `/triage`, `/diagnosing-bugs`,
 
 ### Re-running it
 
-`/setup-git-loopy-skills` is idempotent. Re-run it whenever you want to:
+Re-run `/setup-git-loopy-skills` to preview a configuration change when you want to:
 
 - Switch issue trackers (GitHub → GitLab → local markdown → other).
 - Rename triage labels (e.g., to match a label scheme your repo already has).
 - Move from single-context to multi-context (or vice versa).
 
-It edits the existing `## Agent skills` block in place and rewrites `docs/agents/*.md`. Your hand-edits inside `docs/agents/*.md` are preserved when possible, but if you've done substantial customization there, diff before accepting the rewrite.
+Review the proposed edits to the existing block and `docs/agents/*.md` before
+approving them. Catalog repair and completion hooks are separate from
+[tracker setup](skills-setup.md#part-2--configure-this-repo-with-setup-git-loopy-skills).
 
 ### Auto-bootstrap behavior
 
@@ -335,6 +337,33 @@ You do not need to tune this to be safe. Expiry is an optimisation, not the safe
 mechanism: before every push, comment, label write and issue close, a run re-reads
 its own Lease and abandons the issue if it no longer holds it. A Lease taken from a
 run that was merely slow therefore costs duplicated *effort*, never corrupted state.
+
+### When a Lease cannot be taken
+
+Pickup distinguishes two failures in Serial mode and Lanes. The skip reason,
+per-candidate warning and Unread Pin notice carry the same wording and useful cause:
+
+- **`Lease could not be taken (remote unreadable)`** means observing the Lease ref
+  failed. Check `gh auth status`, the host's network path to the tracker and `origin`,
+  and whether blockers live in repositories the token can see.
+- **`Lease write was refused`** means creating the local Lease record or pushing it
+  failed, not that the remote could not be read. Follow the quoted cause. For a push
+  refusal, check client-side push hooks (including `core.hooksPath`), push permission,
+  and rulesets affecting `refs/heads/git-loopy/leases/*`. A local record-creation
+  failure instead needs the local Git/storage problem in its cause repaired.
+
+The cause is the last nonempty line of failure output other than Git's generic
+`failed to push some refs` trailer. If no useful line was reported, the diagnostic
+still names the phase without inventing a cause. When Pickup binds nothing, the
+terminal ERROR groups unresolved candidates by phase, listing their issue numbers
+and one example cause per group; mixed failures retain both groups and their remedies.
+Other unresolved Readiness reads remain separately represented.
+
+These failures leave candidates unresolved: an unbound Pickup ends
+`preflight_failed`, never successful exhaustion. An Unread Pin keeps its existing
+hold/probe behavior, with `lease` as the notice's read category even when the failed
+phase was a write. Reporting does not change contention, fencing, retries, renewal,
+or release. Recognized permanent refusals retain the special handling below.
 
 ### When Leases are off
 

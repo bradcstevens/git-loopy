@@ -279,6 +279,35 @@ removed, and defaults and recommended routes do not change. The fixture's own
 revision advances to `4`; its shape and the Wrapper contract are unchanged.
 The SDK 1.0.17 record above is historical evidence, not the current pin.
 
+## Corporate-compatible upgrade record: SDK 1.0.35 stable
+
+On 2026-12-12 `python -m git_loopy.sdk_feed` reported stable SDK 1.0.35
+as the latest stable release on the Microsoft corporate feed. This upgrade
+replaces 1.0.22 with that published wheel, whose injected
+`CLI_VERSION = "1.0.112"` moves both roster stamps. Only the SDK package
+changes in the corporate-backed lockfile; all other dependency entries remain
+byte-for-byte unchanged.
+
+The authenticated live listing used CLI 1.0.112 from the corporate npm feed,
+with `COPILOT_AUTO_UPDATE=false`; the server confirmed version 1.0.112 and
+protocol 3. It returned 26 distinct ids (25 concrete models plus `auto`).
+Eight newly observed models join the fallback: `gpt-6.1-terra`,
+`gpt-6.2-astra`, `gpt-6.2-sol`, and `mai-code-2` accept `low` through `max`;
+`gemini-4-carbon`, `gemini-4-argon`, `gemini-4-hydrogen`, and `gemini-4-neon`
+accept `low`, `medium`, and `high`. The capture reports default-only context
+for `mai-code-2` and `gemini-4-hydrogen`; the other six additions report both
+default and long context. All previously observed effort rows are unchanged.
+
+The now-unlisted `gpt-5.6-terra` retains its compatibility efforts but loses
+its unverified context-tier claim. Sixteen compatibility-only effort rows
+remain; no model id, saved choice, default, or recommended route is removed
+or changed. The fixture's own revision advances to `5`, without changing its
+shape or the Wrapper contract. The SDK adds the `mcp` Skill source; the existing
+metadata-only discovery seam normalizes it to `custom`, like `sdk`, never to
+trusted `builtin`. Pathless provider Skills still require a filesystem-backed
+installed winner before isolated Run exposure. No new discovery seam is needed.
+The SDK 1.0.22 record above is historical evidence, not the current pin.
+
 ## Amendment: the roster follows the harness you are running
 
 The stamped fixture bounded more than it was meant to. `cli_version` records

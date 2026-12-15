@@ -150,6 +150,14 @@ MODEL_REASONING_EFFORTS: dict[str, frozenset[str]] = {
     "mai-code-1.1-flash": frozenset({"low", "medium", "high"}),
     "mai-code-2-flash": frozenset({"low", "medium", "high", "xhigh", "max"}),
     "mai-code-1-flash-picker": frozenset({"low", "medium", "high"}),
+    "gpt-6.1-terra": frozenset({"low", "medium", "high", "xhigh", "max"}),
+    "gemini-4-carbon": frozenset({"low", "medium", "high"}),
+    "gemini-4-argon": frozenset({"low", "medium", "high"}),
+    "gemini-4-hydrogen": frozenset({"low", "medium", "high"}),
+    "gemini-4-neon": frozenset({"low", "medium", "high"}),
+    "gpt-6.2-astra": frozenset({"low", "medium", "high", "xhigh", "max"}),
+    "gpt-6.2-sol": frozenset({"low", "medium", "high", "xhigh", "max"}),
+    "mai-code-2": frozenset({"low", "medium", "high", "xhigh", "max"}),
 }
 
 #: The Copilot CLI version used to refresh the observed rows in
@@ -166,7 +174,7 @@ MODEL_REASONING_EFFORTS: dict[str, frozenset[str]] = {
 #: differs from the CLI the SDK actually spawns, every gate verdict in the Run
 #: was reached against a description of some *other* binary, and the divergence
 #: is what the **Run readback** reports at Run start.
-MODEL_ROSTER_CLI_VERSION = "1.0.98"
+MODEL_ROSTER_CLI_VERSION = "1.0.112"
 
 #: The model ids the kit officially supports (the keys of
 #: :data:`MODEL_REASONING_EFFORTS`). :mod:`git_loopy.cli` uses this to
@@ -207,7 +215,7 @@ DEFAULT_CONTEXT_TIER = "default"
 #: "unknown": the tier passes through untouched, exactly as an off-roster model
 #: keeps its effort, because the live Copilot CLI is the authority.
 #:
-#: Captured from the SDK-pinned CLI 1.0.98 on 2026-10-22 (ADR-0019), not
+#: Captured from the SDK-pinned CLI 1.0.112 on 2026-12-12 (ADR-0019), not
 #: inferred from a model's maximum window. ``auto`` is model-dependent.
 #: Compatibility-only models have no tier row: their earlier effort data does
 #: not establish current tier support.
@@ -216,7 +224,6 @@ MODEL_CONTEXT_TIERS: dict[str, frozenset[str]] = {
     "claude-haiku-4.5": frozenset({"default"}),
     "gpt-5.6-sol": frozenset({"default", "long_context"}),
     "gpt-5.6-sol-fast": frozenset({"default", "long_context"}),
-    "gpt-5.6-terra": frozenset({"default", "long_context"}),
     "gpt-5.6-luna": frozenset({"default", "long_context"}),
     "gpt-5.3-codex": frozenset({"default"}),
     "mai-code-1.1-flash": frozenset({"default"}),
@@ -230,6 +237,14 @@ MODEL_CONTEXT_TIERS: dict[str, frozenset[str]] = {
     "grok-4.7": frozenset({"default", "long_context"}),
     "claude-opus-5.5": frozenset({"default", "long_context"}),
     "gpt-6-astra": frozenset({"default", "long_context"}),
+    "gpt-6.1-terra": frozenset({"default", "long_context"}),
+    "gemini-4-carbon": frozenset({"default", "long_context"}),
+    "gemini-4-argon": frozenset({"default", "long_context"}),
+    "gemini-4-hydrogen": frozenset({"default"}),
+    "gemini-4-neon": frozenset({"default", "long_context"}),
+    "gpt-6.2-astra": frozenset({"default", "long_context"}),
+    "gpt-6.2-sol": frozenset({"default", "long_context"}),
+    "mai-code-2": frozenset({"default"}),
 }
 
 #: The seven permitted ``task-type`` -> ``(model, effort)`` routes
@@ -243,19 +258,21 @@ MODEL_CONTEXT_TIERS: dict[str, frozenset[str]] = {
 #: ==================  ====================  ========
 #: task-type key       Model                 Effort
 #: ==================  ====================  ========
-#: ``planning``        ``claude-opus-5.5``   ``medium``
-#: ``review``          ``claude-opus-5.5``   ``medium``
-#: ``implementation``  ``gpt-6-astra``       ``medium``
-#: ``test``            ``gpt-6-astra``       ``medium``
-#: ``docs``            ``claude-sonnet-5.5`` ``medium``
-#: ``chore``           ``claude-sonnet-5.5`` ``low``
-#: ``bugfix``          ``claude-opus-5.5``   ``medium``
+#: ``planning``        ``gpt-6-astra``       ``medium``
+#: ``review``          ``claude-opus-5.5``   ``high``
+#: ``implementation``  ``gpt-6.1-sol``       ``medium``
+#: ``test``            ``gpt-6.1-sol``       ``medium``
+#: ``docs``            ``gpt-6-astra``       ``low``
+#: ``chore``           ``gpt-6.1-sol``       ``low``
+#: ``bugfix``          ``gpt-6-astra``       ``medium``
 #: ==================  ====================  ========
 #:
-#: **Provenance.** The maintainer's evidence-calibrated retune of
-#: **2026-10-12**, recorded in ADR-0048, supersedes the 2026-10-09
-#: quality-first values. Availability, efforts and tiers were verified against
-#: the SDK-pinned harness (CLI 1.0.92-4); model quality rests on public
+#: **Provenance.** The maintainer's speed-first retune of **2026-11-06**,
+#: recorded in ADR-0048, supersedes the 2026-10-12 evidence-calibrated values.
+#: Each row is the fastest pair inside its Task type's Intelligence Index band,
+#: scored by ``/model-scorecard`` with time to first answer token ranked first
+#: and task-fit success second. Availability, efforts and tiers were verified
+#: against the SDK-pinned harness (CLI 1.0.98); model quality rests on public
 #: leaderboard evidence, not a routing measurement. Every chosen model supports
 #: the authored preset's ``long_context`` tier.
 #:
@@ -272,20 +289,20 @@ MODEL_CONTEXT_TIERS: dict[str, frozenset[str]] = {
 #:   ``supported_efforts`` filter, and ``tests/test_config.py``'s uniform
 #:   gates-clean assertion.
 #: * **Review stays cross-vendor from the code-writing rows.** ``review`` is
-#:   Anthropic while ``implementation`` and ``test`` are OpenAI, and ``review``
-#:   is never ``gpt-5.6-sol`` (ADR-0035's exclusion from a write-capable review
-#:   Lane). Since the 2026-10-12 retune ``docs``, ``planning`` and ``bugfix``
-#:   share review's vendor, a cost ADR-0048 records. No vendor map or
-#:   cross-entry mechanism enforces either property.
+#:   Anthropic while every other row is OpenAI, and ``review`` is never
+#:   ``gpt-5.6-sol`` (ADR-0035's exclusion from a write-capable review Lane).
+#:   The 2026-11-06 retune restores the property for ``docs``, ``planning`` and
+#:   ``bugfix``, which the 2026-10-12 retune had given review's vendor. No vendor
+#:   map or cross-entry mechanism enforces either property.
 RECOMMENDED_ROUTING: Mapping[str, tuple[str, str]] = MappingProxyType(
     {
-        "planning": ("claude-opus-5.5", "medium"),
-        "review": ("claude-opus-5.5", "medium"),
-        "implementation": ("gpt-6-astra", "medium"),
-        "test": ("gpt-6-astra", "medium"),
-        "docs": ("claude-sonnet-5.5", "medium"),
-        "chore": ("claude-sonnet-5.5", "low"),
-        "bugfix": ("claude-opus-5.5", "medium"),
+        "planning": ("gpt-6-astra", "medium"),
+        "review": ("claude-opus-5.5", "high"),
+        "implementation": ("gpt-6.1-sol", "medium"),
+        "test": ("gpt-6.1-sol", "medium"),
+        "docs": ("gpt-6-astra", "low"),
+        "chore": ("gpt-6.1-sol", "low"),
+        "bugfix": ("gpt-6-astra", "medium"),
     }
 )
 

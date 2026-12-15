@@ -94,14 +94,17 @@ seams, and explicit exclusions.
 
 The spec is the destination. `GLOSSARY.md` supplies the shared language and ADRs
 record consequential decisions; the spec says what this effort must make true.
+Keep it out of the execution Pool and use its published reference for planning.
 
 ### 4. Create the route with the Planner
 
-In the current source, run `git-loopy plan <planning-document>` to launch the
-named Planner in your interactive Copilot CLI. It invokes
+In the current source, run `git-loopy plan <spec>` from the configured repository
+with that reference. It launches the named Planner in your interactive Copilot
+CLI, independently of completion hooks, and invokes
 [`/to-tickets`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/to-tickets)
-to turn the spec into dependency-aware tracer bullets. With v0.11.2, invoke
-`/to-tickets` directly in Copilot. Each ticket should:
+to draft a graph for approval before publishing tickets. If the launch fails,
+fix the reported blocker rather than publishing through another path. With
+v0.11.2, invoke `/to-tickets` directly in Copilot. Each ticket should:
 
 - deliver a narrow but complete path through every affected layer;
 - be independently demonstrable or verifiable;
@@ -209,17 +212,16 @@ gate again. Autonomous execution does not outsource accountability.
 
 ## Where `/implement` fits
 
-The reference skills workflow ends an interactive path with
-[`/implement`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/implement), which drives one
-human-selected spec or ticket through `/tdd`, `/code-review`, and commit. Use it
-when a person is staying in the session and choosing the work directly.
+A human invokes [`/implement`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/implement)
+on a selected spec or ticket. It uses `/tdd` at agreed seams, validates and
+commits to the current branch, and runs `/code-review` against the starting
+point. An active merge, rebase, or cherry-pick conflict can also be handed to
+`/implement`; review the resolved head before publication.
 
-It also resolves diverged branches and merge/rebase conflicts, then closes with
-`/code-review` of the resolved head. A Run uses that conflict-resolution path
-only for its bound PR; it does not nest general implementation orchestration.
-For a whole spec's ticket graph, `/implement-spec` coordinates implementers on
-one integration branch outside the Run. `/pr` supplies pull-request body writing,
-and `/retro` is a user-invoked retrospective on a coding session.
+When ready to publish, invoke `/push` separately. It uses `/pr` for a pull
+request body when needed and leaves the merge decision to a human. For a
+whole spec's ticket graph, `/implement-spec` coordinates implementers on one
+integration branch outside the Run. `/retro` is a user-invoked retrospective.
 
 git-loopy is the autonomous execution path. Its prompt performs the equivalent
 orchestration one Active issue per Iteration, while deliberately leaving
