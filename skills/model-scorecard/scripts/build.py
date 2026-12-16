@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from score import validate_constraints
 
 
 def main() -> int:
@@ -22,6 +23,7 @@ def main() -> int:
     parser.add_argument("--run-dir", type=Path, help="reuse recorded inputs without service calls")
     parser.add_argument("--output-dir", type=Path, help="private staging directory outside all managed targets")
     parser.add_argument("--browser-evidence", type=Path)
+    parser.add_argument("--role-constraints", type=Path, help="dated recorded runtime access/escalation rules")
     parser.add_argument("--leaderboard-url", help="dataset page; defaults to the Artificial Analysis leaderboard")
     parser.add_argument("--preview", "--report-only", action="store_true", dest="preview")
     args = parser.parse_args()
@@ -32,8 +34,9 @@ def main() -> int:
     profiles = skills_repo / "skills/model-scorecard/profiles.json"
     sdk_project = git_loopy / "git-loopy/python"
     preview = args.preview or args.mode == "report-only"
-    if not (skills_repo / ".git").exists() or not sync_script.is_file() or not profiles.is_file():
-        parser.error("pass --skills-repo with a git-loopy-skills checkout containing the shared writer and profiles")
+    if (not (skills_repo / ".git").exists() or not sync_script.is_file() or not profiles.is_file()
+            or not (profiles.parent / "scripts/list_models.py").is_file()):
+        parser.error("pass --skills-repo with a git-loopy-skills checkout containing the shared writer, inventory validator and profiles")
     if not (git_loopy / ".git").exists() or not (sdk_project / "pyproject.toml").is_file():
         parser.error("missing git-loopy checkout or git-loopy/python/pyproject.toml; pass --git-loopy")
     if args.main_model == "auto" or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]*", args.main_model):
@@ -46,13 +49,14 @@ def main() -> int:
     if any(output.is_relative_to(target) for target in managed):
         parser.error("staging must be outside the skills checkout, git-loopy checkout and installed skill")
     filenames = ("scorecard.md", "skill-headers.json", "leaderboard.json",
-                 "models-copilot.json", "models-git-loopy.json", "working-sets.json")
+                 "models-copilot.json", "models-git-loopy.json", "working-sets.json", "role-constraints.json")
     if any((output / name).is_symlink() for name in filenames):
         parser.error("staging files must not be symlinks; choose an independent output directory outside managed targets")
     if args.run_dir:
         inputs = args.run_dir.expanduser().resolve()
         if not all((inputs / name).is_file() for name in filenames[2:]):
-            parser.error("--run-dir needs leaderboard.json, models-copilot.json, models-git-loopy.json and working-sets.json")
+            parser.error("--run-dir needs leaderboard.json, models-copilot.json, models-git-loopy.json, "
+                         "working-sets.json and role-constraints.json")
     else:
         inputs = output
         if any((output / name).exists() for name in filenames):
@@ -61,12 +65,20 @@ def main() -> int:
             parser.error("prepare git-loopy/python/.venv and uv without changing dependency versions or package feeds")
         if not args.browser_evidence:
             parser.error("completed browser verification required; see references/browser-verification.md")
+        if not args.role_constraints or not args.role_constraints.is_file():
+            parser.error("fresh capture requires --role-constraints with dated runtime access/escalation evidence")
         try:
             browser = json.loads(args.browser_evidence.read_text())
             if browser.get("source") != "browser" or browser.get("status") != "completed":
                 raise ValueError("browser observation is incomplete")
         except (OSError, ValueError, AttributeError) as error:
             parser.error(f"completed browser verification required: {error}; see references/browser-verification.md")
+    try:
+        constraint_data = json.loads((inputs / "role-constraints.json" if args.run_dir
+                                      else args.role_constraints).read_text())
+        validate_constraints(constraint_data, json.loads(profiles.read_text()))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        parser.error(f"role constraints not verified: {error}; record current runtime access/escalation rules")
     report = skills_repo / "skills/model-scorecard/references/scorecard.md"
     if report.is_symlink() or not report.resolve().is_relative_to(skills_repo):
         parser.error("scorecard reference escapes the intended checkout")
@@ -83,6 +95,7 @@ def main() -> int:
         output.mkdir(parents=True, exist_ok=True, mode=0o700)
         print(f"run dir: {output}", flush=True)
         if not args.run_dir:
+            shutil.copyfile(args.role_constraints, output / "role-constraints.json")
             print("== inventory harnesses (one authenticated observation per harness)", flush=True)
             for harness, filename in (("copilot-cli", "models-copilot.json"), ("sdk", "models-git-loopy.json")):
                 run("uv", "run", "--project", sdk_project, "--no-sync", "python",

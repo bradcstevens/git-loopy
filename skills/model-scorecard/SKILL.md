@@ -21,7 +21,7 @@ and 1–100 fit score per role, with alternatives and proposed skill sizing.
 
 Neither mode changes runtime settings, the active session, or unrelated edits.
 
-[`profiles.json`](profiles.json) holds each role's Intelligence Index band, benchmarks, working-set estimate and constraints, the ranked fields whose order sets the score weights, and the `skills` map that assigns each skill the role whose work it is. Retune there; the scorecard and [`references/skill-headers.json`](references/skill-headers.json) are regenerated output.
+[`profiles.json`](profiles.json) is the authoritative scoring policy: each role's existing Intelligence Index band supplies its minimum quality floor; its own `priorities` order sets the score weights. It also holds benchmarks, working-set estimates, effort/diversity constraints and the `skills` map. These bands are heuristics, not measured success-rate thresholds. Do not invent new floors from the latest leaderboard. The scorecard and [`references/skill-headers.json`](references/skill-headers.json) are regenerated output.
 
 ## 1. Prepare
 
@@ -31,6 +31,14 @@ its Run logs and `config.toml` feed the scorecard.
 
 Resolve the git-loopy-skills checkout too. The build defaults to the repository containing this skill (following symlinks); an independently installed copy must receive `--skills-repo <checkout>`. It must contain `skills/set-task-models/sync_skill_headers.py` and the scorecard profiles. Preserve unrelated edits and inspect the target skill headers and agents before running.
 The target checkout supplies the role profiles and the shared projection rule.
+
+Record current runtime role access and escalation rules in `role-constraints.json`.
+Record the reader/revision in `source`, an ISO UTC `captured_at`, `schema_version: 1`,
+and `roles.<role-id>.allowed`: exact `{model, effort, context}` triples permitted
+for each role in the target profiles. Use `none` for no effort control and
+`default` or `long_context` for context. An empty list means no permitted choice.
+Do not infer role access from the model listing alone. This record and the
+authenticated harness observations must be no more than 24 hours old.
 
 Resolve the current main session's concrete model ID for the rubber-duck role's vendor-diversity constraint. Pass it with `--main-model`; a persisted setting can differ from this session, and `auto` is not a concrete model. If the ID is unavailable, ask before the live capture.
 
@@ -55,10 +63,12 @@ For recorded inputs, no browser setup, inventory calls or measurement is needed:
 ```
 
 The run must contain `leaderboard.json`, `models-copilot.json`,
-`models-git-loopy.json` and `working-sets.json`. Every comparison rechecks the
+`models-git-loopy.json`, `working-sets.json` and `role-constraints.json`. Every comparison rechecks the
 recorded browser rows against the dataset: completed verification, at least
 five **distinct** matching visible models, and **zero conflicts**. Saved success
-counts alone are insufficient. Replaying a run does not reauthenticate it or
+counts alone are insufficient. The scorer also checks recorded harness identity,
+account authentication, observation time, raw capabilities and normalized
+capabilities; a filename is not harness provenance. Replaying a run does not reauthenticate it or
 establish that its recorded account capabilities are still current.
 
 Only when fresh capture is needed, follow
@@ -69,7 +79,8 @@ HTML comparison is not browser verification. Then run:
 "<skill-dir>/scripts/build.sh" report-only \
   --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
   --main-model "<main-session-model-id>" \
-  --output-dir "<new-private-output>" --browser-evidence "<completed-browser.json>"
+  --output-dir "<new-private-output>" --browser-evidence "<completed-browser.json>" \
+  --role-constraints "<current-role-constraints.json>"
 ```
 
 The build captures one authenticated observation for each harness: installed
@@ -78,6 +89,22 @@ observation throughout the run. Local session and Run logs supply p95 working
 sets; below five observations, sizing uses the role's working set and identifies
 profile estimates. The scorer and projection use the target checkout's shared
 fitting rule.
+
+Eligibility, recorded role constraints, effort restrictions, reviewer diversity
+and minimum quality apply before normalization or speed scoring. Commands and
+exploration favor low-latency faithful completion; planning, implementation and
+review favor task success. An empty qualifying pool stops publication.
+Skills must also qualify in the installed CLI; SDK availability cannot establish
+skill eligibility. A common supported alternative can differ from a runtime pick.
+
+The comparison uses current runtime settings as role incumbents, otherwise
+unambiguous saved effective role picks. Each skill uses its own saved incumbent.
+Keep a qualifying incumbent when rounded scores tie, missing/proxy evidence
+bounds overlap, or recorded measurement conditions differ. Never keep an
+ineligible incumbent. These sensitivity bounds are not statistical confidence
+intervals; missing data is neutral, not zero. Label estimates, proxies,
+incomparable conditions and above-band alternatives. Public leaderboard evidence
+is not local measured performance or a multi-lineage routing decision.
 
 Omit `report-only` for an authorized refresh. `--preview` and `--report-only`
 remain helper aliases. `--output-dir` can separate new outputs from recorded
@@ -103,6 +130,7 @@ refresh). Compare current and proposed choices. Report:
 - the subagent, git-loopy and skill tables, with every change since the last scorecard;
 - each skill and agent changed by the projection (**Now** in the scorecard records the pre-application header);
 - each pick flagged `outside band` or `II estimated`, and every coverage gap;
+- each role's priorities, alternatives, missing/proxy evidence and the reason its incumbent changed or stayed;
 - each role whose working set came from a profile estimate rather than local runs.
 - unmet prompt demand and every unapplied change, including all runtime settings.
 
