@@ -4,7 +4,7 @@
 import argparse
 import json
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 BUILTINS = {
@@ -84,7 +84,8 @@ def validate(manifest, now):
     text(inventory.get("source"), "inventory.source")
     fresh(inventory.get("observed_at"), "inventory.observed_at", now)
     builtins = strings(inventory.get("builtin_agents"), "inventory.builtin_agents")
-    require(BUILTINS <= builtins, "inventory is missing a required built-in")
+    if "routing_version" not in root:
+        require(BUILTINS <= builtins, "inventory is missing a required built-in")
     models = object_value(inventory.get("models"), "inventory.models")
     eligible = set()
     for model, raw in models.items():
@@ -148,10 +149,12 @@ def validate(manifest, now):
         require("effort" in profile, f"{profile_id}.effort is required (null for no control)")
         effort = profile["effort"]
         allowed = models[model]["efforts"]
-        require((isinstance(effort, str) and effort in allowed) if allowed else effort is None,
-                f"{profile_id} selects unsupported effort")
+        if "routing_version" not in root:
+            require((isinstance(effort, str) and effort in allowed) if allowed else effort is None,
+                    f"{profile_id} selects unsupported effort")
         context = text(profile.get("context"), f"{profile_id}.context")
-        require(context in models[model]["context_tiers"], f"{profile_id} selects unsupported context")
+        require(context in (CONTEXTS if "routing_version" in root else models[model]["context_tiers"]),
+                f"{profile_id} selects unsupported context")
         citations = strings(profile.get("evidence"), f"{profile_id}.evidence")
         for citation in citations:
             require(citation in evidence, f"{profile_id} cites unknown evidence: {citation}")
@@ -190,8 +193,115 @@ def validate(manifest, now):
         recorded.append(members)
     for required in SHARED_ROLES:
         require(any(required <= group for group in recorded), "a required shared role group is missing")
+    if "routing_version" in root:
+        validate_routing(root, roles, recorded, now)
     return {"status": "valid", "profiles": len(profiles),
             "copilot_builtins": len(builtins), "git_loopy_task_types": len(TASK_TYPES)}
+
+
+def triple(value):
+    return value["model"], value["effort"], value["context"]
+
+
+def validate_routing(root, roles, groups, now):
+    """Additional research contract; legacy manifests keep their original interface."""
+    require(root.get("routing_version") == 1, "routing_version must be 1")
+    require(root.get("status", "research-complete") == "research-complete" and not root.get("blockers"),
+            "blocked research is not an eligible decision; resolve its findings and create a new run")
+    require(root.get("target_scope") in {"full", "runtime-only"},
+            "target_scope must be full or runtime-only, independently of reviewer selection")
+    for source, entry in root["sources"].items():
+        require("snapshot_date" in entry, f"{source}.snapshot_date must record the source date or null")
+        if entry["snapshot_date"] is not None:
+            try:
+                date.fromisoformat(entry["snapshot_date"])
+            except (TypeError, ValueError):
+                raise InvalidManifest(f"{source}.snapshot_date must be an ISO date or null") from None
+    for evidence_id, entry in root["evidence"].items():
+        if entry["kind"] != "evaluation":
+            continue
+        measurement = object_value(entry.get("measurement"), f"{evidence_id}.measurement")
+        for field in ("variant", "workload", "metric", "unit", "harness", "evaluator", "url", "excerpt"):
+            text(measurement.get(field), f"{evidence_id}.measurement.{field}")
+        for field in ("effort", "value", "sample_count", "confidence_interval", "estimated"):
+            require(field in measurement, f"{evidence_id}.measurement.{field} must be recorded or explicit null")
+    current = object_value(root.get("current"), "current")
+    require(set(current) == set(roles), "current must record every effective role, including discovered built-ins")
+    for role, entry in current.items():
+        object_value(entry, f"current.{role}")
+        for field in ("model", "context", "source"):
+            text(entry.get(field), f"current.{role}.{field}")
+        require("effort" in entry, f"current.{role}.effort must be recorded or null")
+        fresh(entry.get("observed_at"), f"current.{role}.observed_at", now)
+    findings = object_value(root.get("findings"), "findings")
+    for field in ("conflicts", "uncertainty", "review_disposition"):
+        text(findings.get(field), f"findings.{field}")
+    constraints = object_value(root.get("constraints"), "constraints")
+    require(set(constraints) == set(roles), "constraints must cover every discovered role exactly")
+    permitted = {}
+    for role in roles:
+        contract = object_value(constraints[role], f"constraints.{role}")
+        for field in ("work", "access", "escalation", "context", "context_usage"):
+            text(contract.get(field), f"{role}.{field}")
+        text(contract.get("diversity_notes"), f"{role}.diversity_notes")
+        need = contract.get("need_tokens")
+        require(type(need) is int and need >= 0, f"{role}.need_tokens must record prompt need with headroom")
+        allowed = contract.get("allowed")
+        require(isinstance(allowed, list), f"{role}.allowed must list current permitted triples")
+        harness = "copilot-cli" if role.startswith("copilot:") else "sdk"
+        observation = root["observations"][harness]
+        models = {row["id"]: row for row in observation["models"]}
+        permitted[role] = set()
+        for choice in allowed:
+            object_value(choice, f"{role}.allowed choice")
+            model, effort, context = triple(choice)
+            capability = models.get(model)
+            if not capability or not capability["selectable"]:
+                continue
+            efforts = capability["efforts"]
+            if (effort in efforts if efforts else effort is None) and context in capability["context_tiers"]:
+                permitted[role].add((model, effort, context))
+    for group in groups:
+        require(bool(set.intersection(*(permitted[role] for role in group))),
+                "no common choice for " + ", ".join(sorted(group)) +
+                "; live eligibility, effort, tier or current role constraints have an empty intersection; "
+                "refresh capabilities or resolve the unsatisfied contract")
+    for role, binding in roles.items():
+        profile = root["profiles"][binding]
+        require(triple(profile) in permitted[role],
+                f"{role}: selected profile violates live harness capabilities or current role constraints; "
+                "select a permitted shared triple")
+        harness = "copilot-cli" if role.startswith("copilot:") else "sdk"
+        capability = next(row for row in root["observations"][harness]["models"]
+                          if row["id"] == profile["model"])
+        cap = capability["tier_prompt_caps"].get(profile["context"])
+        require(type(cap) is int and cap >= constraints[role]["need_tokens"],
+                f"{role}: selected tier prompt capacity cannot fit recorded consumption and headroom; "
+                "select a supported sufficient tier or report an unmet need")
+        require("diversity" in constraints[role], f"{role}: record applicable diversity or explicit null")
+        diversity = constraints[role]["diversity"]
+        if diversity is not None:
+            object_value(diversity, f"{role}.diversity")
+            against = diversity.get("against")
+            kind = diversity.get("kind")
+            require(against in {"parent", "implementer"} and kind in {"model", "family"},
+                    f"{role}: diversity must identify actual parent/implementer and model/family")
+            actor = object_value(root.get("actors", {}).get(against), f"actual {against}")
+            text(actor.get("source"), f"actual {against}.source")
+            fresh(actor.get("observed_at"), f"actual {against}.observed_at", now)
+            actual = text(actor.get(kind), f"actual {against}.{kind}")
+            selected = profile["model"]
+            if kind == "family":
+                family = object_value(root.get("model_families", {}).get(selected), f"{selected}.family")
+                text(family.get("source"), f"{selected}.family.source")
+                selected = text(family.get("family"), f"{selected}.family")
+            require(selected.casefold() != actual.casefold(),
+                    f"{role}: reviewer diversity conflicts with actual {against}; choose a distinct {kind}")
+    mode = root["runtime"].get("context_mode")
+    require(mode in {"run-wide", "per-role"}, "runtime.context_mode must record the actual reader")
+    if mode == "run-wide":
+        tiers = {root["profiles"][binding]["context"] for binding in root["git_loopy"].values()}
+        require(len(tiers) == 1, "runtime context is run-wide; per-task tiers have no reader")
 
 
 def main():

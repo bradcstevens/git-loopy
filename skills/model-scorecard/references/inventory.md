@@ -2,7 +2,7 @@
 
 `scripts/list_models.py` is the authoritative standalone, read-only helper.
 `scripts/sync-model-inventory.py --write` at the repository root projects exact
-copies into independent consumers (currently `model-roster`); `--check` detects
+copies into independent consumers (`model-roster` and `model-routing`); `--check` detects
 drift in the helper and this contract. The helper imports no sibling skill or
 git-loopy module. Run it with the existing prepared Copilot SDK environment. It does not
 install dependencies, download a runtime, create a session, or make a model

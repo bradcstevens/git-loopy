@@ -112,6 +112,7 @@ python3 scripts/test-set-task-models.py || fail=1
 python3 scripts/test-model-scorecard.py || fail=1
 python3 scripts/sync-model-inventory.py --check || fail=1
 python3 scripts/test-model-roster.py || fail=1
+python3 scripts/test-model-routing.py || fail=1
 python3 scripts/validate-profile-roles.py || fail=1
 python3 scripts/test-profile-roles.py || fail=1
 python3 scripts/test-worktree-sessions.py || fail=1

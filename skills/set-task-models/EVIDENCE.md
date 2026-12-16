@@ -80,9 +80,10 @@ cannot become an experiment by being used as a proxy.
 | git-loopy `chore` | Maintenance changes with bounded risk | Instruction fidelity, dependency/config correctness, regression avoidance |
 | git-loopy `bugfix` | Reproduce, diagnose, repair, and regress | Bug repair and repository execution; not the same as read-only review |
 
-Inspect the live runner's contracts before using this matrix. Shared review
-profiles inherit write-safety restrictions from git-loopy even though Copilot's
-built-in reviewer is read-only. Planning is not automatically rubber-duck;
+Inspect the live runner's contracts and amended ADRs before using this matrix.
+Shared review profiles inherit the actual git-loopy role's safety restrictions;
+do not assume its current dedicated Reviewer is the historical write-capable
+review Lane. Planning is not automatically rubber-duck;
 documentation is not automatically research; maintenance is not automatically
 the command-running task agent.
 

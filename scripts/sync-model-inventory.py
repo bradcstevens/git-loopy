@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Project the authoritative inventory helper into independently installed consumers."""
+"""Project shared inventory and decision contracts into independently installed consumers."""
 
 import argparse
 from pathlib import Path
@@ -7,9 +7,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PROJECTIONS = {
     ROOT / "skills/model-scorecard/scripts/list_models.py":
-        (ROOT / "skills/model-roster/scripts/list_models.py",),
+        (ROOT / "skills/model-roster/scripts/list_models.py",
+         ROOT / "skills/model-routing/scripts/list_models.py"),
     ROOT / "skills/model-scorecard/references/inventory.md":
-        (ROOT / "skills/model-roster/references/inventory.md",),
+        (ROOT / "skills/model-roster/references/inventory.md",
+         ROOT / "skills/model-routing/references/inventory.md"),
+    ROOT / "skills/set-task-models/validate_manifest.py":
+        (ROOT / "skills/model-routing/scripts/validate_manifest.py",),
+    ROOT / "skills/set-task-models/EVIDENCE.md":
+        (ROOT / "skills/model-routing/references/evidence.md",),
 }
 
 parser = argparse.ArgumentParser(description=__doc__)
