@@ -1,5 +1,8 @@
 # Sync model roster
 
+For a read-only comparison, use [model-roster](./model-roster.md) with `audit`.
+This legacy repair entry remains operational during migration.
+
 Use `/sync-model-roster` when the SDK-pinned Copilot model roster and one
 git-loopy Config scope have drifted. It repairs the committed roster and its
 Python restatements from authenticated harness evidence before changing

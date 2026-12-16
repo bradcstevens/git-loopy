@@ -94,6 +94,7 @@ Links point to the installed procedure's source. Read only the row for the route
 | [`handoff`](../skills/handoff/SKILL.md) | Conversation and durable context pointers. | Timestamped portable document; no launch or tracker mutation. |
 | [`mermaid-diagrams`](../skills/mermaid-diagrams/SKILL.md) | Source data and a Mermaid renderer only if rendering is necessary. | Mermaid source for a document, diagram or PR. |
 | [`model-scorecard`](../skills/model-scorecard/SKILL.md) | Live leaderboard HTML, licensed harness listings, logs and the scorecard's role map. | Role picks, generated skill headers and personas; built-in settings are advice until `/set-task-models` applies them. |
+| [`model-roster`](../skills/model-roster/SKILL.md) | Explicit git-loopy source checkout, its prepared SDK environment and authenticated pinned listing; bundled inventory, no sibling skill. | Read-only drift report; no source or Config changes. |
 | [`perfect-docs`](../skills/perfect-docs/SKILL.md) | Library exports, concepts, examples and existing URLs; reads its own references by docs section. | Source-checked documentation and redirects. |
 | [`playwright-cli`](../skills/playwright-cli/SKILL.md) | The `playwright-cli` executable from `@playwright/cli`, a browser and permission to interact. | Targeted snapshots and web checks. |
 | [`research`](../skills/research/SKILL.md) | Primary sources and a fresh research agent; Microsoft reference skills for Microsoft questions. | Cited findings for `/grill-with-docs`, `/wayfinder` or the current work. |

@@ -487,6 +487,15 @@
       "need": 219281,
       "need_source": "copilot:general-purpose p95 of 254 runs"
     },
+    "model-roster": {
+      "role": "git-loopy:chore",
+      "need": 72309,
+      "need_source": "git-loopy:chore p95 of 16 runs",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
+      "tier": "default"
+    },
     "model-scorecard": {
       "role": "copilot:task",
       "model": "claude-sonnet-5.5",
