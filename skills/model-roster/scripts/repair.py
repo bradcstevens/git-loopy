@@ -384,9 +384,13 @@ async def run(source, args):
         inherited = {key: value for key, value in baseline_values.items() if value not in ("None", "")}
         # Scope inheritance is validated without environment overrides. Values
         # saved in the selected scope take precedence over a reader's legacy gates.
-        inherited.update(table(before[global_path][0]))
+        saved = table(before[global_path][0])
         if args.scope == "project":
-            inherited.update(table(before[project_path][0]))
+            saved.update(table(before[project_path][0]))
+        inherited.update(saved)
+        if "model" in defaults and "reasoning_effort" not in defaults and "reasoning_effort" not in saved:
+            # git-loopy's pure-default effort stops applying when a model is explicit.
+            inherited.pop("reasoning_effort", None)
         validate_values(fixture, audit["observed"], defaults, routes, inherited)
         planned[target] = config_data
     changes = [path for path, data in planned.items() if data != before[path][0]]
@@ -403,7 +407,7 @@ async def run(source, args):
         "installation": "Readback uses this source checkout. Installed commands are not rebuilt, replaced or "
                         "verified and may reject newly repaired rows; never switch scope or model to bypass that.",
     }
-    keys = sorted(defaults) + ["task-type:" + key for key in sorted(routes)]
+    keys = (sorted(DEFAULTS) if defaults else []) + ["task-type:" + key for key in sorted(routes)]
     if target:
         result["config"] = {
             "scope": args.scope, "path": str(target), "requested": {"defaults": defaults, "routes": routes},

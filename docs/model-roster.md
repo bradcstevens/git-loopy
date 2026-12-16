@@ -85,9 +85,11 @@ stop with a recovery action instead of being rewritten.
 Persisted values are read back alongside effective values from the chosen
 source's real `configcmd.run_get` command reader, in a fresh process. Environment,
 project and routing-policy overrides can make effective values different; the
-report identifies those inputs. The PATH-installed runtime may still have an
-older roster. It is not replaced or verified, and its rejection must not cause
-a scope switch or a model substitution.
+report identifies those inputs. Selecting a model without a saved or requested
+effort does not inherit git-loopy's pure-default effort. All three effective
+defaults are reported when a default changes. The PATH-installed runtime may
+still have an older roster. It is not replaced or verified, and its rejection
+must not cause a scope switch or a model substitution.
 
 Concurrent edits stop completion. Rollback restores only files that still match
 this run's writes; remaining partial paths are reported and another writer's

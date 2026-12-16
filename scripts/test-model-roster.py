@@ -333,7 +333,10 @@ def run_get(key, *, repo_root, env, out, err):
     else:
         value = env.get('GIT_LOOPY_' + key.upper())
         if value is None:
-            value = next((t[key] for t in reversed(tables) if key in t), 'default')
+            fallback = {'model': 'beta-2', 'reasoning_effort': 'max', 'context_tier': 'default'}[key]
+            if key == 'reasoning_effort' and any('model' in t for t in tables):
+                fallback = ''
+            value = next((t[key] for t in reversed(tables) if key in t), fallback)
         out(str(value))
     return 0
 """
@@ -404,6 +407,20 @@ def run_get(key, *, repo_root, env, out, err):
                 self.assertIn(reason, result.stderr)
                 self.assertEqual(self.snapshot(), before)
                 self.assertEqual(global_.read_bytes(), global_before)
+
+    def test_explicit_model_without_saved_effort_does_not_inherit_the_pure_default_effort(self):
+        global_ = self.config_reader()
+        project = self.source / "git-loopy/config.toml"
+        project.unlink()
+        self.capture.responses["sdk"]["models"][0]["supportedReasoningEfforts"] = ["low"]
+        for scope, target in (("project", project), ("global", global_)):
+            with self.subTest(scope=scope):
+                result = self.repair("--apply", "--scope", scope, "--project", str(self.source),
+                                     "--set", "model=beta-2")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(tomllib.loads(target.read_text()), {"model": "beta-2"})
+                self.assertEqual(json.loads(result.stdout)["config"]["effective"]["reasoning_effort"], "")
+                target.unlink()
 
     def test_failed_repair_verification_rolls_back_without_config_write(self):
         global_ = self.config_reader()
@@ -485,6 +502,15 @@ def run_get(key, *, repo_root, env, out, err):
                 repeated = self.repair(*arguments)
                 self.assertEqual(repeated.returncode, 0, repeated.stderr)
                 self.assertEqual(json.loads(repeated.stdout)["changes"], [])
+        project.unlink()
+        global_.unlink()
+        self.capture.env.pop("GIT_LOOPY_REASONING_EFFORT")
+        self.capture.responses["sdk"]["models"][0]["supportedReasoningEfforts"] = ["low"]
+        result = self.repair("--apply", "--scope", "project", "--project", str(self.source),
+                             "--set", "model=beta-2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(tomllib.loads(project.read_text()), {"model": "beta-2"})
+        self.assertEqual(json.loads(result.stdout)["config"]["effective"]["reasoning_effort"], "")
 
 
 if __name__ == "__main__":
