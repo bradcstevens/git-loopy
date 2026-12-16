@@ -179,6 +179,7 @@
     "microsoft-foundry": "copilot:general-purpose",
     "set-task-models": "copilot:research",
     "model-scorecard": "copilot:task",
+    "model-roster": "git-loopy:chore",
     "perfect-docs": "git-loopy:docs",
     "playwright-cli": "copilot:task",
     "pr": "git-loopy:docs",

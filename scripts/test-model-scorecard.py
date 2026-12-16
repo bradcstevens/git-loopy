@@ -2,6 +2,7 @@
 """Offline contract tests for the model-scorecard skill's scripts and profiles."""
 
 import importlib.util
+import hashlib
 import json
 import os
 import shutil
@@ -176,7 +177,7 @@ class CopilotClient:
         self.assertEqual(pinned["cli_version"], "4.5.6")
         self.assertEqual([model["id"] for model in installed["models"]], ["alpha-1"])
         self.assertEqual([model["id"] for model in pinned["models"]], ["beta-2"])
-        self.assertEqual(pinned["builtin_agents"], ["explore", "general-purpose"])
+        self.assertEqual(pinned["builtin_agents"], [])
         self.assertEqual(pinned["source"], "authenticated models.list")
         self.assertEqual(pinned["cli_identity"]["path"], str(self.pinned))
         self.assertTrue(pinned["captured_at"])
@@ -190,6 +191,49 @@ class CopilotClient:
         result = self.run_inventory()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.capture_counts(), {"copilot-cli": 1, "sdk": 1})
+
+    def test_unsupported_builtin_rpc_cannot_block_pinned_model_capture(self):
+        self.responses["sdk"]["failure"] = "agents.getBuiltins"
+        result = self.run_inventory(harness="sdk")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        observation = json.loads(self.output.read_text())
+        self.assertEqual(observation["builtin_agents"], [])
+        self.assertEqual(observation["builtin_discovery"]["status"], "unavailable")
+        self.assertEqual(observation["raw_models"], self.responses["sdk"]["models"])
+        calls = [json.loads(line)["method"] for line in self.calls.read_text().splitlines()]
+        self.assertNotIn("agents.getBuiltins", calls)
+
+    def test_consumers_can_require_version_bound_recorded_builtin_evidence(self):
+        record = self.root / "builtins.json"
+        evidence = {
+            "harness": "sdk", "cli_version": "4.5.6",
+            "cli_sha256": hashlib.sha256(self.pinned.read_bytes()).hexdigest(),
+            "source": "operator-verified shipped-agent listing, recorded fixture",
+            "names": ["general-purpose", "explore"],
+        }
+        record.write_text(json.dumps(evidence))
+        result = self.run_inventory("--builtin-agents", str(record),
+                                    "--require-builtin-agents", harness="sdk")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        observation = json.loads(self.output.read_text())
+        self.assertEqual(observation["builtin_agents"], ["explore", "general-purpose"])
+        self.assertEqual(observation["builtin_discovery"]["status"], "recorded")
+        self.assertEqual(observation["builtin_discovery"]["source"], evidence["source"])
+        before = self.output.read_bytes()
+        result = self.run_inventory("--reuse", str(self.output), "--require-builtin-agents", harness="sdk")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.output.read_bytes(), before)
+        for field in ("cli_version", "cli_sha256", "harness"):
+            with self.subTest(field=field):
+                record.write_text(json.dumps({**evidence, field: "wrong"}))
+                result = self.run_inventory("--builtin-agents", str(record),
+                                            "--require-builtin-agents", harness="sdk")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(self.output.read_bytes(), before)
+        result = self.run_inventory("--require-builtin-agents", harness="sdk")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("--builtin-agents", result.stderr)
+        self.assertEqual(self.output.read_bytes(), before)
 
     def test_one_harness_reuses_duplicate_observations_without_requiring_the_other(self):
         self.pinned.unlink()
@@ -324,7 +368,7 @@ class CopilotClient:
                 observation = json.loads(json.dumps(original))
                 model = observation["models"][0]
                 if case == "builtins":
-                    observation["builtin_agents"] = []
+                    observation["builtin_discovery"]["status"] = "guessed"
                 elif case == "context":
                     model["context_tiers"] = []
                 elif case == "effort":
