@@ -348,7 +348,7 @@ def recommend_skills(profiles: dict, picks: dict, working_sets: dict, listing: d
             raise SystemExit(f"skill {name}: copilot lists no prompt cap for {pick['id']}")
         headers[name] = {
             "role": role_id, "model": pick["id"], "effort": pick["effort"] or "none", "context": context_size(cap),
-            "tier": tier, "need": need, "need_source": source, "score": pick["score"],
+            "tier": tier, "cap": cap, "need": need, "need_source": source, "score": pick["score"],
         }
     return headers
 
@@ -517,14 +517,26 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
             f"{_k(context['need'])} ({context['source']}) | {top}{blocked} | {role['why']} |"
         )
     gaps = meta["gaps"]
+    unmet = [
+        f"- {role_id}: {_k(result['context']['need'])} needed; {_k(result['context']['cap'])} supported."
+        for role_id, result in picks.items()
+        if result["context"]["cap"] and result["context"]["need"] > result["context"]["cap"]
+    ]
+    unmet.extend(
+        f"- {name}: {_k(entry['need'])} needed; {_k(entry['cap'])} supported ({entry['need_source']})."
+        for name, entry in sorted((skills or {}).items())
+        if entry["need"] > entry["cap"]
+    )
     lines = [
         "# Model scorecard",
         "",
         f"Generated {meta['generated']} by `/model-scorecard`; regenerate rather than edit.",
         f"Leaderboard: {meta['page']}, captured {meta['captured']}: {meta['current_models']} current models; "
-        f"{meta['rows_matched']} table rows matched the dataset with 0 conflicts.",
+        f"completed browser verification; {meta['rows_matched']} distinct visible rows matched the dataset with 0 conflicts.",
         f"Harnesses: installed `copilot` {meta['copilot_version']} (subagents) and git-loopy's SDK CLI "
         f"{meta['sdk_version']} (task types). Compaction triggers at {meta['ratio']} of the window.",
+        f"Working-set observation: {meta.get('working_set_captured_at') or 'undated recorded input'}; "
+        "per-row sources distinguish local measurements from profile estimates.",
         "",
         f"**Score** is 1–100 fit for the role, weighted by rank (rank-order centroid): {weight_line}.",
         "**Context** is the prompt cap the recommended tier gives that model. **II** is the Intelligence Index.",
@@ -592,6 +604,17 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
         "",
         f"- Retired on the leaderboard, so unscored: {', '.join(gaps['retired']) or 'none'}.",
         f"- Not on the leaderboard: {', '.join(gaps['absent']) or 'none'}.",
+        "",
+        "## Unmet prompt demand",
+        "",
+        *(unmet or ["- None."]),
+        "",
+        "## Unapplied changes",
+        "",
+        "- Built-in subagent and git-loopy runtime settings remain recommendations; no settings or active session changed.",
+        ("- Report-only: all proposed skill headers, matching agents and effective picks remain unapplied."
+         if meta.get("report_only") else
+         "- Catalog picks require successful shared-writer projection and effective readback by build.sh."),
     ]
     return "\n".join(lines) + "\n"
 
@@ -619,7 +642,7 @@ def main() -> int:
         type=Path,
         default=Path(os.environ.get("COPILOT_HOME", "~/.copilot")).expanduser() / "settings.json",
     )
-    parser.add_argument("--main-model", help="main session model id; defaults to `model` in the settings file")
+    parser.add_argument("--main-model", required=True, help="concrete main-session model ID, not a persisted default")
     parser.add_argument("--git-loopy", type=Path, help="git-loopy checkout whose config.toml shows current routes")
     parser.add_argument(
         "--skills-root",
@@ -628,20 +651,37 @@ def main() -> int:
         help="directory of skills whose SKILL.md headers the Skills table's Now column reads",
     )
     parser.add_argument("--headers-out", type=Path, help="candidate picks; defaults to proposed-skill-headers.json beside --out")
+    parser.add_argument("--report-only", action="store_true", help="label all catalog proposals as unapplied")
     args = parser.parse_args()
     PROJECTION_PATH = args.skills_root / "set-task-models/sync_skill_headers.py"
     headers_out = args.headers_out or args.out.with_name("proposed-skill-headers.json")
     active = args.skills_root / "model-scorecard/references/skill-headers.json"
     if active.resolve() in (headers_out.resolve(), args.out.resolve()):
         parser.error("active picks belong to sync_skill_headers.py; use build.sh to apply the scorecard")
+    managed = [args.skills_root.resolve().parent, Path(__file__).resolve().parents[1]]
+    if args.git_loopy:
+        managed.append(args.git_loopy.resolve())
+    protected = {args.settings.expanduser().resolve(), Path("~/.config/git-loopy/config.toml").expanduser().resolve()}
+    for output in (args.out, headers_out):
+        if (output.is_symlink() or output.resolve() in protected
+                or any(output.resolve().is_relative_to(target) for target in managed)):
+            parser.error("scorecard and proposed sizing outputs must stay outside managed targets")
+    if args.out.resolve() == headers_out.resolve():
+        parser.error("scorecard and proposed sizing need distinct output paths")
 
     load = lambda name: json.loads((args.run_dir / name).read_text())
     profiles, leaderboard = json.loads(args.profiles.read_text()), load("leaderboard.json")
+    try:
+        verifier = runpy.run_path(str(Path(__file__).with_name("capture_leaderboard.py")))
+        verification = verifier["verify_recorded"](leaderboard)
+    except (ValueError, TypeError, KeyError, AttributeError) as error:
+        print(f"capture not verified: {error}", file=sys.stderr)
+        return 2
     listings = {"copilot-cli": load("models-copilot.json"), "git-loopy": load("models-git-loopy.json")}
     working_sets = load("working-sets.json")
     pools = {harness: build_candidates(leaderboard["models"], listing) for harness, listing in listings.items()}
-    settings_main, now, now_sources = current_settings(args.settings, args.git_loopy)
-    main_model = args.main_model or settings_main
+    _, now, now_sources = current_settings(args.settings, args.git_loopy)
+    main_model = args.main_model
     picks = recommend(profiles, pools, working_sets, main_model)
     skills = recommend_skills(profiles, picks, working_sets, listings["copilot-cli"])
 
@@ -652,12 +692,11 @@ def main() -> int:
         assert context["tier"] == "default" or listing["long_cap"], role_id
         assert 1 <= pick["score"] <= 100, role_id
 
-    verification = leaderboard["verification"]
     meta = {
         "generated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
         "page": leaderboard["page"],
         "captured": leaderboard["captured_at"],
-        "current_models": verification["current_models"],
+        "current_models": sum(not row.get("deprecated") for row in leaderboard["models"]),
         "rows_matched": verification["rows_matched"],
         "copilot_version": listings["copilot-cli"]["cli_version"],
         "sdk_version": listings["git-loopy"]["cli_version"],
@@ -666,8 +705,11 @@ def main() -> int:
         "now_sources": {key: value.replace(str(Path.home()), "~") for key, value in now_sources.items()},
         "main_model": main_model,
         "skills_root": str(args.skills_root).replace(str(Path.home()), "~"),
+        "report_only": args.report_only,
+        "working_set_captured_at": working_sets.get("captured_at"),
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
+    headers_out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render(profiles, picks, meta, now, skills, current_headers(args.skills_root)), encoding="utf-8")
     headers_out.write_text(
         json.dumps(headers_document(skills, listings["copilot-cli"], meta), indent=2) + "\n", encoding="utf-8"

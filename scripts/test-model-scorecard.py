@@ -390,7 +390,7 @@ class BuildCommand(unittest.TestCase):
     """Real scoring/projection with frozen fixtures at the live-data boundaries."""
 
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
+        self.directory = tempfile.TemporaryDirectory(dir=REPO)
         self.addCleanup(self.directory.cleanup)
         self.repo = Path(self.directory.name) / "skills repo"
         self.skill = self.repo / "skills/model-scorecard"
@@ -398,7 +398,7 @@ class BuildCommand(unittest.TestCase):
         scripts.mkdir(parents=True)
         (self.skill / "references").mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
-        for name in ("build.sh", "score.py"):
+        for name in ("build.sh", "build.py", "score.py", "capture_leaderboard.py"):
             shutil.copy2(SKILL / "scripts" / name, scripts / name)
         sync_dir = self.repo / "skills/set-task-models"
         sync_dir.mkdir()
@@ -413,12 +413,22 @@ class BuildCommand(unittest.TestCase):
         self.models = models
         leaderboard = {
             "models": [row("Alpha 1 (high)", 53), row("Beta 2 (high)", 47, creator="Vendor B"),
-                       row("Gamma 3 (low)", 35, creator="Vendor C")],
+                       row("Gamma 3 (low)", 35, creator="Vendor C"),
+                       row("Delta 4 (high)", 40), row("Epsilon 5 (high)", 41)],
             "page": "https://example.test/leaderboard", "captured_at": "fixture",
-            "verification": {"current_models": 3, "rows_matched": 5},
+            "verification": {"current_models": 5, "rows_matched": 5, "conflicts": 0},
+            "browser": {
+                "source": "browser", "status": "completed", "page": "https://example.test/leaderboard",
+                "captured_at": "2026-12-15T12:00:00+00:00",
+                "rows": [
+                    {"name": name, "cells": [ii, "$0.50", "100", "5.00", "10.00"]}
+                    for name, ii in (("Alpha 1 (high)", "53"), ("Beta 2 (high)", "47"),
+                                     ("Gamma 3 (low)", "35"), ("Delta 4 (high)", "40"),
+                                     ("Epsilon 5 (high)", "41"))
+                ],
+            },
         }
-        for name, fixture in (("capture_leaderboard.py", leaderboard), ("list_models.py", models),
-                              ("measure_context.py", {"roles": {}})):
+        for name, fixture in (("list_models.py", models), ("measure_context.py", {"roles": {}})):
             (scripts / name).write_text(
                 "import json, sys\nfrom pathlib import Path\n"
                 f"Path(sys.argv[sys.argv.index('--out') + 1]).write_text({json.dumps(json.dumps(fixture))})\n"
@@ -436,13 +446,22 @@ class BuildCommand(unittest.TestCase):
         uv.chmod(0o755)
         (bin_dir / "python").symlink_to(sys.executable)
         (bin_dir / "python3").symlink_to(sys.executable)
+        self.loopy = self.repo / "loopy"
+        subprocess.run(["git", "init", "-q", str(self.loopy)], check=True)
+        sdk_project = self.loopy / "git-loopy/python"
+        (sdk_project / ".venv/bin").mkdir(parents=True)
+        (sdk_project / "pyproject.toml").write_text("[project]\nname = 'fixture'\nversion = '0.0.0'\n")
+        (sdk_project / ".venv/bin/python").symlink_to(sys.executable)
+        (self.loopy / "git-loopy/config.toml").write_text('context_tier = "default"\n')
+        (self.repo / ".copilot").mkdir()
+        (self.repo / ".copilot/settings.json").write_text('{"model": "alpha-1"}\n')
         self.env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "TMPDIR": str(self.repo),
                     "COPILOT_HOME": str(self.repo / ".copilot")}
 
     def build(self, main_model="alpha-1"):
         return subprocess.run(
             ["bash", str(self.skill / "scripts/build.sh"), "--git-loopy", str(self.repo / "loopy"),
-             "--main-model", main_model],
+             "--main-model", main_model, "--run-dir", str(self.recorded)],
             capture_output=True, text=True, env=self.env,
         )
 
@@ -463,12 +482,13 @@ class BuildCommand(unittest.TestCase):
         reference = self.skill / "references/scorecard.md"
         reference.write_text("Previous scorecard.\n")
         before = self.plan.read_text()
-        (self.skill / "scripts/capture_leaderboard.py").write_text(
-            "import sys\nsys.exit('fixture capture unavailable')\n"
-        )
+        path = self.recorded / "leaderboard.json"
+        fixture = json.loads(path.read_text())
+        fixture["browser"]["status"] = "incomplete"
+        path.write_text(json.dumps(fixture))
         result = self.build()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("fixture capture unavailable", result.stderr)
+        self.assertIn("completed browser", result.stderr)
         self.assertEqual(reference.read_text(), "Previous scorecard.\n")
         self.assertEqual(self.plan.read_text(), before)
         self.assertFalse((self.repo / ".github/agents").exists())
@@ -522,7 +542,7 @@ class BuildCommand(unittest.TestCase):
         shutil.copytree(self.skill, installed)
         (installed / "references/scorecard.md").write_text("Installed reference.\n")
         (installed / "profiles.json").write_text("Not the target checkout's profiles.\n")
-        for name in ("capture_leaderboard.py", "list_models.py", "measure_context.py"):
+        for name in ("list_models.py", "measure_context.py"):
             (installed / "scripts" / name).write_text("raise SystemExit('unexpected live capture')\n")
         command = ["bash", str(installed / "scripts/build.sh"), "--skills-repo", str(self.repo),
                    "--git-loopy", str(self.repo / "loopy"), "--main-model", "alpha-1",
@@ -541,6 +561,142 @@ class BuildCommand(unittest.TestCase):
         self.assertTrue((self.skill / "references/skill-headers.json").exists())
         self.assertEqual((installed / "references/scorecard.md").read_text(), "Installed reference.\n")
         self.assertFalse((installed / "references/skill-headers.json").exists())
+
+    def test_recorded_build_rechecks_browser_rows_instead_of_trusting_success_counts(self):
+        path = self.recorded / "leaderboard.json"
+        original = json.loads(path.read_text())
+        for case in ("incomplete", "four", "duplicate", "conflict", "summary-conflict", "missing-page", "html-only"):
+            with self.subTest(case=case):
+                fixture = json.loads(json.dumps(original))
+                if case == "incomplete":
+                    fixture["browser"]["status"] = "incomplete"
+                elif case == "four":
+                    fixture["browser"]["rows"].pop()
+                elif case == "duplicate":
+                    fixture["browser"]["rows"][-1] = fixture["browser"]["rows"][0]
+                elif case == "conflict":
+                    fixture["browser"]["rows"][0]["cells"][-1] = "99.99"
+                elif case == "summary-conflict":
+                    fixture["verification"]["conflicts"] = 1
+                elif case == "missing-page":
+                    del fixture["page"]
+                    del fixture["browser"]["page"]
+                else:
+                    del fixture["browser"]
+                path.write_text(json.dumps(fixture))
+                before = {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                          if p.is_file() and ".git" not in p.parts}
+                result = self.build()
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("capture not verified", result.stderr)
+                self.assertEqual(before, {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                                          if p.is_file() and ".git" not in p.parts})
+
+    def test_report_only_stages_outside_targets_and_matches_normal_refresh(self):
+        (self.repo / "unrelated.txt").write_text("keep this local edit\n")
+        command = ["bash", str(self.skill / "scripts/build.sh"), "--skills-repo", str(self.repo),
+                   "--git-loopy", str(self.repo / "loopy"), "--main-model", "alpha-1"]
+        before = {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                  if p.is_file() and ".git" not in p.parts}
+        preview = subprocess.run(
+            [*command, "report-only", "--run-dir", str(self.recorded)],
+            capture_output=True, text=True, env=self.env,
+        )
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        proposed = (self.recorded / "skill-headers.json").read_bytes()
+        self.assertIn("Unapplied", (self.recorded / "scorecard.md").read_text())
+        self.assertEqual(before, {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                                  if p.is_file() and ".git" not in p.parts})
+        applied = subprocess.run([*command, "--run-dir", str(self.recorded)],
+                                 capture_output=True, text=True, env=self.env)
+        self.assertEqual(applied.returncode, 0, applied.stdout + applied.stderr)
+        effective = json.loads((self.skill / "references/skill-headers.json").read_text())
+        self.assertEqual(effective["skills"], json.loads(proposed)["skills"])
+        self.assertEqual((self.repo / "unrelated.txt").read_text(), "keep this local edit\n")
+        after = {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                 if p.is_file() and ".git" not in p.parts}
+        self.assertEqual(set(after) - set(before), {
+            Path(".github/agents/plan.agent.md"),
+            Path("skills/model-scorecard/references/skill-headers.json"),
+            Path("skills/model-scorecard/references/scorecard.md"),
+        })
+        self.assertEqual({name for name in before if before[name] != after[name]}, {Path("skills/plan/SKILL.md")})
+        second = subprocess.run([*command, "report-only", "--run-dir", str(self.recorded)],
+                                capture_output=True, text=True, env=self.env)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertIn("0 of 1 skill headers", second.stdout)
+        self.assertIn("0 of 1 skill agents", second.stdout)
+        self.assertEqual(after, {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                                if p.is_file() and ".git" not in p.parts})
+
+    def test_preflight_gates_missing_prerequisites_and_unsafe_staging_before_capture(self):
+        (self.skill / "scripts/capture_leaderboard.py").write_text("raise SystemExit('CAPTURE MUST NOT RUN')\n")
+        command = ["bash", str(self.skill / "scripts/build.sh"), "--skills-repo", str(self.repo),
+                   "--git-loopy", str(self.loopy), "--main-model", "alpha-1"]
+        outside = Path(self.directory.name) / "new-output"
+        for options, diagnostic in (
+            (["--main-model", ""], "concrete"),
+            (["--main-model", "auto"], "concrete"),
+            (["--git-loopy", str(self.repo / "missing")], "git-loopy"),
+            (["--skills-repo", str(self.repo / "missing")], "--skills-repo"),
+            (["--run-dir", str(self.skill / "references")], "outside"),
+            (["--output-dir", str(self.repo / "private-run")], "outside"),
+            (["--output-dir", str(self.loopy / "private-run")], "outside"),
+            (["--output-dir", str(self.repo)], "outside"),
+            ([], "--output-dir"),
+        ):
+            with self.subTest(options=options):
+                result = subprocess.run([*command, *options], env=self.env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertNotIn("CAPTURE MUST NOT RUN", result.stderr)
+                self.assertFalse(outside.exists())
+        link = Path(self.directory.name) / "linked-output"
+        link.symlink_to(self.skill / "references", target_is_directory=True)
+        unsafe = subprocess.run([*command, "--output-dir", str(link)],
+                                env=self.env, capture_output=True, text=True)
+        self.assertEqual(unsafe.returncode, 2)
+        self.assertIn("outside", unsafe.stderr)
+
+    def test_standalone_fresh_capture_reuses_each_authenticated_harness_once(self):
+        installed = Path(self.directory.name) / "standalone-scorecard"
+        shutil.copytree(self.skill, installed)
+        leaderboard = json.loads((self.recorded / "leaderboard.json").read_text())
+        page = Path(self.directory.name) / "leaderboard.html"
+        page.write_text(Capture().page(leaderboard["models"]))
+        browser = Path(self.directory.name) / "browser.json"
+        browser.write_text(json.dumps({**leaderboard["browser"], "page": page.as_uri()}))
+        inventories = {
+            harness: {**self.models, "cli_version": version, "harness": harness,
+                      "source": "authenticated models.list", "account": {"authenticated": True}}
+            for harness, version in (("copilot-cli", "1.2.3"), ("sdk", "4.5.6"))
+        }
+        calls = Path(self.directory.name) / "inventory-calls.jsonl"
+        (installed / "scripts/list_models.py").write_text(
+            "import json, sys\nfrom pathlib import Path\n"
+            "harness = sys.argv[sys.argv.index('--harness') + 1]\n"
+            f"with Path({str(calls)!r}).open('a') as log: log.write(harness + '\\n')\n"
+            f"data = {inventories!r}[harness]\n"
+            "Path(sys.argv[sys.argv.index('--out') + 1]).write_text(json.dumps(data))\n"
+        )
+        output = Path(self.directory.name) / "fresh-output"
+        command = ["bash", str(installed / "scripts/build.sh"), "--skills-repo", str(self.repo),
+                   "--git-loopy", str(self.loopy), "--main-model", "alpha-1"]
+        result = subprocess.run(
+            [*command, "report-only", "--output-dir", str(output), "--browser-evidence", str(browser),
+             "--leaderboard-url", page.as_uri()], env=self.env, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(calls.read_text().splitlines(), ["copilot-cli", "sdk"])
+        report = (output / "scorecard.md").read_text()
+        self.assertIn("1.2.3", report)
+        self.assertIn("4.5.6", report)
+        self.assertEqual(json.loads((output / "leaderboard.json").read_text())["verification"]["conflicts"], 0)
+        replay = subprocess.run([*command, "--run-dir", str(output)],
+                                env=self.env, capture_output=True, text=True)
+        self.assertEqual(replay.returncode, 0, replay.stdout + replay.stderr)
+        self.assertEqual(calls.read_text().splitlines(), ["copilot-cli", "sdk"])
+        self.assertIn("model: alpha-1", self.plan.read_text())
 
     def test_context_fit_uses_observations_threshold_and_the_decided_model(self):
         profiles_path = self.skill / "profiles.json"
@@ -637,6 +793,19 @@ class BuildCommand(unittest.TestCase):
         self.assertIn("model: beta-2\n", self.plan.read_text())
         self.assertIn("model: beta-2\n", (self.repo / ".github/agents/plan.agent.md").read_text())
 
+    def test_report_names_unmet_prompt_demand_without_claiming_a_larger_cap(self):
+        (self.recorded / "working-sets.json").write_text(json.dumps({
+            "captured_at": "fixture-local-history",
+            "skills": {"plan": {"n": 5, "p95": 1000000}}, "roles": {},
+        }))
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = (self.skill / "references/scorecard.md").read_text()
+        self.assertIn("Unmet prompt demand", report)
+        self.assertIn("plan: 1000K needed; 900K supported", report)
+        self.assertIn("fixture-local-history", report)
+        self.assertIn("context: 900K", self.plan.read_text())
+
     def test_scoring_alone_does_not_replace_the_active_manifest(self):
         self.assertEqual(self.build().returncode, 0)
         manifest_path = self.skill / "references/skill-headers.json"
@@ -645,23 +814,53 @@ class BuildCommand(unittest.TestCase):
         manifest_path.write_text(json.dumps(manifest))
         before = manifest_path.read_bytes()
         command = [sys.executable, str(self.skill / "scripts/score.py"), "--run-dir", str(self.recorded),
-                   "--main-model", "alpha-1", "--out", str(self.skill / "references/scorecard.md"),
+                   "--main-model", "alpha-1", "--out", str(self.recorded / "direct-scorecard.md"),
                    "--skills-root", str(self.repo / "skills")]
         scored = subprocess.run(command, capture_output=True, text=True, env=self.env)
         self.assertEqual(scored.returncode, 0, scored.stdout + scored.stderr)
         self.assertEqual(manifest_path.read_bytes(), before)
-        self.assertTrue((self.skill / "references/proposed-skill-headers.json").exists())
+        self.assertTrue((self.recorded / "proposed-skill-headers.json").exists())
         rejected = subprocess.run([*command, "--headers-out", str(manifest_path)],
                                   capture_output=True, text=True, env=self.env)
         self.assertEqual(rejected.returncode, 2, rejected.stdout + rejected.stderr)
         self.assertEqual(manifest_path.read_bytes(), before)
 
+    def test_direct_report_only_cannot_stage_in_managed_targets_or_through_links(self):
+        destination = self.repo / "skills/plan/new-proposal.json"
+        command = [sys.executable, str(self.skill / "scripts/score.py"), "--run-dir", str(self.recorded),
+                   "--main-model", "alpha-1", "--report-only", "--skills-root", str(self.repo / "skills")]
+        direct = subprocess.run([*command, "--out", str(destination)],
+                                capture_output=True, text=True, env=self.env)
+        self.assertEqual(direct.returncode, 2, direct.stdout + direct.stderr)
+        self.assertIn("outside", direct.stderr)
+        self.assertFalse(destination.exists())
+        linked = self.recorded / "linked-report.md"
+        linked.symlink_to(self.plan)
+        before = self.plan.read_bytes()
+        indirect = subprocess.run([*command, "--out", str(linked)],
+                                  capture_output=True, text=True, env=self.env)
+        self.assertEqual(indirect.returncode, 2, indirect.stdout + indirect.stderr)
+        self.assertEqual(self.plan.read_bytes(), before)
+
+    def test_direct_comparison_cannot_replace_settings_or_infer_the_session_model(self):
+        settings = Path(self.directory.name) / "external-settings.json"
+        settings.write_text('{"model": "alpha-1", "unrelated": "keep"}\n')
+        before = settings.read_bytes()
+        command = [sys.executable, str(self.skill / "scripts/score.py"), "--run-dir", str(self.recorded),
+                   "--settings", str(settings), "--report-only", "--skills-root", str(self.repo / "skills")]
+        missing = subprocess.run([*command, "--out", str(self.recorded / "report.md")],
+                                 capture_output=True, text=True, env=self.env)
+        self.assertEqual(missing.returncode, 2, missing.stdout + missing.stderr)
+        self.assertIn("--main-model", missing.stderr)
+        overwrite = subprocess.run([*command, "--main-model", "alpha-1", "--out", str(settings)],
+                                   capture_output=True, text=True, env=self.env)
+        self.assertEqual(overwrite.returncode, 2, overwrite.stdout + overwrite.stderr)
+        self.assertEqual(settings.read_bytes(), before)
+
     def test_build_does_not_project_an_inventory_row_excluded_as_a_fixed_choice(self):
         self.models["models"][0]["selectable"] = False
-        (self.skill / "scripts/list_models.py").write_text(
-            "import sys\nfrom pathlib import Path\n"
-            f"Path(sys.argv[sys.argv.index('--out') + 1]).write_text({json.dumps(json.dumps(self.models))})\n"
-        )
+        for name in ("models-copilot.json", "models-git-loopy.json"):
+            (self.recorded / name).write_text(json.dumps(self.models))
         result = self.build(main_model="beta-2")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("model: beta-2\n", self.plan.read_text())
@@ -725,26 +924,39 @@ class Capture(unittest.TestCase):
         body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>" for cells in rows)
         return f"<table><thead><tr><th>Model</th></tr></thead><tbody>{body}</tbody></table>"
 
-    def test_standalone_capture_requires_five_matches_and_no_conflicts(self):
+    def test_standalone_capture_requires_completed_browser_and_five_distinct_matches(self):
         models = [row(f"Model {i}", 40 + i) for i in range(6)]
-        rows = [(f"Model {i}", 40 + i, "$0.50", "100") for i in range(5)]
+        rows = [{"name": f"Model {i}", "cells": [str(40 + i), "$0.50", "100", "5.00", "10.00"]}
+                for i in range(5)]
         cases = {
-            "missing": "",
-            "template": f"<template>{self.table(*rows)}</template>",
-            "few": self.table(*rows[:4]),
-            "conflict": self.table(*rows, ("Model 5", 0)),
-            "verified": self.table(*rows),
+            "html-only": None,
+            "html-declaration": {"source": "html", "rows": rows},
+            "incomplete": {"status": "incomplete", "rows": rows},
+            "few": {"rows": rows[:4]},
+            "duplicates": {"rows": [rows[0]] * 5},
+            "conflict": {"rows": [*rows, {"name": "Model 5", "cells": ["0", "$0.50", "100"]}]},
+            "partial-conflict": {"rows": [{**rows[0], "cells": ["40", "$0.50", "100", "9.99", "10.00"]}, *rows[1:]]},
+            "verified": {"rows": rows},
         }
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory(dir=REPO) as directory:
             root = Path(directory)
             script = shutil.copy2(SKILL / "scripts/capture_leaderboard.py", root)
             source = root / "fixture.html"
-            for case, markup in cases.items():
+            evidence_path = root / "browser.json"
+            source.write_text(self.table(*[(entry["name"], *entry["cells"]) for entry in rows]) + self.page(models))
+            for case, evidence in cases.items():
                 with self.subTest(case=case):
                     output = root / f"{case}.json"
-                    source.write_text(markup + self.page(models))
+                    output.write_text("previous verified results\n")
+                    command = [sys.executable, "-I", "-S", script, "--url", source.as_uri(), "--out", str(output)]
+                    if evidence is not None:
+                        evidence_path.write_text(json.dumps({
+                            "source": "browser", "status": "completed", "page": source.as_uri(),
+                            "captured_at": "2026-12-15T12:00:00+00:00", **evidence,
+                        }))
+                        command.extend(["--browser-evidence", str(evidence_path)])
                     result = subprocess.run(
-                        [sys.executable, "-I", "-S", script, "--url", source.as_uri(), "--out", str(output)],
+                        command,
                         capture_output=True, text=True, timeout=10,
                     )
                     if case == "verified":
@@ -752,15 +964,45 @@ class Capture(unittest.TestCase):
                         data = json.loads(output.read_text())
                         self.assertEqual(data["verification"]["rows_matched"], 5)
                         self.assertEqual(data["models"], models)
+                        self.assertEqual(data["browser"]["rows"], rows)
                     else:
                         self.assertNotEqual(result.returncode, 0)
                         self.assertIn("capture not verified", result.stderr)
-                        self.assertFalse(output.exists())
+                        self.assertEqual(output.read_text(), "previous verified results\n")
 
     def test_parse_models_decodes_flight_payload(self):
         models = capture.parse_models(self.page())
         self.assertEqual(models[0]["shortName"], "Model A (high)")
         self.assertIsNone(models[0]["x"])
+
+    def test_browser_capture_checks_current_metric_names_and_preserves_conflicting_results(self):
+        models = [
+            {"shortName": f"Model {i}", "intelligenceIndex": 40 + i,
+             "intelligenceIndexCostPerTask": 0.5, "outputSpeed": 100,
+             "timeToFirstToken": 5, "timeToFirstAnswerToken": 6}
+            for i in range(5)
+        ]
+        with tempfile.TemporaryDirectory(dir=REPO) as directory:
+            root = Path(directory)
+            source, evidence, output = root / "page.html", root / "browser.json", root / "leaderboard.json"
+            source.write_text(self.page(models))
+            browser = {
+                "source": "browser", "status": "completed", "page": source.as_uri(),
+                "captured_at": "2026-12-15T12:00:00+00:00",
+                "rows": [{"name": f"Model {i}", "cells": [str(40 + i), "$0.50", "100", "5.00", "6.00"]}
+                         for i in range(5)],
+            }
+            evidence.write_text(json.dumps(browser))
+            command = [sys.executable, "-I", "-S", str(SKILL / "scripts/capture_leaderboard.py"),
+                       "--url", source.as_uri(), "--browser-evidence", str(evidence), "--out", str(output)]
+            verified = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(verified.returncode, 0, verified.stderr)
+            previous = output.read_bytes()
+            browser["rows"][0]["cells"][2] = "99"
+            evidence.write_text(json.dumps(browser))
+            conflict = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(conflict.returncode, 0)
+            self.assertEqual(output.read_bytes(), previous)
 
     def test_dollar_numbers_become_floats(self):
         self.assertEqual(capture._clean("$5.98"), 5.98)
