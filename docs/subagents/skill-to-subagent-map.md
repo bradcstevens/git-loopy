@@ -201,10 +201,10 @@ are read into whatever session needs them rather than dispatched anywhere.
 | `/push` | `push-agent` for an explicitly launched chain run | Otherwise main session |
 | `/research` | `research`; `research-agent` when chain-spawned | Background |
 | `/retro` | — (`explore` to read session logs) | Main session |
-| `/set-task-models` | — | Main session, configures the subagents themselves |
+| `/model-routing` | — | Main session, configures the subagents themselves |
 | `/show-me` | — | Main session |
 | `/setup-git-loopy-skills` | — | Main session |
-| `/sync-model-roster` | — | Main session |
+| `/model-roster` | — | Main session |
 | `/tdd` | `task` | Sync, per red/green step |
 | `/teach` | — | Main session |
 | `/to-questionnaire` | — | Main session |

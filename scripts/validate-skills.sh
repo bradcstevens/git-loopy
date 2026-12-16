@@ -50,14 +50,14 @@ while IFS= read -r skill_md; do
   fi
 
   # Every skill names the GitHub Copilot model, reasoning effort and context size
-  # to run it with. /set-task-models writes them from /model-scorecard's picks.
+  # to run it with. /model-scorecard and /model-routing share the projection.
   model="$(printf '%s\n' "$frontmatter" | sed -n 's/^model:[[:space:]]*//p' | head -1)"
   effort="$(printf '%s\n' "$frontmatter" | sed -n 's/^effort:[[:space:]]*//p' | head -1)"
   context="$(printf '%s\n' "$frontmatter" | sed -n 's/^context:[[:space:]]*//p' | head -1)"
   [[ "$model" =~ ^[a-z0-9][a-z0-9.-]*$ ]] ||
     err "$skill_md frontmatter 'model' must be a GitHub Copilot model id, not '$model'"
-  [[ "$effort" =~ ^(none|minimal|low|medium|high|xhigh|max)$ ]] ||
-    err "$skill_md frontmatter 'effort' must be a reasoning effort, not '$effort'"
+  [[ "$effort" =~ ^(null|none|minimal|low|medium|high|xhigh|max)$ ]] ||
+    err "$skill_md frontmatter 'effort' must be an advertised effort or null for no control, not '$effort'"
   [[ "$context" =~ ^[0-9]+[KM]$ || ( "$model" == auto && -z "$context" ) ]] ||
     err "$skill_md frontmatter 'context' must be a context size such as 200K or 1M, not '$context'"
 
@@ -94,7 +94,7 @@ if [ "$fail" -eq 0 ]; then
   echo "ok: $count skill(s) valid"
 fi
 
-python3 skills/set-task-models/sync_skill_headers.py --skills-repo "$REPO" --check || fail=1
+python3 skills/model-scorecard/scripts/sync_skill_headers.py --skills-repo "$REPO" --check || fail=1
 scripts/test-chain.sh || fail=1
 python3 scripts/test-chain-entry.py || fail=1
 bash scripts/test-sweep.sh || fail=1
@@ -108,8 +108,13 @@ python3 scripts/test-skill-runtime.py || fail=1
 python3 scripts/test-plan-handoff.py || fail=1
 python3 scripts/test-planning-guidance.py || fail=1
 python3 scripts/test-execution-contracts.py || fail=1
-python3 scripts/test-set-task-models.py || fail=1
+python3 scripts/test-model-decisions.py || fail=1
+python3 scripts/test-model-family.py || fail=1
 python3 scripts/test-model-scorecard.py || fail=1
+python3 scripts/sync-model-inventory.py --check || fail=1
+python3 scripts/test-model-roster.py || fail=1
+python3 scripts/test-model-routing.py || fail=1
+python3 scripts/test-model-routing-apply.py || fail=1
 python3 scripts/validate-profile-roles.py || fail=1
 python3 scripts/test-profile-roles.py || fail=1
 python3 scripts/test-worktree-sessions.py || fail=1

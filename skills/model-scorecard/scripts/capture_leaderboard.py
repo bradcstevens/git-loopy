@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture the Artificial Analysis dataset and verify it against the server-rendered HTML table."""
+"""Capture Artificial Analysis data, gated by independently recorded browser-visible rows."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import math
 import re
 import sys
 import urllib.request
+from collections import Counter
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
@@ -89,10 +90,12 @@ def expected_tokens(row: dict) -> list[str]:
         tokens.append(str(_half_up(row["intelligenceIndex"])))
     if row.get("intelligenceIndexCostPerTask") is not None:
         tokens.append(f"${row['intelligenceIndexCostPerTask']:.2f}")
-    if row.get("medianOutputTokensPerSecond"):
-        tokens.append(str(_half_up(row["medianOutputTokensPerSecond"])))
-    if row.get("medianTimeToFirstTokenSeconds") is not None:
-        tokens.append(f"{row['medianTimeToFirstTokenSeconds']:.2f}")
+    throughput = row.get("medianOutputTokensPerSecond", row.get("outputSpeed"))
+    if throughput is not None:
+        tokens.append(str(_half_up(throughput)))
+    first_token = row.get("medianTimeToFirstTokenSeconds", row.get("timeToFirstToken"))
+    if first_token is not None:
+        tokens.append(f"{first_token:.2f}")
     if row.get("medianEndToEndResponseTimeSeconds") is not None:
         tokens.append(f"{row['medianEndToEndResponseTimeSeconds']:.2f}")
     if row.get("intelligenceIndexTimePerTask"):
@@ -174,37 +177,96 @@ def cross_check(models: list[dict], html: str) -> dict:
     return {"rows_seen": rows_seen, "matched": matched, "conflicts": conflicts}
 
 
+def verify_browser(models: list[dict], browser: dict, page: str) -> dict:
+    """Recompute verification from observations, never from a saved success count."""
+    if not isinstance(browser, dict) or browser.get("source") != "browser" or browser.get("status") != "completed":
+        raise ValueError("completed browser verification required; see references/browser-verification.md")
+    if not isinstance(page, str) or not page.strip() or browser.get("page") != page:
+        raise ValueError("browser page differs from the dataset page; repeat browser verification")
+    observed = datetime.fromisoformat(browser.get("captured_at", ""))
+    if observed.tzinfo is None:
+        raise ValueError("browser observation needs a timezone-qualified captured_at")
+    rows = browser.get("rows")
+    if not isinstance(rows, list) or not models:
+        raise ValueError("browser-visible rows and dataset models are required")
+    by_name: dict[str, list[dict]] = {}
+    for model in models:
+        for name in {model.get("shortName"), model.get("name")} - {None, ""}:
+            by_name.setdefault(name, []).append(model)
+    matched, conflicts = set(), []
+    for visible in rows:
+        if not isinstance(visible, dict) or not isinstance(visible.get("name"), str):
+            raise ValueError("each browser row needs a model name and visible cells")
+        cells = visible.get("cells")
+        if not isinstance(cells, list) or not all(isinstance(cell, str) for cell in cells):
+            raise ValueError("each browser row needs string-valued visible cells")
+        candidates = by_name.get(visible["name"], [])
+        if len(candidates) != 1:
+            conflicts.append({"model": visible["name"], "reason": "unknown or ambiguous visible model"})
+            continue
+        model = candidates[0]
+        expected = expected_tokens(model)
+        if len(expected) >= 3 and not (Counter(expected) - Counter(cells)):
+            matched.add(model.get("name") or model["shortName"])
+        else:
+            conflicts.append({"model": visible["name"], "expected": expected, "seen": cells})
+    if len(matched) < MIN_MATCHED_ROWS or conflicts:
+        raise ValueError(
+            f"need at least {MIN_MATCHED_ROWS} distinct matching visible browser rows and zero conflicts; "
+            f"matched {len(matched)}, conflicts {len(conflicts)}"
+        )
+    return {
+        "source": "browser", "status": "completed", "rows_seen": len(rows),
+        "rows_matched": len(matched), "conflicts": 0, "matched_models": sorted(matched),
+    }
+
+
+def verify_recorded(leaderboard: dict) -> dict:
+    summary = leaderboard.get("verification") or {}
+    if summary.get("conflicts") != 0:
+        raise ValueError("recorded verification must explicitly report zero conflicts")
+    check = verify_browser(leaderboard.get("models") or [], leaderboard.get("browser"), leaderboard.get("page"))
+    if summary.get("rows_matched") != check["rows_matched"]:
+        raise ValueError("recorded verification count differs from the browser rows")
+    return check
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path, help="leaderboard JSON to write")
     parser.add_argument("--url", default=DEFAULT_URL, help="leaderboard page or a page framing it")
+    parser.add_argument("--browser-evidence", type=Path, help="completed independent browser observation JSON")
     args = parser.parse_args()
 
-    page_url, html = resolve_dataset_page(args.url)
-    models = parse_models(html)
-    check = cross_check(models, html)
+    try:
+        if not args.browser_evidence:
+            raise ValueError("completed browser verification required; see references/browser-verification.md")
+        browser = json.loads(args.browser_evidence.read_text())
+        if browser.get("source") != "browser" or browser.get("status") != "completed":
+            raise ValueError("completed browser verification required; see references/browser-verification.md")
+        page_url, html = resolve_dataset_page(args.url)
+        models = parse_models(html)
+        check = verify_browser(models, browser, page_url)
+    except (OSError, ValueError, RuntimeError, TypeError, AttributeError) as error:
+        print(f"capture not verified: {error}", file=sys.stderr)
+        return 1
     summary = {
         "page": page_url,
         "models": len(models),
         "current_models": sum(1 for row in models if not row.get("deprecated")),
         "rows_seen": check["rows_seen"],
-        "rows_matched": len(check["matched"]),
-        "conflicts": len(check["conflicts"]),
+        "rows_matched": check["rows_matched"],
+        "conflicts": check["conflicts"],
     }
     print(json.dumps(summary))
-    if len(check["matched"]) < MIN_MATCHED_ROWS or check["conflicts"]:
-        for conflict in check["conflicts"][:5]:
-            print(json.dumps(conflict), file=sys.stderr)
-        print(f"capture not verified: need at least {MIN_MATCHED_ROWS} matching HTML rows and no conflicts",
-              file=sys.stderr)
-        return 1
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
         json.dumps(
             {
                 "captured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "page": page_url,
-                "verification": {**summary, "matched_models": check["matched"]},
+                "verification": {**summary, **check},
+                "browser": browser,
                 "models": models,
             }
         ),

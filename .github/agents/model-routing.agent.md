@@ -1,6 +1,6 @@
 ---
-name: set-task-models
-description: Run the /set-task-models skill.
+name: model-routing
+description: Run the /model-routing skill.
 model: gpt-6.2-sol
 reasoning-effort: medium
 disable-model-invocation: true
@@ -10,12 +10,12 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Read and follow [SKILL.md](../../skills/set-task-models/SKILL.md). Outside this repository, read the installed `set-task-models/SKILL.md` instead.
+Read and follow [SKILL.md](../../skills/model-routing/SKILL.md). Outside this repository, read the installed `model-routing/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent set-task-models --model gpt-6.2-sol --reasoning-effort medium --context default -i 'Invoke the /set-task-models skill.'
+copilot --agent model-routing --model gpt-6.2-sol --reasoning-effort medium --context default -i 'Invoke the /model-routing skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline contract tests for set-task-models' co-installed manifest guard and skill header sync."""
+"""Offline contract tests for the standalone routing decision guard and projection."""
 
 import contextlib
 import copy
@@ -13,8 +13,8 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills/set-task-models/validate_manifest.py"
-SPEC = importlib.util.spec_from_file_location("set_task_models", SCRIPT)
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/model-routing/scripts/validate_manifest.py"
+SPEC = importlib.util.spec_from_file_location("model_decisions", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
 guard = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guard)
@@ -52,14 +52,20 @@ def manifest():
         "evidence": {
             "terminal": {
                 "model": "fixture-model", "source": "aa",
+                "kind": "evaluation", "lineage": "synthetic-terminal-experiment",
                 "finding": "Synthetic measured component at high effort in a named harness.",
+            },
+            "repair": {
+                "model": "fixture-model", "source": "benchlm",
+                "kind": "evaluation", "lineage": "synthetic-repair-experiment",
+                "finding": "Synthetic independent repair experiment, not a recommended model.",
             },
         },
         "coverage_gaps": {},
         "profiles": {
             "shared": {
                 "model": "fixture-model", "effort": "high", "context": "default",
-                "evidence": ["terminal"], "rationale": "Synthetic contract-test choice.",
+                "evidence": ["terminal", "repair"], "rationale": "Synthetic contract-test choice.",
                 "confidence": "medium",
             },
         },
@@ -182,7 +188,8 @@ class ManifestTests(unittest.TestCase):
             "selectable": True, "efforts": ["high"], "context_tiers": ["default"],
         }
         self.data["coverage_gaps"]["fixture-model"] = "No result."
-        self.data["evidence"]["terminal"]["model"] = "other"
+        for entry in self.data["evidence"].values():
+            entry["model"] = "other"
         self.reject("evidence for its exact model")
 
     def test_all_source_attempts_required(self):
@@ -223,8 +230,106 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(guard.InvalidManifest, "non-finite"):
             json.loads('{"score": NaN}', parse_constant=guard.invalid_constant)
 
+    def run_decision(self):
+        with tempfile.TemporaryDirectory(prefix=".model-decision-", dir=SCRIPT.parents[3]) as directory:
+            root = Path(directory)
+            path = root / "decision.json"
+            path.write_text(json.dumps(self.data), encoding="utf-8")
+            (root / "settings.json").write_text('{"untouched": true}\n', encoding="utf-8")
+            before = {item.name: item.read_bytes() for item in root.iterdir()}
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(path), "--as-of", NOW.isoformat()],
+                cwd=root, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(
+                {item.name: item.read_bytes() for item in root.iterdir()}, before,
+                "the decision command must not change its inputs or any targets",
+            )
+            return result
+
+    def test_cli_rejects_one_usable_evaluation(self):
+        del self.data["evidence"]["repair"]
+        self.data["profiles"]["shared"]["evidence"] = ["terminal"]
+        for source, info in self.data["sources"].items():
+            if source != "aa":
+                info["status"] = "blocked"
+        result = self.run_decision()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("two distinct usable evaluation lineages", result.stderr)
+
+    def test_cli_requires_explicit_evidence_provenance(self):
+        for field, value, message in (
+            ("kind", None, "terminal.kind"),
+            ("kind", "website", "terminal.kind"),
+            ("lineage", None, "terminal.lineage"),
+            ("lineage", "", "terminal.lineage"),
+            ("lineage", ["experiment"], "terminal.lineage"),
+        ):
+            with self.subTest(field=field, value=value):
+                self.data = manifest()
+                if value is None:
+                    del self.data["evidence"]["terminal"][field]
+                else:
+                    self.data["evidence"]["terminal"][field] = value
+                result = self.run_decision()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_cli_rejects_apparent_corroboration(self):
+        for case in ("mirror", "aggregation", "uncited", "scorecard", "guidance", "unknown-origin"):
+            with self.subTest(case=case):
+                self.data = manifest()
+                repair = self.data["evidence"]["repair"]
+                if case in {"mirror", "aggregation"}:
+                    repair["source"] = "huggingface" if case == "mirror" else "benchlm"
+                    repair["lineage"] = "synthetic-terminal-experiment"
+                elif case == "uncited":
+                    self.data["profiles"]["shared"]["evidence"] = ["terminal"]
+                elif case == "scorecard":
+                    repair["kind"] = "summary"
+                elif case == "guidance":
+                    repair["kind"] = "guidance"
+                else:
+                    repair["lineage"] = None
+                result = self.run_decision()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("two distinct usable evaluation lineages", result.stderr)
+
+    def test_cli_counts_cited_experiments_not_websites_or_experiments_per_candidate(self):
+        for case in ("one-surface", "comparison-candidate", "separate-profiles"):
+            with self.subTest(case=case):
+                self.data = manifest()
+                if case == "one-surface":
+                    self.data["evidence"]["repair"]["source"] = "aa"
+                elif case == "comparison-candidate":
+                    self.data["inventory"]["models"]["comparison-model"] = {
+                        "selectable": True, "efforts": ["high"], "context_tiers": ["default"],
+                    }
+                    self.data["evidence"]["repair"]["model"] = "comparison-model"
+                else:
+                    self.data["profiles"]["shared"]["evidence"] = ["terminal"]
+                    self.data["profiles"]["commands"] = {
+                        **self.data["profiles"]["shared"], "evidence": ["repair"],
+                    }
+                    self.data["copilot"]["task"] = "commands"
+                result = self.run_decision()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["status"], "valid")
+
+    def test_cli_preserves_partial_and_blocked_source_limits(self):
+        self.data["sources"]["benchlm"]["status"] = "partial"
+        self.data["sources"]["arena"]["status"] = "blocked"
+        self.data["sources"]["huggingface"]["status"] = "blocked"
+        result = self.run_decision()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.data["sources"]["benchlm"]["status"] = "blocked"
+        result = self.run_decision()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unknown or blocked source", result.stderr)
+
     def test_cli_is_read_only_and_errors_are_actionable(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory(dir=SCRIPT.parents[3]) as directory:
             path = Path(directory) / "decision.json"
             path.write_text(json.dumps(self.data), encoding="utf-8")
             before = path.read_bytes()
@@ -237,7 +342,7 @@ class ManifestTests(unittest.TestCase):
             path.write_text("{", encoding="utf-8")
             result = subprocess.run(command, capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("set-task-models:", result.stderr)
+            self.assertIn("model-routing:", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
 
 
@@ -279,7 +384,7 @@ SKILL_PICKS = {
 
 class SkillHeaderTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
+        self.directory = tempfile.TemporaryDirectory(dir=SCRIPT.parents[3])
         self.repo = Path(self.directory.name)
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
         (self.repo / ".gitignore").write_text("skills/local/\n", encoding="utf-8")
@@ -481,7 +586,7 @@ class SkillHeaderTests(unittest.TestCase):
         self.assertEqual(sync.targets(SKILL_PICKS, decision), {
             "plan": {"model": "wide-model", "effort": "low", "context": "272K"},
             "build": {"model": "wide-model", "effort": "low", "context": "272K"},
-            "nested": {"model": "big-model", "effort": "none", "context": "200K"},
+            "nested": {"model": "big-model", "effort": None, "context": "200K"},
         })
         del decision["git_loopy"]["planning"]
         with self.assertRaisesRegex(sync.HeaderError, "binds no profile to git-loopy:planning"):

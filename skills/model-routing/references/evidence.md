@@ -32,6 +32,37 @@ comparisons before composites; do not average different rating scales, benchmark
 versions, harnesses, retry budgets, or task splits. Small numerical differences
 with overlapping uncertainty are not decisive.
 
+### Evaluation lineage
+
+Record the reporting surface in each finding's `source` and the originating
+experiment in its `lineage`. Use one stable lineage ID for results from the same
+experiment, including mirrors and repeated aggregation. Describe the original
+evaluator, experiment, harness/version and sample provenance in `finding` and the
+measurement fields. A website, retrieval date, new snapshot, different metric or
+model row is not by itself a new experiment.
+
+Judge independence from the original methods and data, not the number of links.
+AA and its Hugging Face embed share a lineage. A BenchLM or LLM Stats row that
+repeats that AA result shares it too. Separately conducted evaluations can have
+distinct lineages, even when reported by one surface. If the origin cannot be
+established, record `lineage: null`; never invent an independent experiment.
+
+Classify each finding's `kind`:
+
+- `evaluation`: a measured result traceable to an originating experiment, or a
+  result with an explicitly unknown origin (`lineage: null`). A mirror of a
+  traceable result uses its original lineage.
+- `summary`: a scorecard, composite recommendation or untraced aggregation.
+  Useful for research, but not an additional evaluation lineage.
+- `guidance`: primary-source capability or deployment guidance, not an experiment.
+
+Only cited `evaluation` findings with known lineages count toward the gate.
+Keep conflicting snapshots with their dates and limitations; do not turn
+disagreement or a snapshot revision into artificial corroboration. A measured
+benchmark used as a proxy for a role can count as its actual experiment, but label
+the role inference and reduce confidence. A scorecard or provider recommendation
+cannot become an experiment by being used as a proxy.
+
 ## Role fit
 
 | Role | Work to optimize | Relevant evidence |
@@ -49,9 +80,10 @@ with overlapping uncertainty are not decisive.
 | git-loopy `chore` | Maintenance changes with bounded risk | Instruction fidelity, dependency/config correctness, regression avoidance |
 | git-loopy `bugfix` | Reproduce, diagnose, repair, and regress | Bug repair and repository execution; not the same as read-only review |
 
-Inspect the live runner's contracts before using this matrix. Shared review
-profiles inherit write-safety restrictions from git-loopy even though Copilot's
-built-in reviewer is read-only. Planning is not automatically rubber-duck;
+Inspect the live runner's contracts and amended ADRs before using this matrix.
+Shared review profiles inherit the actual git-loopy role's safety restrictions;
+do not assume its current dedicated Reviewer is the historical write-capable
+review Lane. Planning is not automatically rubber-duck;
 documentation is not automatically research; maintenance is not automatically
 the command-running task agent.
 
@@ -75,7 +107,7 @@ current time, not to make stale evidence pass.
 | `schema_version` | `1` |
 | `inventory` | `observed_at` (timezone-qualified ISO), `source` (runtime/picker observation), `builtin_agents` (all discovered built-ins), `models` (map below) |
 | `sources` | Map including all five source IDs above; each has `url`, `accessed_at`, `status` (`ok`, `partial`, `blocked`), and `notes` including provenance/snapshot limitations |
-| `evidence` | Map of evidence ID to `model`, `source` (source ID), and `finding` (measurement or qualified primary-source finding); retain the additional measurement fields described above |
+| `evidence` | Map of evidence ID to `model`, `source` (reporting surface ID), `kind` (`evaluation`, `summary`, `guidance`), `lineage` (canonical originating-experiment ID, or JSON `null` if unknown/not applicable), and `finding` (measurement or qualified primary-source finding); retain the additional measurement fields described above |
 | `coverage_gaps` | Map of selectable model IDs without evidence to a specific explanation |
 | `profiles` | Map of profile ID to `model`, `effort` (supported string, or JSON `null` when the model exposes no effort control), `context` (`default` or `long_context`), `evidence` (non-empty evidence-ID list), `rationale`, and `confidence` (`high`, `medium`, `low`) |
 | `copilot` | Map of every inventoried built-in to a profile ID |
@@ -96,13 +128,45 @@ Record role contracts, active restrictions, escalation rules, and unsupported
 target features alongside the manifest in `findings.md`; the mechanical guard
 cannot decide whether the research supports the conclusion.
 
+The guard requires the provenance fields on every finding, including uncited
+findings. Add them from the original evidence when revisiting an older decision;
+missing provenance is not proof of independence. This synthetic fragment shows
+the distinction (it is not live research or a model recommendation):
+
+```json
+{
+  "terminal": {
+    "model": "fixture-model", "source": "aa", "kind": "evaluation",
+    "lineage": "synthetic-terminal-experiment",
+    "finding": "Synthetic original terminal experiment."
+  },
+  "terminal-mirror": {
+    "model": "fixture-model", "source": "huggingface", "kind": "evaluation",
+    "lineage": "synthetic-terminal-experiment",
+    "finding": "Synthetic mirror of the same terminal experiment."
+  },
+  "repair": {
+    "model": "fixture-model", "source": "benchlm", "kind": "evaluation",
+    "lineage": "synthetic-repair-experiment",
+    "finding": "Synthetic separately conducted repair experiment."
+  }
+}
+```
+
+Citing `terminal` and `terminal-mirror` supplies one lineage. Citing `terminal`
+and `repair` supplies two. Merely storing `repair` without citing it in a
+profile's `evidence` list supplies no corroboration.
+
 ## Evidence gate
 
 Before proceeding to application, establish all of these:
 
 1. Every source was attempted and every selectable model has evidence or a gap.
-2. At least two distinct usable evaluation lineages inform the comparison;
-   mirrors and aggregators repeating an experiment count once.
+2. At least two distinct usable evaluation lineages are actually cited across
+   the profiles' evidence lists. Mirrors and aggregators repeating an experiment
+   count once. Uncited findings, blocked sources, unknown origins, summaries and
+   guidance cannot add a lineage. This is a comparison-wide gate, not a
+   requirement for two experiments per candidate or two reporting websites.
 3. Each role has a cited rationale and a supported triple; proposed changes
    satisfy active repository constraints, or are explicitly blocked.
 4. Context and effort choices are labeled as deployment judgments where no
@@ -110,3 +174,6 @@ Before proceeding to application, establish all of these:
    specific limits of the available defensive evidence.
 5. The current and proposed tables, same-role bindings, and confidence are saved;
    no missing score was treated as zero or a missing model replaced by a guess.
+
+Save incomplete research and its gaps as a report, but do not describe it as an
+application-ready decision or apply it while the guard fails.

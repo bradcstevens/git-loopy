@@ -99,11 +99,9 @@ Each git-loopy-skills skill inherits its role's pick and names it in its `SKILL.
 | push | git-loopy:chore | `claude-sonnet-5.5` | medium | 200K default | 74 | 72K (git-loopy:chore p95 of 16 runs) | — |
 | research | copilot:research | `gpt-6.2-sol` | medium | 272K default | 74 | 183K (copilot:research p95 of 50 runs) | gpt-6.1-sol medium 922K |
 | retro | git-loopy:planning | `gpt-6.2-sol` | medium | 272K default | 80 | 170K (git-loopy:planning profile estimate) | claude-opus-5.5 xhigh 1M |
-| set-task-models | copilot:research | `gpt-6.2-sol` | medium | 272K default | 74 | 183K (copilot:research p95 of 50 runs) | gpt-6.1-terra low 272K |
 | setup-git-loopy-skills | git-loopy:chore | `claude-sonnet-5.5` | medium | 200K default | 74 | 72K (git-loopy:chore p95 of 16 runs) | gpt-6.1-sol low 272K |
 | show-me | git-loopy:docs | `gpt-6.2-sol` | low | 272K default | 82 | 101K (git-loopy:docs p95 of 11 runs) | gpt-6-astra low 272K |
 | software-factory | git-loopy:planning | `gpt-6.2-sol` | medium | 272K default | 80 | 170K (git-loopy:planning profile estimate) | gpt-6-astra medium 272K |
-| sync-model-roster | git-loopy:chore | `claude-sonnet-5.5` | medium | 200K default | 74 | 72K (git-loopy:chore p95 of 16 runs) | gpt-6.1-sol low 272K |
 | tdd | git-loopy:test | `gemini-4-hydrogen` | high | 983K default | 69 | 162K (git-loopy:test p95 of 30 runs) | — |
 | teach | git-loopy:docs | `gpt-6.2-sol` | low | 272K default | 82 | 101K (git-loopy:docs p95 of 11 runs) | gpt-6-astra low 272K |
 | to-questionnaire | git-loopy:planning | `gpt-6.2-sol` | medium | 272K default | 80 | 170K (git-loopy:planning profile estimate) | gpt-6-astra medium 272K |

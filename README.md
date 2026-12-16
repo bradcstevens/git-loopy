@@ -74,6 +74,9 @@ lists the inputs, companions and output of every skill, including standalone too
 Skills marked `automatic` are model-invoked — the agent reaches for them on its own when the
 situation matches. The rest you invoke by name.
 
+For model operations, use the [selection and migration guide](docs/model-skills.md)
+to compare the three skills' results, target authority and optional review costs.
+
 <!-- skills:start -->
 
 | Skill | Invoke | What it does |
@@ -99,7 +102,9 @@ situation matches. The rest you invoke by name.
 | microsoft-code-reference | automatic | Look up Microsoft API references, find working code samples, and verify SDK code is correct. |
 | microsoft-docs | automatic | Understand Microsoft technologies by querying official documentation. |
 | microsoft-foundry | automatic | Deploy, evaluate, and manage Foundry agents end-to-end: Docker build, ACR push, hosted/prompt agent create, container start, batch eval, continuous eval, prompt optimizer workflows, agent.yaml, dataset curation from traces. |
-| [model-scorecard](docs/model-scorecard.md) | `/model-scorecard` | Score Copilot models 1–100 for every SDLC task type, Copilot built-in subagent and git-loopy task type from the live Artificial Analysis leaderboard, and rewrite the scorecard reference. |
+| [model-roster](docs/model-roster.md) | `/model-roster` | Repair git-loopy's SDK-pinned roster and mirrors by default, change only explicitly requested values in one Config scope, or audit without writes. |
+| [model-routing](docs/model-routing.md) | `/model-routing` | Research and apply supported model profiles to runtime settings and an authorized skills catalog, or replay a saved decision with effective readback. |
+| [model-scorecard](docs/model-scorecard.md) | `/model-scorecard` | Compare verified model evidence by role; preview skill sizing or refresh the scorecard, effective picks and matching agents without changing runtime settings. |
 | perfect-docs | automatic | The target state for a library's documentation site: quick starts, Learn, Guides and Reference, one home per fact, concepts taught in learning-graph order, every code example checked against the source, every export covered, rigorous cross-links, redirects for every moved URL. |
 | playwright-cli | automatic | Automates browser interactions for web testing, form filling, screenshots, and data extraction. |
 | [pr](docs/pr.md) | automatic | Use when writing a PR body. |
@@ -107,11 +112,9 @@ situation matches. The rest you invoke by name.
 | [push](docs/push.md) | automatic | Publish current work by staging intended changes, committing, pushing, and opening a pull request when needed. |
 | [research](docs/research.md) | automatic | Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. |
 | [retro](docs/retro.md) | `/retro` | Conduct a retrospective on a coding session. |
-| [set-task-models](docs/set-task-models.md) | `/set-task-models` | Set the model, effort, and context of every Copilot built-in subagent and git-loopy task type from fresh model research, and enforce them. |
 | [setup-git-loopy-skills](docs/setup-git-loopy-skills.md) | `/setup-git-loopy-skills` | Configure this repo for the engineering skills: set up its issue tracker, triage label vocabulary, and domain doc layout. |
 | [show-me](docs/show-me.md) | automatic | Help the user understand the current topic visually with concise diagrams, code-shape sketches, and focused HTML artifacts. |
 | software-factory | `/software-factory` | Shared language for designing a software factory: the tasks it runs and the services it plugs into. |
-| [sync-model-roster](docs/sync-model-roster.md) | `/sync-model-roster` | Reconcile git-loopy's pinned model roster and one config.toml scope with authenticated harness evidence. |
 | [tdd](docs/tdd.md) | automatic | Test-driven development. |
 | [teach](docs/teach.md) | `/teach` | Teach the user a new skill or concept, within this workspace. |
 | [to-questionnaire](docs/to-questionnaire.md) | `/to-questionnaire` | Turn a decision you can't fully answer into a questionnaire for someone else to fill in. |
