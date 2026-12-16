@@ -25,6 +25,11 @@ Resolve the current main session's concrete model ID for the rubber-duck role's 
 
 **Done:** `<git-loopy>/git-loopy/python/.venv` and the synchronization script exist, and the main session's model ID is known.
 
+For reusable, independently bundled harness observations, see the
+[inventory command contract](references/inventory.md). It supports either
+harness or both, checks authenticated account and CLI provenance, and gates
+missing capabilities without downloading or changing the prepared environment.
+
 ## 2. Build
 
 ```bash
