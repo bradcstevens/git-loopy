@@ -5360,6 +5360,27 @@ def test_the_dashboard_fixture_makes_a_passed_over_issue_visible() -> None:
         assert skipped["issue"] in [row["issue"] for row in rows]
 
 
+@pytest.mark.parametrize(
+    "attribution",
+    _DASHBOARD_INSIGHTS["agent_log_parity"]["attributions"],
+    ids=lambda attribution: attribution["id"],
+)
+def test_both_dashboard_reducers_render_structured_agent_events(
+    attribution: dict[str, Any],
+) -> None:
+    case = _DASHBOARD_INSIGHTS["agent_log_parity"]
+    state = LiveRunState()
+    events = [
+        *attribution["setup"],
+        *({**event, **attribution["stamp"]} for event in case["events"]),
+    ]
+    for event in events:
+        state.render({"ts": "2026-05-16T00:00:01.000Z", "run_id": "r1", **event})
+    assert [
+        {"kind": line.kind, "text": line.text} for line in state.log(case["issue"])
+    ] == case["expected_lines"]
+
+
 def test_both_dashboard_reducers_render_one_pickup_record() -> None:
     """The Textual reducer emits the text the Rust reader's fixture pins.
 
