@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only comparison of git-loopy's fallback with its authenticated pinned harness."""
+"""Audit or repair git-loopy's fallback from its authenticated pinned harness."""
 
 from __future__ import annotations
 
@@ -132,6 +132,12 @@ async def report(source: Path) -> dict:
         "status": "drift" if drift else "clean", "source_checkout": str(source),
         "source": observation["source"], "harness": observation["harness"],
         "cli_version": observation["cli_version"], "cli_identity": observation["cli_identity"],
+        "capture": {
+            "captured_at": observation["captured_at"],
+            "account": observation["account"],
+            "raw_models_sha256": hashlib.sha256(
+                json.dumps(observation["raw_models"], sort_keys=True).encode()).hexdigest(),
+        },
         "fixture_cli_version": fixture["cli_version"],
         "drift_kind": ("pin-change" if observation["cli_version"] != fixture["cli_version"] else
                        "backend-catalog" if added or changed or unexplained else
@@ -155,10 +161,20 @@ async def report(source: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["audit"])
+    parser.add_argument("command", choices=["audit", "repair"])
     parser.add_argument("--source", required=True, type=Path, help="Explicit git-loopy source checkout")
+    parser.add_argument("--apply", action="store_true", help="Apply the repair; otherwise report its plan")
+    parser.add_argument("--scope", choices=["project", "global"], action="append",
+                        help="One explicit Config write scope")
+    parser.add_argument("--project", type=Path, help="Repository whose effective Config is read back")
+    parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                        help="Requested model, reasoning_effort or context_tier default")
+    parser.add_argument("--route", action="append", default=[], metavar="TYPE=MODEL,EFFORT")
     parser.add_argument("--prepared", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.scope and len(args.scope) != 1:
+        raise InventoryGate("ambiguous Config scope; specify exactly one --scope project or global")
+    args.scope = args.scope[0] if args.scope else None
     source = args.source.expanduser().resolve()
     for path in (FIXTURE, CONFIG, ADR, PYTHON / "git_loopy/static_route.py"):
         if not (source / path).is_file():
@@ -169,11 +185,18 @@ def main() -> int:
                             "the configured corporate feed, then retry; audit never installs dependencies")
     if not args.prepared:
         return subprocess.run(
-            [str(python), str(Path(__file__).resolve()), "audit", "--source", str(source), "--prepared"],
+            [str(python), str(Path(__file__).resolve()), *sys.argv[1:], "--prepared"],
             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "COPILOT_AUTO_UPDATE": "false"},
         ).returncode
     os.environ["COPILOT_AUTO_UPDATE"] = "false"
-    print(json.dumps(asyncio.run(report(source)), indent=2))
+    if args.command == "repair":
+        from repair import run
+        result = asyncio.run(run(source, args))
+    else:
+        if args.apply or args.scope or args.project or args.set or args.route:
+            raise InventoryGate("write/scope options require repair; audit is read-only")
+        result = asyncio.run(report(source))
+    print(json.dumps(result, indent=2))
     return 0
 
 
@@ -188,6 +211,6 @@ if __name__ == "__main__":
               "git-loopy/python/.venv without upgrading the pin, then retry", file=sys.stderr)
         raise SystemExit(2)
     except Exception:
-        print("roster gate: audit unavailable; verify source fixture, literal Python mirrors, provenance, "
+        print("roster gate: operation unavailable; verify source fixture, literal Python mirrors, provenance, "
               "prepared SDK and authenticated pinned CLI, then retry", file=sys.stderr)
         raise SystemExit(2)

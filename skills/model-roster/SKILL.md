@@ -9,9 +9,14 @@ disable-model-invocation: true
 
 # Model roster
 
-`/model-roster audit` explains roster drift. It does not repair it, select model
-winners, or authorize configuration changes. This skill installs independently;
-its inventory helper is bundled. No sibling skill is required.
+Choose exactly one operation:
+
+- `audit`: explain drift without writes.
+- `repair`: plan a roster repair; apply it only when the user requested repair.
+  Config writes require requested values and one explicit scope.
+
+Neither operation selects model winners or upgrades the SDK. This skill installs
+independently; its inventory helper is bundled. No sibling skill is required.
 
 ## Resolve the source before capture
 
@@ -50,7 +55,7 @@ does not call `agents.getBuiltins`, infer shipped names from custom discovery,
 or guess them. Consumers that need built-ins must supply explicit, binary-bound
 recorded evidence; see [the inventory contract](references/inventory.md).
 
-## Explain the report and stop
+## Audit: explain the report and stop
 
 The JSON report includes the CLI stamp, executable identity and capture source;
 added, changed, unchanged and absent IDs; exact effort/tier differences; Python
@@ -72,7 +77,69 @@ sign-in to the pinned harness before a retry; never fill the gap from another
 harness. Errors omit raw SDK exception text and authentication responses.
 
 Audit ends at this report. Do not change the fixture, its mirrors, provenance,
-Config in any scope, SDK pins, routes, defaults, skill headers or agents. Do not
-create a model session, perform paid work, restart a job, or edit the current
-session. The existing `/sync-model-roster` remains available for explicitly
-requested repairs during migration; an audit does not invoke it.
+Config in any scope, SDK pins, routes, defaults, skill headers or agents.
+
+## Repair: plan, verify the roster, then merge one Config scope
+
+Resolve the source and account for its existing edits. For Config changes, name
+exactly one `--scope project` or `--scope global`, plus `--project <repository>`
+for effective readback. The Config repository can differ from the source.
+Project writes go to `<repository>/git-loopy/config.toml`. Global writes go to
+`$XDG_CONFIG_HOME/git-loopy/config.toml`, or `$HOME/.config/git-loopy/config.toml`.
+If scope is ambiguous, ask before writing. Roster-only repair takes no scope.
+
+First run the plan, without `--apply`:
+
+```bash
+python3 "<skill-dir>/scripts/audit.py" repair --source "<git-loopy-source>"
+```
+
+For explicitly requested Config changes, append only the requested settings:
+
+```bash
+python3 "<skill-dir>/scripts/audit.py" repair --source "<git-loopy-source>" \
+  --scope project --project "<repository>" \
+  --set model=MODEL --set reasoning_effort=EFFORT --set context_tier=TIER \
+  --route implementation=MODEL,EFFORT
+```
+
+The uppercase values are placeholders, not recommendations. Omit unrequested
+options. `--set` accepts only these three defaults. `--route` accepts planning,
+review, implementation, test, docs, chore and bugfix. Use `--scope global` for
+machine defaults, retaining `--project` to expose project overrides.
+
+Check the plan's exact target paths, baseline hashes, capability differences,
+retained rows, provenance and requested Config values. When repair is authorized,
+run the same command with `--apply`. This captures once again for that invocation
+and plans against the files as they now exist; it does not replay a saved plan.
+Do not treat an earlier preview as permission to overwrite intervening edits.
+
+The command updates the fixture, literal effort/tier maps, CLI stamp and ADR
+record together. It preserves existing model order, appends new IDs in sorted
+order, uses the source's effort vocabulary, and preserves unrelated source edits,
+schema and contract versions. Absent rows remain: documented compatibility is not
+entitlement, and unexplained absent rows remain explicitly unresolved. Auto's
+documented tier omission remains. No SDK, lockfile, routing policy or unrequested
+default changes are permitted.
+
+Requested values must fit the repaired roster without substituting a model,
+effort, tier or scope. The command verifies the repaired representations and
+provenance before writing Config. It then uses a fresh process and the source's
+real `configcmd.run_get` reader before and after the Config write. Config merges
+preserve unrelated entries, comments and modes. Unsupported target syntax,
+symlinks, conflicting assignments, unknown capabilities, concurrent changes and
+reader failures stop rather than trigger a whole-file Config rewrite.
+
+On failure, the command restores only its unchanged writes. Report any remaining
+partial paths exactly; never overwrite another writer's work to make rollback
+look complete. No requested Config is written if roster verification fails.
+
+Completion requires the verified source representations, requested persisted
+values, effective readback, environment and project overrides, retained rows and
+installation caveat. The reader belongs to the source checkout, not necessarily
+the PATH-installed runtime. Installed commands are neither changed nor verified;
+a stale installed command is not permission to change scope or downgrade a model.
+Repeat the unchanged command to confirm `changes: []`.
+
+No operation creates a model session, performs paid work, restarts a job, edits
+the current session, or changes skill headers or agents.
