@@ -51,9 +51,49 @@ structurally readable. An unverified inventory or missing checkout stops before
 creating outputs. Existing run directories are never overwritten.
 
 The legacy [set-task-models](./set-task-models.md) entry remains usable during
-migration. Do not run it automatically after research. Optional reviewer setup,
-blind review and saved-decision application are separate follow-on operations,
+migration. Do not run it automatically after research. Optional reviewer setup
+and saved-decision application are separate follow-on operations,
 not hidden prerequisites or permissions granted by this command.
+
+## Opt-in blind review
+
+```text
+/model-routing research-only --blind
+```
+
+Only this explicit option requests paid review: **one billable request per
+distinct profile**, including research-only. Check local readiness before
+research; unavailable requested review stops rather than being skipped.
+Scope remains independent: full or runtime-only research still changes no
+managed target.
+
+Follow the bundled [blind-review guide](../skills/model-routing/references/blind-review.md).
+The command freezes the independent eligible proposal, preflights every public
+field before spending, then sends only public criteria and anonymous results
+under randomized labels. Keep identities, winners, links, private findings,
+traces and credentials local. Preserve workload, effort, harness and uncertainty
+distinctions. A single candidate has support, not a comparative win; reviewer
+probabilities are not task success rates.
+
+Reconcile every agreement, disagreement, insufficient-support result and
+abstention against original cited evidence:
+
+```sh
+python3 "<installed-model-routing>/scripts/research.py" research-only --blind \
+  --source "<git-loopy-source>" --skills-repo "<skills-catalog>" \
+  --input "<private-input-dir>/research.json" --run-dir "<new-private-run>"
+python3 "<installed-model-routing>/scripts/research.py" reconcile \
+  --input "<private-input-dir>/reconciliation.json" --run-dir "<private-run>"
+python3 "<installed-model-routing>/scripts/validate_manifest.py" "<private-run>/decision.json"
+```
+
+The guide specifies reconciliation input. No final decision exists until that
+step succeeds. Preserve `proposal.json`, `proposal-findings.md`,
+`decision-review.json`, `decision.json` and generated `findings.md` together
+outside Git. Exact hashes bind the decision to the proposal and per-profile
+responses. The guard refuses missing, failed, malformed, incomplete, stale or
+mismatched requested review. Reconciliation makes no calls and cannot widen
+scope, add evidence or eligibility, or apply anything.
 
 ## Offline examples and extension point
 
@@ -68,6 +108,11 @@ consent, cancellation, invalid inputs, failed samples, concurrent edits and
 zero-cost status. Shared copies are checked by
 `python3 scripts/sync-model-inventory.py --check`. No live account, paid request
 or package download belongs in these examples.
+
+Blind examples additionally exercise exact request counts and outbound content,
+late invalid public fields with zero requests, disagreement, abstention,
+insufficient support, failed transport, changed proposals and offline guard
+replay. They use the same fake transport, never live service calls.
 
 ## Optional reviewer setup
 

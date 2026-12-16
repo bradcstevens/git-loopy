@@ -81,6 +81,14 @@ def load_settings(path):
     return validated_settings(values)
 
 
+def readiness():
+    directory = config_dir()
+    if not directory.exists() or not (directory / ".env").exists():
+        raise Problem("Reviewer is not configured. Run reviewer.py setup in your private terminal.")
+    check_private(directory, directory=True)
+    return load_settings(directory / ".env")
+
+
 def unique_object(pairs):
     result = {}
     for name, value in pairs:
@@ -209,10 +217,7 @@ def main(argv=None):
         if args.command == "setup":
             setup(directory)
         else:
-            if not directory.exists() or not (directory / ".env").exists():
-                raise Problem("Reviewer is not configured. Run reviewer.py setup in your private terminal.")
-            check_private(directory, directory=True)
-            load_settings(directory / ".env")
+            readiness()
             print("Ready (local settings only; no request or charge).")
         return 0
     except Problem as error:
