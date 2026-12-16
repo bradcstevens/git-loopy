@@ -1,6 +1,6 @@
 ---
 name: model-routing
-description: Research supported shared model profiles and save a private routing decision without changing managed targets.
+description: Research supported shared model profiles, or apply a saved runtime-only routing decision with scope checks and effective readback.
 model: gpt-6.2-sol
 effort: medium
 context: 272K
@@ -16,13 +16,15 @@ Run only when the user invokes this skill. Select one available operation:
 | `setup` | Read only the [reviewer setup guide](references/reviewer-setup.md). Direct the user to their private interactive terminal for the bundled `scripts/reviewer.py setup` command. Report readiness and stop. |
 | `research-only` | Follow the research instructions below. Save a private decision without configuring or applying anything. |
 | `research-only --blind` | Check reviewer readiness before research, disclose one billable request per distinct profile, and follow the [blind-review guide](references/blind-review.md) as well as research below. Freeze, review and reconcile; change no managed target. |
+| `apply <run>` | Read only the [runtime application guide](references/apply.md). Revalidate the saved runtime-only decision, preview every target, then write only with explicit authorization. Verify effective choices and stop. Do not research or buy review. |
 
 `scripts/reviewer.py status` checks local reviewer readiness without a service
-call or charge. Ordinary research needs no reviewer account, setup, credentials
+call or charge. Ordinary research and non-blind application need no reviewer account, setup, credentials
 or paid request; do not load its setup guide or check its settings. Creating or
 installing the skill does not authorize a run. Other operations remain
 unavailable. Keep `/set-task-models` usable during migration; do not invoke it
-as a hidden second calibration workflow.
+as a hidden second calibration workflow. For `apply`, stop reading this research
+procedure and follow the application guide instead.
 
 ## 1. Resolve before research
 

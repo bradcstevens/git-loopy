@@ -55,8 +55,10 @@ It also records catalog role bindings for full-scope proposals. Both the
 decision and its generated current/proposed report stay private. A complete
 decision is reviewable research, not verified application or write authority.
 Freshness is 24 hours. Saved observations are checked for consistency, not
-re-authenticated by this offline command; application must revalidate current
-account/runtime identity and all applicable target contracts.
+re-authenticated by research. The separate [runtime application command](apply.md)
+revalidates account/runtime identity and all applicable target contracts without
+changing the saved decision or freshness. Include the bundled runtime Config in
+source evidence, and sourced vendor mappings for the retained Static recipe.
 
 For explicit blind runs, see [blind review](blind-review.md). The frozen
 `proposal.json` has `review_requested: true` and `review.status: "pending"`.
