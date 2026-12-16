@@ -14,6 +14,8 @@ PROJECTIONS = {
          ROOT / "skills/model-routing/references/inventory.md"),
     ROOT / "skills/set-task-models/validate_manifest.py":
         (ROOT / "skills/model-routing/scripts/validate_manifest.py",),
+    ROOT / "skills/set-task-models/sync_skill_headers.py":
+        (ROOT / "skills/model-routing/scripts/sync_skill_headers.py",),
     ROOT / "skills/set-task-models/EVIDENCE.md":
         (ROOT / "skills/model-routing/references/evidence.md",),
 }

@@ -1,8 +1,9 @@
-# Apply a saved runtime-only run
+# Apply a saved routing run
 
 `/model-routing apply <run>` replays `decision.json`; it does not decide again.
 Resolve the exact source checkout, Copilot settings home, git-loopy global
 configuration home, prepared SDK Python and relevant project before proceeding.
+For full scope, also resolve the exact authorized skills checkout.
 Never infer a sibling checkout, inspect a different user's settings, or change
 the current session. Preserve corporate package-feed configuration. Install,
 download, benchmark and review nothing.
@@ -10,9 +11,10 @@ download, benchmark and review nothing.
 The command supports POSIX hosts and the inspected Python git-loopy contracts:
 Copilot's `settings.json`, the global `git-loopy/config.toml`, the source's
 `RECOMMENDED_ROUTING` and `DEFAULT_CONTEXT_TIER`, and its bundled
-`git-loopy/config.toml`. These are the only managed targets. Catalog files,
-custom agents, main-session choices, project Config, measured routing and
-escalation stay untouched.
+`git-loopy/config.toml`. Runtime-only scope changes only those four targets.
+Full scope also projects catalog skill headers, their matching managed agents
+and `skills/model-scorecard/references/skill-headers.json`. Independent agents,
+main-session choices, project Config, measured routing and escalation stay untouched.
 
 ## Revalidate and preview
 
@@ -32,9 +34,13 @@ research the intended effective state rather than silently suppressing it.
 Per-run flags are not added by this command. A later invocation with flags can
 still override git-loopy Config.
 
+For full scope use `--scope full --skills-repo "<authorized-skills-catalog>"`
+instead. The path must match the saved decision. Do not pass `--skills-repo`
+to runtime-only application. Both scopes use the same transaction and readback.
+
 The original inventory, source, current-state and applicable actor evidence must
 be within 24 hours. The shared guard checks the decision and any #207 frozen
-review bundle. Full-scope research is not runtime-only authorization. An expired
+review bundle. Full-scope research is not runtime-only authorization (or vice versa). An expired
 or changed decision needs a new research run, not edited timestamps.
 
 The command re-authenticates both existing harnesses and compares account,
@@ -71,6 +77,20 @@ and substitutes only
 external session creation. The real `IterationSession` must pass every proposed
 model, effort and tier to that boundary. No live session starts.
 
+Full scope checks the current catalog role map, saved bindings, every managed
+skill and matching agent before any runtime or catalog write. It replaces stale
+scorecard capability data with current installed-CLI observations and refits
+each skill's working set through the same projection used by scorecard builds.
+An unmapped skill, changed role, unsupported effort/cap, insufficient capacity
+or invalid last agent blocks the whole plan. Ignored local skills, handwritten
+agent content, independent chain carriers and the retired `to-tickets` persona
+exception retain the shared writer's behavior.
+
+The writer is bundled with the standalone skill; no sibling install is needed.
+Only non-sensitive effective picks enter the catalog. Private sources, review
+records, findings and checkout paths stay in the private run. Ordinary catalog
+comparison reads the materialized picks without the private decision.
+
 ## Authorize, write and verify
 
 Review the plan and authorize these exact targets. Repeat the command with
@@ -86,7 +106,9 @@ matches this run's own bytes and replacement identity. Matching proposed bytes
 alone do not establish ownership of an unwritten target. Newer edits are retained.
 
 Completion requires real persisted/effective readback, session arguments,
-equivalent-profile agreement and a no-change second comparison. The report
+equivalent-profile agreement and a no-change second comparison. Full scope
+also requires the ordinary catalog `--check` without private inputs and an
+unchanged second projection. The report
 records both module paths and their recommended triples to distinguish edited
 source from the installed runtime. Installed readers must consume the explicit
 global choices too; application neither rebuilds nor installs git-loopy.

@@ -186,10 +186,287 @@ class RuntimeReplay(unittest.TestCase):
         f = self.fixture
         return subprocess.run([
             sys.executable, str(f.install / "scripts/apply.py"), str(self.run),
-            "--scope", "runtime-only", "--source", str(f.source),
+            "--scope", getattr(self, "scope", "runtime-only"), "--source", str(f.source),
             "--config-home", str(self.config), "--copilot-home", str(self.copilot),
-            "--runtime-python", PYTHON, *extra,
+            "--runtime-python", PYTHON,
+            *(["--skills-repo", str(f.catalog)] if getattr(self, "scope", "") == "full" else []), *extra,
         ], cwd=self.root, env=env or f.env, capture_output=True, text=True, timeout=90)
+
+    def full_catalog(self):
+        f = self.fixture
+        self.scope = "full"
+        subprocess.run(["git", "init", "-q", str(f.catalog)], check=True)
+        roles = {"fixture": "git-loopy:implementation", "review": "copilot:code-review",
+                 "large": "git-loopy:docs"}
+        (f.catalog / "skills/model-scorecard/profiles.json").write_text(json.dumps({"skills": roles}))
+        headers = {
+            "schema_version": 1, "generated": "recorded", "compaction_ratio": 0.8,
+            "models": {"gpt-6.1-sol": {"efforts": ["high"], "default_cap": 999000, "long_cap": None}},
+            "skills": {name: {"role": role, "need": 170000 if name == "large" else 1000,
+                               "need_source": "recorded working set", "model": "old-model",
+                               "effort": "low", "context": "999K"}
+                       for name, role in roles.items()},
+        }
+        reference = f.catalog / "skills/model-scorecard/references/skill-headers.json"
+        reference.parent.mkdir(parents=True)
+        reference.write_text(json.dumps(headers))
+        for name in roles:
+            path = f.catalog / "skills" / name / "SKILL.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"---\nname: {name}\ndescription: Recorded fixture.\n"
+                            "model: old-model\neffort: low\ncontext: 999K\n---\nHand-written skill.\n")
+        agents = f.catalog / ".github/agents"
+        agents.mkdir(parents=True)
+        (agents / "fixture.agent.md").write_text(
+            "---\nname: fixture\ndescription: Recorded carrier.\n---\nHand-written agent instruction.\n")
+        (agents / "independent-agent.agent.md").write_text("Independent carrier; preserve exactly.\n")
+        (f.catalog / ".gitignore").write_text("skills/local/\n")
+        local = f.catalog / "skills/local/SKILL.md"
+        local.parent.mkdir()
+        local.write_text("Local skill; preserve exactly.\n")
+        f.data["target_scope"] = "full"
+        f.data["profiles"]["shared"]["rationale"] = "PRIVATE-ROUTING-FINDINGS-CANARY"
+        shutil.rmtree(self.run)
+        self.assertEqual(f.research().returncode, 0)
+        self.initial = self.snapshot()
+
+    def test_full_scope_projects_current_caps_and_reproduces_without_private_decision(self):
+        self.full_catalog()
+        preview = self.apply()
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(json.loads(preview.stdout)["status"], "planned")
+        self.assertEqual(self.snapshot(), self.initial)
+        result = self.apply("--write")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        f = self.fixture
+        picks = json.loads((f.catalog / "skills/model-scorecard/references/skill-headers.json").read_text())
+        self.assertEqual(picks["skills"]["fixture"]["model"], "gpt-6.1-sol")
+        self.assertEqual(picks["skills"]["large"]["tier"], "long_context")
+        self.assertNotEqual(picks["models"]["gpt-6.1-sol"]["default_cap"], 999000)
+        self.assertIn("Hand-written agent instruction.", (f.catalog / ".github/agents/fixture.agent.md").read_text())
+        self.assertEqual((f.catalog / ".github/agents/independent-agent.agent.md").read_text(),
+                         "Independent carrier; preserve exactly.\n")
+        compared = subprocess.run([
+            sys.executable, str(ROOT / "skills/set-task-models/sync_skill_headers.py"),
+            "--skills-repo", str(f.catalog), "--check",
+        ], cwd=self.root, env=f.env, capture_output=True, text=True)
+        self.assertEqual(compared.returncode, 0, compared.stderr + compared.stdout)
+        applied = self.snapshot()
+        changed = {p for p in applied if applied[p] != self.initial.get(p)}
+        self.assertEqual(changed, {
+            str(self.settings), str(self.global_), str(f.source / "git-loopy/config.toml"),
+            str(f.source / "git-loopy/python/git_loopy/config.py"),
+            str(f.catalog / "skills/model-scorecard/references/skill-headers.json"),
+            *(str(f.catalog / f"skills/{name}/SKILL.md") for name in ("fixture", "review", "large")),
+            *(str(f.catalog / f".github/agents/{name}.agent.md") for name in ("fixture", "review", "large")),
+        })
+        again = self.apply("--write")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(json.loads(again.stdout)["status"], "unchanged")
+        self.assertEqual(self.snapshot(), applied)
+        self.assertNotIn(str(self.run), json.dumps(picks))
+        for path, raw in applied.items():
+            if Path(path).is_relative_to(f.catalog):
+                self.assertNotIn(b"PRIVATE-ROUTING-FINDINGS-CANARY", raw)
+
+    def test_full_scope_rechecks_actual_roles_observed_caps_and_last_agent_before_runtime_writes(self):
+        self.full_catalog()
+        f = self.fixture
+        references = f.catalog / "skills/model-scorecard/references/skill-headers.json"
+        original = references.read_bytes()
+        headers = json.loads(original)
+        headers["skills"]["large"]["need"] = 999999999
+        references.write_text(json.dumps(headers))
+        before = self.snapshot()
+        result = self.apply("--write")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("observed prompt cap", result.stderr)
+        self.assertEqual(self.snapshot(), before)
+        references.write_bytes(original)
+        roles = f.catalog / "skills/model-scorecard/profiles.json"
+        old_roles = roles.read_bytes()
+        changed_roles = json.loads(old_roles)
+        changed_roles["skills"]["fixture"] = "git-loopy:review"
+        roles.write_text(json.dumps(changed_roles))
+        before = self.snapshot()
+        result = self.apply("--write")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("current role binding", result.stderr)
+        self.assertEqual(self.snapshot(), before)
+        roles.write_bytes(old_roles)
+        last = f.catalog / ".github/agents/review.agent.md"
+        last.write_text("---\nname: review\nmetadata: invalid-inline-metadata\n---\nUser content.\n")
+        before = self.snapshot()
+        result = self.apply("--write")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("metadata", result.stderr)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_full_scope_refits_an_existing_advisory_user_label_to_its_actual_tier(self):
+        self.full_catalog()
+        f = self.fixture
+        path = f.catalog / "skills/model-scorecard/references/skill-headers.json"
+        headers = json.loads(path.read_text())
+        headers["models"]["gpt-6.1-sol"] = {
+            "efforts": ["high"], "default_cap": 200000, "long_cap": 900000}
+        headers["skills"]["large"].update(
+            model="gpt-6.1-sol", effort="high", context="900K", selection_source="user", tier="default")
+        path.write_text(json.dumps(headers))
+        result = self.apply("--write")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        effective = json.loads(path.read_text())["skills"]["large"]
+        self.assertEqual(effective["tier"], "long_context")
+        self.assertNotIn("selection_source", effective)
+        self.assertIn('scorecard-context-tier: "long_context"',
+                      (f.catalog / ".github/agents/large.agent.md").read_text())
+
+    def test_bound_prerequisites_changed_during_inventory_revalidation_cannot_be_applied(self):
+        self.full_catalog()
+        f = self.fixture
+        for target in (self.run / "decision.json", f.source / "git-loopy/python/git_loopy/session.py"):
+            with self.subTest(target=target.name):
+                original = target.read_bytes()
+                (self.root / "sitecustomize.py").write_text(f"""
+from pathlib import Path
+original = Path.read_text
+changed = False
+def inventory_response(path, *args, **kwargs):
+    global changed
+    result = original(path, *args, **kwargs)
+    if str(path) == {str(f.capture.fixture)!r} and not changed:
+        changed = True
+        target = Path({str(target)!r})
+        target.write_bytes(target.read_bytes() + b"\\n")
+    return result
+Path.read_text = inventory_response
+""")
+                try:
+                    result = self.apply("--write")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("concurrent", result.stderr)
+                    if target.is_relative_to(f.source):
+                        self.assertEqual(self.snapshot(), {**self.initial, str(target): original + b"\n"})
+                    else:
+                        self.assertEqual(self.snapshot(), self.initial)
+                finally:
+                    target.write_bytes(original)
+
+    def test_full_scope_rolls_back_runtime_and_catalog_after_last_replacement_fails(self):
+        self.full_catalog()
+        target = self.fixture.catalog / "skills/model-scorecard/references/skill-headers.json"
+        hook = self.root / "sitecustomize.py"
+        hook.write_text(f"""
+import os
+original = os.replace
+failed = False
+def fail_once(source, target):
+    global failed
+    original(source, target)
+    if str(target) == {str(target)!r} and not failed:
+        failed = True
+        raise OSError("recorded last projection replacement failure")
+os.replace = fail_once
+""")
+        result = self.apply("--write")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("last projection replacement failure", result.stderr)
+        self.assertEqual(self.snapshot(), self.initial)
+        report = json.loads((self.run / "application.json").read_text())
+        self.assertEqual(report["status"], "restored")
+        hook.unlink()
+        resumed = self.apply("--write")
+        self.assertEqual(resumed.returncode, 0, resumed.stderr)
+
+    def test_full_scope_retains_concurrent_catalog_edit_and_restores_runtime(self):
+        self.full_catalog()
+        agent = self.fixture.catalog / ".github/agents/fixture.agent.md"
+        previous = agent.read_bytes()
+        (self.root / "sitecustomize.py").write_text(f"""
+import os
+from pathlib import Path
+original = os.replace
+edited = False
+def edit(source, target):
+    global edited
+    original(source, target)
+    if str(target) == {str(self.settings)!r} and not edited:
+        edited = True
+        path = Path({str(agent)!r})
+        path.write_bytes(path.read_bytes() + b"\\nNew concurrent instruction.\\n")
+os.replace = edit
+""")
+        result = self.apply("--write")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("concurrent", result.stderr)
+        self.assertEqual(agent.read_bytes(), previous + b"\nNew concurrent instruction.\n")
+        expected = {**self.initial, str(agent): agent.read_bytes()}
+        self.assertEqual(self.snapshot(), expected)
+        report = json.loads((self.run / "application.json").read_text())
+        self.assertEqual(report["targets"][str(agent)], "concurrent-retained")
+
+    def ordinary(self, *extra):
+        f = self.fixture
+        shutil.rmtree(self.run)
+        f.input.write_text(json.dumps(f.data))
+        return subprocess.run([
+            sys.executable, str(f.install / "scripts/route.py"),
+            "--input", str(f.input), "--run-dir", str(self.run),
+            "--scope", getattr(self, "scope", "runtime-only"),
+            "--source", str(f.source), "--skills-repo", str(f.catalog),
+            "--copilot-home", str(self.copilot), "--config-home", str(self.config),
+            "--runtime-python", PYTHON, "--write", *extra,
+        ], cwd=self.root, env=f.env, capture_output=True, text=True, timeout=90)
+
+    def test_ordinary_runtime_scope_matches_saved_application_without_catalog_writes(self):
+        initial_catalog = {p: p.read_bytes() for p in self.fixture.catalog.rglob("*") if p.is_file()}
+        result = self.ordinary()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout.splitlines()[-1])
+        self.assertEqual(report["status"], "applied")
+        self.assertEqual({p: p.read_bytes() for p in self.fixture.catalog.rglob("*") if p.is_file()},
+                         initial_catalog)
+        again = self.apply("--write")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(json.loads(again.stdout)["status"], "unchanged")
+
+    def test_ordinary_full_scope_uses_the_same_complete_plan_and_safe_replay(self):
+        self.full_catalog()
+        result = self.ordinary()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout.splitlines()[-1])
+        self.assertEqual(report["status"], "applied")
+        self.assertEqual(report["catalog"]["skills"]["large"]["tier"], "long_context")
+        applied = self.snapshot()
+        again = self.apply("--write")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(self.snapshot(), applied)
+
+    def test_ordinary_blind_runtime_scope_reconciles_every_profile_without_widening_writes(self):
+        f = self.fixture
+        environment = dict(f.env)
+        reviewer = f.blind_fixture()
+        f.env["PYTHONPATH"] = os.pathsep.join((f.env["PYTHONPATH"], str(f.root)))
+        for profile in f.data["profiles"].values():
+            profile["review_task"] = "Complete bounded coding work faithfully."
+        for entry in f.data["evidence"].values():
+            entry["public_summary"] = "Recorded repair workload: 8 of 10 completed at high effort."
+        judgments = self.root / "reconciliation.json"
+        judgments.write_text(json.dumps({"profiles": {
+            name: {"action": "retain", "evidence": profile["evidence"],
+                   "reason": "Two independent original experiments support this role."}
+            for name, profile in f.data["profiles"].items()
+        }}))
+        catalog = {p: p.read_bytes() for p in f.catalog.rglob("*") if p.is_file()}
+        result = self.ordinary("--blind", "--reconciliation", str(judgments))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({p: p.read_bytes() for p in f.catalog.rglob("*") if p.is_file()}, catalog)
+        calls = reviewer.calls.read_bytes()
+        self.assertEqual(len(calls.splitlines()), len(f.data["profiles"]))
+        f.env = environment
+        again = self.apply("--write")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(json.loads(again.stdout)["status"], "unchanged")
+        self.assertEqual(reviewer.calls.read_bytes(), calls)
 
     def test_apply_real_readers_and_session_arguments_then_safe_replay(self):
         result = self.apply("--write")
@@ -443,6 +720,7 @@ os.replace = concurrent
         self.assertEqual(report["targets"][str(self.global_)], "concurrent-retained")
 
     def test_completed_frozen_review_bundle_replays_without_credentials_or_another_review(self):
+        self.full_catalog()
         f = self.fixture
         environment = dict(f.env)
         reviewer = f.blind_fixture()

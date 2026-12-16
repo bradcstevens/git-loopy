@@ -114,19 +114,60 @@ late invalid public fields with zero requests, disagreement, abstention,
 insufficient support, failed transport, changed proposals and offline guard
 replay. They use the same fake transport, never live service calls.
 
-## Apply a saved runtime-only decision
+## Ordinary routing or saved application
+
+```text
+/model-routing
+/model-routing --runtime-only --blind
+```
+
+Ordinary invocation researches, decides, optionally reviews and reconciles,
+then applies the authorized plan. Default scope is full; runtime-only and blind
+review are independent selections. A requested review must complete for every
+profile. A blocked full plan never falls back to partial runtime success.
+
+For already recorded inputs, the bundled composition command uses exactly the
+same research, reconciliation and application commands:
+
+```sh
+python3 "<installed-model-routing>/scripts/route.py" \
+  --input "<private-input-dir>/research.json" --run-dir "<new-private-run>" \
+  --scope full --source "<git-loopy-source>" --skills-repo "<skills-catalog>" \
+  --copilot-home "<copilot-home>" --config-home "<xdg-config-home>" \
+  --runtime-python "<prepared-sdk-python>" --write
+```
+
+Omit `--write` to preview. Recorded scope must match. Explicit `--blind`
+additionally requires `--reconciliation "<original-evidence-judgments.json>"`.
+For interactive reconciliation, use research/review, reconcile and apply within
+the ordinary invocation instead. Neither path lets the reviewer choose settings
+without original-evidence judgments.
+
+### Apply a saved full or runtime-only decision
 
 ```text
 /model-routing apply <private-run>
 ```
 
-Follow the [runtime application guide](../skills/model-routing/references/apply.md).
+Follow the [application guide](../skills/model-routing/references/apply.md).
 Preview with the bundled `scripts/apply.py`, explicit targets and
-`--scope runtime-only`; add `--write` only after authorizing the plan.
+`--scope full --skills-repo "<authorized-catalog>"`, or `--scope runtime-only`;
+add `--write` only after authorizing the plan.
 The command checks the shared guard and frozen review bundle, revalidates both
 accounts/harnesses and unchanged source contracts, then preflights the real
 configuration readers and substituted session requests. It does not research,
-rerank, request review or edit the skills catalog.
+rerank or request review. Full scope also preflights every catalog target and
+uses the scorecard's bundled effective-picks projection. It checks the current
+role map and current observed installed-CLI caps, not stale scorecard choices,
+and refits skill contexts. Unmapped skills, insufficient or unsupported caps,
+stale roles and invalid agents prevent all writes.
+
+Full application saves only non-sensitive effective picks, headers and matching
+agent fields, preserving handwritten content, ignored local skills and
+independent agents. The ordinary comparison works without private inputs and
+must agree; the second projection must make no changes. Runtime-only leaves
+every catalog byte untouched. Both scopes share the journal, concurrency checks
+and safe restoration across runtime and catalog targets.
 
 All seven routes must fit the current run-wide context reader and retained
 Static source-recipe constraints. Overrides, unsupported choices and stale or
@@ -148,6 +189,9 @@ precedence readers and `IterationSession`, replacing only external creation.
 Cases cover context, expiry, account changes, overrides, concurrent edits,
 partial failures, interruption, preservation and no-change replay. Missing
 prepared readers are reported as skipped, never simulated success or downloads.
+Full-scope examples include ordinary and reviewed decisions, current role/cap
+checks, an invalid last agent, a concurrent catalog edit and a last-target
+replacement failure that restores the complete transaction.
 
 ## Optional reviewer setup
 

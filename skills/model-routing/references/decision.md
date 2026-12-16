@@ -55,7 +55,7 @@ It also records catalog role bindings for full-scope proposals. Both the
 decision and its generated current/proposed report stay private. A complete
 decision is reviewable research, not verified application or write authority.
 Freshness is 24 hours. Saved observations are checked for consistency, not
-re-authenticated by research. The separate [runtime application command](apply.md)
+re-authenticated by research. The separate [application command](apply.md)
 revalidates account/runtime identity and all applicable target contracts without
 changing the saved decision or freshness. Include the bundled runtime Config in
 source evidence, and sourced vendor mappings for the retained Static recipe.
@@ -74,6 +74,10 @@ manifest's directory. Review never relaxes the ordinary evidence or role gates.
 The authoritative decision guard remains
 `skills/set-task-models/validate_manifest.py` during migration. The authoritative
 inventory remains `skills/model-scorecard/scripts/list_models.py`.
+The shared effective-picks writer remains
+`skills/set-task-models/sync_skill_headers.py`. Its `--plan-json` interface
+provides a complete preflighted projection to the routing transaction without
+writing catalog targets; ordinary scorecard refresh still uses its `--write`.
 `scripts/sync-model-inventory.py --write` bundles exact copies and their shared
 guides into this independent install; `--check` rejects drift. Do not hand-edit
 generated copies or import a sibling skill at runtime.
