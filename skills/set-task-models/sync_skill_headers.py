@@ -9,6 +9,7 @@ frontmatter, context metadata and an
 explicitly sized CLI launch command: agent frontmatter cannot set runtime context.
 Explicit user selections retain their advisory context label and supported tier;
 Auto omits a fixed context size. A new scorecard build replaces these selections.
+``--plan-json`` exports every projected target for a caller-owned transaction.
 Dry-run by default; ``--write`` edits differing files, and ``--check`` exits 1
 while any differ. A write also saves the non-sensitive effective picks in the
 target checkout, so its ordinary comparison needs no private decision. Exit 2
@@ -206,10 +207,10 @@ def set_fields(text: str, values: dict[str, str]) -> str:
     return "".join([lines[0], *kept[:position], *block, *kept[position:], *lines[end:]])
 
 
-def agent_tier(name: str, values: dict[str, str], headers: dict) -> str:
+def agent_tier(name: str, values: dict[str, str], headers: dict, *, honor_user: bool = True) -> str:
     """Resolve a measured cap or an explicitly recorded user selection to a supported CLI tier."""
     entry = headers["skills"][name]
-    manual = entry.get("selection_source") == "user" and values == {
+    manual = honor_user and entry.get("selection_source") == "user" and values == {
         key: entry[key] for key in KEYS if key in entry
     }
     if manual and values["model"] == "auto" and "context" not in values and entry.get("tier") == "default":
@@ -347,7 +348,7 @@ def effective_document(headers: dict, wanted: dict, decision: dict | None) -> di
         entry = headers["skills"][name]
         skills[name] = {key: entry[key] for key in ("role", "need", "need_source") if key in entry}
         skills[name].update(values)
-        skills[name]["tier"] = agent_tier(name, values, headers)
+        skills[name]["tier"] = agent_tier(name, values, headers, honor_user=decision is None)
         model = headers.get("models", {}).get(values["model"], {})
         cap = model.get("long_cap" if skills[name]["tier"] == "long_context" else "default_cap")
         if cap and entry.get("need", 0) > cap:
@@ -372,10 +373,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skills-repo", type=Path, default=DEFAULT_REPO, help="git-loopy-skills clone to edit")
     parser.add_argument("--headers", type=Path, help=f"skill picks; defaults to <skills-repo>/{HEADERS}")
     parser.add_argument("--decision", type=Path, help="set-task-models decision.json whose role profiles replace the picks")
+    parser.add_argument("--plan-json", type=Path, help="save a complete projection for a caller-owned transaction; never write targets")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="project skills and agents and save effective picks")
     mode.add_argument("--check", action="store_true", help="exit 1 while any skill or agent differs")
     args = parser.parse_args(argv)
+    if args.plan_json and (args.write or args.check):
+        parser.error("--plan-json cannot write or check targets")
 
     repo = args.skills_repo.expanduser()
     try:
@@ -410,6 +414,7 @@ def main(argv: list[str] | None = None) -> int:
 
     planned: list[tuple[Path, str]] = []
     agent_planned: list[tuple[Path, str]] = []
+    projection = []
     for name, path in sorted(files.items()):
         try:
             text = _read(path)
@@ -421,11 +426,15 @@ def main(argv: list[str] | None = None) -> int:
                     raise HeaderError(f"{name}: retired persona still exists at {agent_path}; remove it explicitly")
             else:
                 previous = _read(agent_path) if agent_path.exists() else None
-                agent = agent_text(name, text, wanted[name], agent_tier(name, wanted[name], headers), previous,
+                agent = agent_text(name, text, wanted[name],
+                                   agent_tier(name, wanted[name], headers, honor_user=decision is None), previous,
                                    path.relative_to(repo).as_posix())
         except (OSError, HeaderError, TypeError, ValueError) as error:
             print(f"error: {path}: {error}", file=sys.stderr)
             return 2
+        projection.append({"path": str(path.absolute()), "before": text, "after": updated})
+        if name not in RETIRED_PERSONAS:
+            projection.append({"path": str(agent_path.absolute()), "before": previous, "after": agent})
         if updated != text:
             planned.append((path, updated))
             print(f"{path.relative_to(repo)}: {_describe(read_header(text))} -> {_describe(wanted[name])}")
@@ -437,12 +446,22 @@ def main(argv: list[str] | None = None) -> int:
         document = effective_document(headers, wanted, decision)
         manifest = json.dumps(document, indent=2) + "\n"
         manifest_changed = not manifest_path.exists() or _read(manifest_path) != manifest
+        projection.append({"path": str(manifest_path.absolute()),
+                           "before": _read(manifest_path) if manifest_path.exists() else None, "after": manifest})
     except (OSError, HeaderError, KeyError, TypeError, ValueError) as error:
         print(f"error: effective picks: {error}", file=sys.stderr)
         return 2
     for name in sorted(files):
         if unmet := document["skills"][name].get("unmet_need"):
             print(f"{name}: unmet demand: {unmet} tokens beyond the supported prompt cap")
+    if args.plan_json:
+        try:
+            with args.plan_json.open("x", encoding="utf-8") as stream:
+                os.chmod(args.plan_json, 0o600)
+                json.dump({"targets": projection, "effective": document}, stream)
+        except OSError as error:
+            print(f"error: projection plan: {error}", file=sys.stderr)
+            return 2
     if args.write:
         writes = planned + agent_planned + ([(manifest_path, manifest)] if manifest_changed else [])
         completed = []
