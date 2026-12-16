@@ -8,7 +8,7 @@ npx skills add bradcstevens/git-loopy-skills --skill=model-routing
 /model-routing research-only using <git-loopy-source> and <skills-catalog>
 ```
 
-[Skill source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/model-routing)
+[Skill source](../skills/model-routing/SKILL.md)
 
 ## Research without configuration changes
 
@@ -171,7 +171,13 @@ every catalog byte untouched. Both scopes share the journal, concurrency checks
 and safe restoration across runtime and catalog targets.
 
 All seven routes must fit the current run-wide context reader and retained
-Static source-recipe constraints. Overrides, unsupported choices and stale or
+Static source-recipe constraints recorded in `runtime.static_recipe`. The
+shared guard checks these fresh, hash-bound constraints during research, before
+any requested paid review, and again during application. Missing or stale
+evidence blocks eligibility; a complete report alone is not an eligible decision.
+Inspect and cite amended source contracts rather than carrying historical
+model, effort or vendor rules into a new checkout. These source-default rules
+do not establish Dynamic reviewer access. Overrides, unsupported choices and stale or
 changed prerequisites block every target write. Application preserves main
 settings, custom agents, comments, modes, symlinks, project overrides, measured
 routing and escalation. It verifies effective readback and a no-change second

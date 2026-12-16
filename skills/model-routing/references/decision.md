@@ -13,7 +13,7 @@ Additional input fields:
 | `observations` | Map with exactly `copilot-cli` and `sdk`, each a complete single-harness inventory observation. Preserve raw rows, CLI identity/version, fingerprint, original timestamp and capabilities. Installed CLI built-ins require explicit recorded evidence. |
 | `target_scope` | `full` (runtime plus authorized catalog projection intent) or `runtime-only` (built-ins, global routing and source defaults only). Neither grants write permission. |
 | `review` | Research input uses `{"status": "not-requested"}`. Only explicit `--blind` authorizes paid review; the command freezes the independent proposal and records the requested review separately. |
-| `runtime` | `observed_at`, `notes`, `context_mode` (`run-wide` or verified `per-role`), and `source_files`: relative git-loopy source paths to SHA-256 digests. Include config.py, cli.py, session.py, agent_profiles.py and relevant active contracts. |
+| `runtime` | `observed_at`, `notes`, `context_mode` (`run-wide` or verified `per-role`), `static_recipe` (below), and `source_files`: relative git-loopy source paths to SHA-256 digests. Include config.py, cli.py, session.py, agent_profiles.py and relevant active contracts. |
 | `constraints` | Every qualified role (`copilot:<name>` or `git_loopy:<type>`) to the role contract below. No extra roles. |
 | `current` | Every qualified role to effective `model`, `effort` (nullable), `context`, exact readback `source`, and `observed_at`. This can contain obsolete models; it describes current state, not recommendations. |
 | `actors` | Actual `parent` and/or `implementer` where diversity applies: exact `model`, `family`, `source`, `observed_at`. Not historical defaults. |
@@ -40,6 +40,32 @@ A role contract has:
   `{"against": "parent", "kind": "family"}`. `against` can also be `implementer`;
   `kind` can also be `model`. Always supply `diversity_notes`.
 
+Both application scopes change source defaults, so `runtime.static_recipe` is
+required independently of Dynamic role access. Record exactly:
+
+- `observed_at`: timezone-qualified inspection time within 24 hours.
+- `source`: nonempty explanation of the current source-default contract and
+  any amendments that supersede older restrictions.
+- `source_files`: relative paths to SHA-256 digests, including
+  `git-loopy/python/git_loopy/config.py` and every cited active contract or
+  amendment. Each must match `runtime.source_files`; research checks the actual
+  bytes and application rechecks them, including safe replay after its own edits.
+- `reserved_efforts`: effort strings forbidden for source-default routes.
+- `excluded_models`: every git-loopy task type to its excluded exact model IDs.
+- `distinct_vendors`: pairs of git-loopy task types whose chosen models must
+  have different sourced `vendor` values in `model_families`.
+
+All three restriction fields are mandatory. Use explicit empty arrays only
+when the inspected contract permits them, not when evidence is missing. For
+example, a current recipe can reserve `["max"]`, exclude a model from `review`
+and require `[["review", "implementation"], ["review", "test"]]`; a sourced
+amendment can change those values without changing the application code.
+Include every applicable role pair, not just the example pairs. Hashes bind
+the recorded interpretation to source bytes; they do not prove that the human
+or agent interpreted the contracts correctly. The shared guard enforces the
+recorded restrictions before optional review spending and again on application.
+Missing, stale, incomplete or unbound evidence blocks eligibility.
+
 The guard verifies exact selectable IDs, effort control and tiers separately
 for each role's harness. The union inventory is only for candidate evidence
 coverage. Full-scope catalog profiles also require installed-CLI model/effort
@@ -58,7 +84,8 @@ Freshness is 24 hours. Saved observations are checked for consistency, not
 re-authenticated by research. The separate [application command](apply.md)
 revalidates account/runtime identity and all applicable target contracts without
 changing the saved decision or freshness. Include the bundled runtime Config in
-source evidence, and sourced vendor mappings for the retained Static recipe.
+source evidence, the current Static-recipe constraint record, and any required
+sourced vendor mappings.
 
 For explicit blind runs, see [blind review](blind-review.md). The frozen
 `proposal.json` has `review_requested: true` and `review.status: "pending"`.

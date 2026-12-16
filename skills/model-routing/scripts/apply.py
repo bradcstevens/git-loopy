@@ -164,20 +164,6 @@ def build(decision, source, copilot, config_home):
         require(profile["effort"] is not None,
                 "git-loopy [routing] requires an explicit effort; choose a representable shared profile")
         routes[role] = {"model": profile["model"], "effort": profile["effort"]}
-    require(all(pair["effort"] != "max" for pair in routes.values()),
-            "recommended Static recipe reserves max for escalation; research a permitted source-default profile")
-    require(routes["review"]["model"] != "gpt-5.6-sol",
-            "recommended Static recipe excludes gpt-5.6-sol; resolve its retained contract before changing source defaults")
-    vendors = {}
-    for role in ("review", "implementation", "test"):
-        mapping = decision.get("model_families", {}).get(routes[role]["model"], {})
-        require(isinstance(mapping.get("source"), str) and mapping["source"].strip()
-                and isinstance(mapping.get("vendor"), str) and mapping["vendor"].strip(),
-                "recommended Static recipe needs sourced vendor mappings for review, implementation and test; research them")
-        vendors[role] = mapping["vendor"].casefold()
-    require(all(vendors["review"] != vendors[role] for role in ("implementation", "test")),
-            "recommended Static recipe retains cross-vendor implementation/test review; "
-            "research a common profile permitted on that surface (not a Dynamic reviewer-access restriction)")
     contexts = {decision["profiles"][binding]["context"] for binding in decision["git_loopy"].values()}
     require(len(contexts) == 1, "per-task context is unrepresentable by run-wide context_tier; research a common tier")
     context = contexts.pop()
@@ -413,6 +399,8 @@ def main():
                               if (run / name).exists())
         if args.actors:
             frozen_readers.append(snapshot(args.actors))
+        require(decision.get("routing_version") == 1,
+                "application requires routing_version 1 with current source-recipe evidence; research a new run")
         validate(decision, datetime.now(timezone.utc), run)
         require(decision.get("target_scope") == args.scope,
                 "full-scope and runtime-only decisions are distinct; research the authorized scope")

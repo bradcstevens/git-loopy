@@ -1,6 +1,6 @@
 ---
 name: model-roster
-description: Audit or repair git-loopy's SDK-pinned roster and explicitly requested values in one Config scope.
+description: Repair git-loopy's SDK-pinned roster and mirrors by default, change only explicitly requested values in one Config scope, or audit without writes.
 model: claude-sonnet-5.5
 effort: medium
 context: 200K

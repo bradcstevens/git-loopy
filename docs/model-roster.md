@@ -8,7 +8,7 @@ npx skills add bradcstevens/git-loopy-skills --skill=model-roster
 /model-roster audit the git-loopy source checkout at <absolute-path>
 ```
 
-[Skill source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/model-roster)
+[Skill source](../skills/model-roster/SKILL.md)
 
 No mode argument requests roster repair; `audit` stops at a comparison without
 writes. See [model skill selection, migration and costs](./model-skills.md).

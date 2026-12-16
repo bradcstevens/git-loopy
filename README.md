@@ -102,7 +102,7 @@ to compare the three skills' results, target authority and optional review costs
 | microsoft-code-reference | automatic | Look up Microsoft API references, find working code samples, and verify SDK code is correct. |
 | microsoft-docs | automatic | Understand Microsoft technologies by querying official documentation. |
 | microsoft-foundry | automatic | Deploy, evaluate, and manage Foundry agents end-to-end: Docker build, ACR push, hosted/prompt agent create, container start, batch eval, continuous eval, prompt optimizer workflows, agent.yaml, dataset curation from traces. |
-| [model-roster](docs/model-roster.md) | `/model-roster` | Audit or repair git-loopy's SDK-pinned roster and explicitly requested values in one Config scope. |
+| [model-roster](docs/model-roster.md) | `/model-roster` | Repair git-loopy's SDK-pinned roster and mirrors by default, change only explicitly requested values in one Config scope, or audit without writes. |
 | [model-routing](docs/model-routing.md) | `/model-routing` | Research and apply supported model profiles to runtime settings and an authorized skills catalog, or replay a saved decision with effective readback. |
 | [model-scorecard](docs/model-scorecard.md) | `/model-scorecard` | Compare verified model evidence by role; preview skill sizing or refresh the scorecard, effective picks and matching agents without changing runtime settings. |
 | perfect-docs | automatic | The target state for a library's documentation site: quick starts, Learn, Guides and Reference, one home per fact, concepts taught in learning-graph order, every code example checked against the source, every export covered, rigorous cross-links, redirects for every moved URL. |
