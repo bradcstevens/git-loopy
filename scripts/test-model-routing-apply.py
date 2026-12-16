@@ -750,6 +750,86 @@ os.replace = concurrent
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(reviewer.calls.read_bytes(), requests)
 
+    def test_blind_retries_and_no_change_apply_do_not_purchase_another_review(self):
+        f = self.fixture
+        reviewer = f.blind_fixture()
+        f.env["PYTHONPATH"] += os.pathsep + str(f.capture.root)
+        for profile in f.data["profiles"].values():
+            profile["review_task"] = "Complete bounded coding work faithfully."
+        for entry in f.data["evidence"].values():
+            entry["public_summary"] = "Synthetic repair result: 8 of 10 completed at high effort."
+        shutil.rmtree(self.run)
+        result = f.research("--blind")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        requests = reviewer.calls.read_bytes()
+        self.assertEqual(len(requests.splitlines()), 2)
+        result = f.research("--blind")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("already exists", result.stderr)
+        self.assertEqual(reviewer.calls.read_bytes(), requests)
+        entries = {name: {"action": "retain", "evidence": profile["evidence"],
+                          "reason": "The original independent experiments support retaining this profile."}
+                   for name, profile in f.data["profiles"].items()}
+        result = f.reconcile(entries)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        decision = (self.run / "decision.json").read_bytes()
+        result = f.reconcile(entries)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual((self.run / "decision.json").read_bytes(), decision)
+        for expected in ("applied", "unchanged"):
+            result = self.apply("--write")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["status"], expected)
+            self.assertEqual(reviewer.calls.read_bytes(), requests)
+
+    def test_uncontrolled_and_advertised_none_stay_distinct_in_real_readback_and_catalog(self):
+        self.full_catalog()
+        f = self.fixture
+        no_control = examples.inventory.InventoryCommand.model("gpt-6-astra")
+        no_control.pop("supportedReasoningEfforts")
+        f.capture.responses["copilot-cli"]["models"].append(no_control)
+        f.recapture()
+        choices = {
+            "task": {"model": "gpt-6-astra", "effort": None, "context": "default"},
+            "explore": {"model": "gpt-6.1-sol", "effort": "none", "context": "default"},
+        }
+        for role, choice in choices.items():
+            f.data["evidence"][role] = {
+                "model": choice["model"], "source": "aa", "kind": "guidance", "lineage": None,
+                "finding": "Synthetic command guidance, not a local success measurement."}
+            f.data["profiles"][role] = {
+                **choice, "evidence": [role], "confidence": "low",
+                "rationale": "Recorded fixture entitlement with explicit control semantics."}
+            f.data["copilot"][role] = role
+            f.data["constraints"][f"copilot:{role}"]["allowed"] = [choice]
+        role_map = f.catalog / "skills/model-scorecard/profiles.json"
+        data = json.loads(role_map.read_text())
+        data["skills"]["fixture"] = "copilot:task"
+        role_map.write_text(json.dumps(data))
+        headers = f.catalog / "skills/model-scorecard/references/skill-headers.json"
+        data = json.loads(headers.read_text())
+        data["skills"]["fixture"]["role"] = "copilot:task"
+        headers.write_text(json.dumps(data))
+        shutil.rmtree(self.run)
+        self.assertEqual(f.research().returncode, 0)
+        result = self.apply("--write")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        actual = json.loads(result.stdout)["effective"]["copilot"]
+        self.assertIsNone(actual["task"]["effort"])
+        self.assertEqual(actual["explore"]["effort"], "none")
+        settings = json.loads(self.settings.read_text())["subagents"]["agents"]
+        self.assertNotIn("effortLevel", settings["task"])
+        self.assertEqual(settings["explore"]["effortLevel"], "none")
+        self.assertIsNone(json.loads(headers.read_text())["skills"]["fixture"]["effort"])
+        agent = (f.catalog / ".github/agents/fixture.agent.md").read_text()
+        self.assertNotIn("reasoning-effort:", agent)
+        self.assertNotIn("--reasoning-effort", agent)
+        before = self.snapshot()
+        result = self.apply("--write")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "unchanged")
+        self.assertEqual(self.snapshot(), before)
+
     def test_installed_readers_consume_global_choices_while_source_defaults_remain_distinct(self):
         result = self.apply("--write")
         self.assertEqual(result.returncode, 0, result.stderr)

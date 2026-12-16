@@ -90,6 +90,30 @@ class ModelInfo:
             f'{ {k: frozenset(v) for k, v in self.baseline["context_tiers"].items()}!r}\n'
         )
 
+    def test_audit_reuses_the_run_capture_and_rechecks_account_without_listing_again(self):
+        captured = self.capture.run_inventory()
+        self.assertEqual(captured.returncode, 0, captured.stderr)
+        artifact = self.capture.output.read_bytes()
+        before = self.snapshot()
+        result = self.audit("--reuse", str(self.capture.output))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "clean")
+        self.assertEqual(self.capture.capture_counts(), {"copilot-cli": 1, "sdk": 1})
+        self.assertEqual(self.capture.output.read_bytes(), artifact)
+        self.assertEqual(self.snapshot(), before)
+        for options in ((), ("--apply",)):
+            result = self.repair("--reuse", str(self.capture.output), *options)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["changes"], [])
+            self.assertEqual(self.capture.capture_counts(), {"copilot-cli": 1, "sdk": 1})
+            self.assertEqual(self.snapshot(), before)
+        self.capture.responses["sdk"]["auth"]["login"] = "changed-fixture-account"
+        result = self.audit("--reuse", str(self.capture.output))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("account changed", result.stderr)
+        self.assertEqual(self.capture.capture_counts(), {"copilot-cli": 1, "sdk": 1})
+        self.assertEqual(self.snapshot(), before)
+
     def snapshot(self):
         return {str(p.relative_to(self.source)): p.read_bytes()
                 for p in self.source.rglob("*") if p.is_file()}

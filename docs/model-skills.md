@@ -17,3 +17,7 @@ remove only the old managed entries after installing the replacement. Preserve
 customized agents, handwritten content, historical reports and private reviewer
 settings. Repository history retains the old procedures; do not restore them as
 an active dependency.
+
+Maintainers: the [offline acceptance story map](./model-skills-acceptance.md)
+provides a command for each of #199's 28 stories. Missing prepared readers or
+skipped examples do not count as accepted behavior.

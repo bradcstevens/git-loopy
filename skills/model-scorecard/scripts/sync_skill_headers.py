@@ -101,7 +101,7 @@ def decided(name: str, entry: dict, decision: dict, models: dict, ratio: float |
     _, cap = fit_tier(entry["need"], model.get("default_cap"), model.get("long_cap"), ratio)
     if not cap:
         raise HeaderError(f"{name}: skill-headers.json lists no prompt cap for {profile['model']}")
-    return {"model": profile["model"], "effort": profile.get("effort") or "none", "context": context_size(cap)}
+    return {"model": profile["model"], "effort": profile["effort"], "context": context_size(cap)}
 
 
 def targets(headers: dict, decision: dict | None) -> dict[str, dict[str, str]]:
@@ -115,7 +115,7 @@ def targets(headers: dict, decision: dict | None) -> dict[str, dict[str, str]]:
             values = {key: entry[key] for key in KEYS if key in entry}
         if not _MODEL_ID.fullmatch(str(values["model"])):
             raise HeaderError(f"{name}: model {values['model']!r} is not a Copilot model id")
-        if values["effort"] not in EFFORTS:
+        if values["effort"] is not None and values["effort"] not in EFFORTS:
             raise HeaderError(f"{name}: effort {values['effort']!r} is not one of {', '.join(EFFORTS)}")
         if not (values["model"] == "auto" and "context" not in values):
             if not _CONTEXT.fullmatch(str(values.get("context", ""))):
@@ -187,7 +187,7 @@ def set_header(text: str, values: dict[str, str]) -> str:
     if "context" not in values:
         lines, end = _split(text)
         text = "".join([lines[0], *(line for line in lines[1:end] if _key(line) != "context"), *lines[end:]])
-    return set_fields(text, values)
+    return set_fields(text, {key: "null" if value is None else value for key, value in values.items()})
 
 
 def set_fields(text: str, values: dict[str, str]) -> str:
@@ -203,7 +203,7 @@ def set_fields(text: str, values: dict[str, str]) -> str:
         kept.append(line)
     if position is None:
         position = _after_description(kept)
-    block = [f"{key}: {value}{newline}" for key, value in values.items()]
+    block = [f"{key}: {value}{newline}" for key, value in values.items() if value is not None]
     return "".join([lines[0], *kept[:position], *block, *kept[position:], *lines[end:]])
 
 
@@ -218,7 +218,7 @@ def agent_tier(name: str, values: dict[str, str], headers: dict, *, honor_user: 
     model = headers.get("models", {}).get(values["model"])
     if not model:
         raise HeaderError(f"{name}: {values['model']} has no model capabilities; rebuild the scorecard")
-    efforts = model.get("efforts") or ["none"]
+    efforts = model.get("efforts") or [None]
     if values["effort"] not in efforts:
         raise HeaderError(f"{name}: {values['model']} does not support effort {values['effort']}")
     if manual:
@@ -276,6 +276,7 @@ def agent_text(name: str, skill: str, values: dict[str, str], tier: str, text: s
         [f'Call the Skill tool with "{name}" immediately and follow its instructions.',
          f"If the skill is not installed, read and follow {source} instead."]
     )
+    effort_option = f"--reasoning-effort {values['effort']} " if values["effort"] is not None else ""
     block = newline.join([
         AGENT_START,
         *invocation,
@@ -283,7 +284,7 @@ def agent_text(name: str, skill: str, values: dict[str, str], tier: str, text: s
         "For the recorded context, launch from the repository root with:",
         "",
         "```bash",
-        f"copilot --agent {name} --model {values['model']} --reasoning-effort {values['effort']} "
+        f"copilot --agent {name} --model {values['model']} {effort_option}"
         f"--context {tier} -i 'Invoke the /{name} skill.'",
         "```",
         "",
@@ -338,7 +339,8 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def _describe(values: dict[str, str]) -> str:
-    return " ".join(values[key] for key in KEYS if key in values) or "(no header)"
+    return " ".join("uncontrolled" if values[key] is None else values[key]
+                    for key in KEYS if key in values) or "(no header)"
 
 
 def effective_document(headers: dict, wanted: dict, decision: dict | None) -> dict:

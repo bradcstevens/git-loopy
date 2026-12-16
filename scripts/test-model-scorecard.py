@@ -518,6 +518,55 @@ class BuildCommand(unittest.TestCase):
         )
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
 
+    def test_uncontrolled_effort_is_null_not_advertised_none_through_projection_and_repeat(self):
+        leaderboard = json.loads((self.recorded / "leaderboard.json").read_text())
+        leaderboard["models"][0]["shortName"] = "Alpha 1"
+        leaderboard["models"][1]["shortName"] = "Beta 2 (none)"
+        leaderboard["browser"]["rows"][0]["name"] = "Alpha 1"
+        leaderboard["browser"]["rows"][1]["name"] = "Beta 2 (none)"
+        (self.recorded / "leaderboard.json").write_text(json.dumps(leaderboard))
+        for filename in ("models-copilot.json", "models-git-loopy.json"):
+            path = self.recorded / filename
+            data = json.loads(path.read_text())
+            for raw in data["raw_models"]:
+                if raw["id"] == "alpha-1":
+                    raw.pop("supportedReasoningEfforts")
+                elif raw["id"] == "beta-2":
+                    raw["supportedReasoningEfforts"] = ["none"]
+            for model in data["models"]:
+                if model["id"] == "alpha-1":
+                    model.update(efforts=[], effort_configurable=False, effort_control="none")
+                elif model["id"] == "beta-2":
+                    model["efforts"] = ["none"]
+            path.write_text(json.dumps(data))
+        constraints = self.recorded / "role-constraints.json"
+        data = json.loads(constraints.read_text())
+        for role in data["roles"].values():
+            role["allowed"] = [
+                {"model": model, "effort": effort, "context": tier}
+                for model, effort in (("alpha-1", None), ("beta-2", "none"), ("gamma-3", "low"))
+                for tier in ("default", "long_context")]
+        constraints.write_text(json.dumps(data))
+        self.plan.write_text("---\nname: plan\ndescription: Plan.\nmodel: old-model\neffort: high\n---\n")
+        agents = self.repo / ".github/agents"
+        agents.mkdir(parents=True)
+        agent = agents / "plan.agent.md"
+        agent.write_text("---\nname: plan\nreasoning-effort: high\n---\nPreserve this instruction.\n")
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        picks = json.loads((self.skill / "references/skill-headers.json").read_text())
+        self.assertIsNone(picks["skills"]["plan"]["effort"])
+        self.assertEqual(picks["models"]["alpha-1"]["efforts"], [])
+        self.assertEqual(picks["models"]["beta-2"]["efforts"], ["none"])
+        self.assertIn("effort: null\n", self.plan.read_text())
+        self.assertNotIn("reasoning-effort:", agent.read_text())
+        self.assertNotIn("--reasoning-effort", agent.read_text())
+        self.assertIn("Preserve this instruction.", agent.read_text())
+        before = {p: p.read_bytes() for p in (self.plan, agent, self.skill / "references/skill-headers.json")}
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual({p: p.read_bytes() for p in before}, before)
+
     def test_role_priorities_choose_quality_for_planning_and_speed_for_commands(self):
         path = self.skill / "profiles.json"
         profiles = json.loads(path.read_text())
@@ -949,6 +998,41 @@ class BuildCommand(unittest.TestCase):
         self.assertIn("model: beta-2", self.plan.read_text())
         self.assertEqual(json.loads((self.skill / "references/skill-headers.json").read_text())["skills"],
                          fresh_picks)
+
+    def test_build_reuses_the_shared_run_capture_without_relisting_either_harness(self):
+        fixture = InventoryCommand()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        for harness in fixture.responses:
+            fixture.responses[harness]["models"] = [
+                fixture.model(model["id"], supportedReasoningEfforts=model["efforts"])
+                for model in self.models["models"]]
+        captured = fixture.run_inventory()
+        self.assertEqual(captured.returncode, 0, captured.stderr)
+        observations = json.loads(fixture.output.read_text())["observations"]
+        leaderboard = json.loads((self.recorded / "leaderboard.json").read_text())
+        page = Path(self.directory.name) / "leaderboard.html"
+        page.write_text(Capture().page(leaderboard["models"]))
+        browser = Path(self.directory.name) / "browser.json"
+        browser.write_text(json.dumps({**leaderboard["browser"], "page": page.as_uri()}))
+        output = Path(self.directory.name) / "reused"
+        env = {**self.env, **fixture.env,
+               "PATH": self.env["PATH"].split(os.pathsep)[0] + os.pathsep + fixture.env["PATH"]}
+        result = subprocess.run([
+            sys.executable, str(self.skill / "scripts/build.py"), "report-only",
+            "--skills-repo", str(self.repo), "--git-loopy", str(self.loopy),
+            "--main-model", "alpha-1", "--output-dir", str(output),
+            "--browser-evidence", str(browser), "--leaderboard-url", page.as_uri(),
+            "--role-constraints", str(self.recorded / "role-constraints.json"),
+            "--reuse", str(fixture.output),
+        ], cwd=fixture.root, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(fixture.capture_counts(), {"copilot-cli": 1, "sdk": 1})
+        for harness, filename in (("copilot-cli", "models-copilot.json"), ("sdk", "models-git-loopy.json")):
+            self.assertEqual(json.loads((output / filename).read_text()), observations[harness])
+        picks = json.loads((output / "skill-headers.json").read_text())["skills"]
+        self.assertEqual(picks["plan"]["model"], "alpha-1")
+        self.assertEqual(self.plan.read_text(), "---\nname: plan\ndescription: Plan.\n---\n")
 
     def test_context_fit_uses_observations_threshold_and_the_decided_model(self):
         profiles_path = self.skill / "profiles.json"
@@ -1383,7 +1467,7 @@ class SkillWorkingSets(unittest.TestCase):
     ]
 
     def test_a_run_starts_at_a_confirmed_slash_command_and_ends_at_the_next(self):
-        with tempfile.TemporaryDirectory() as home:
+        with tempfile.TemporaryDirectory(dir=REPO) as home:
             session = Path(home) / "session-state" / "s1"
             session.mkdir(parents=True)
             (session / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in self.EVENTS))
@@ -1415,7 +1499,7 @@ class Skills(unittest.TestCase):
             scorer.recommend_skills({**PROFILES, "skills": {"x": "copilot:nope"}}, synthetic_picks(), {}, self.LISTING)
 
     def test_now_reads_each_skill_header(self):
-        with tempfile.TemporaryDirectory() as root:
+        with tempfile.TemporaryDirectory(dir=REPO) as root:
             for name, header in {"a": "model: m\neffort: low\ncontext: 1M\n", "b": ""}.items():
                 (Path(root) / name).mkdir()
                 (Path(root) / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: d\n{header}---\nmodel: body\n")

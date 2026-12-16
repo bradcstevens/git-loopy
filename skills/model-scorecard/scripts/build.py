@@ -21,12 +21,16 @@ def main() -> int:
     parser.add_argument("--skills-repo", type=Path)
     parser.add_argument("--main-model", required=True)
     parser.add_argument("--run-dir", type=Path, help="reuse recorded inputs without service calls")
+    parser.add_argument("--reuse", action="append", default=[], type=Path,
+                        help="Reuse matching run inventories during fresh capture; recheck identity, never relist")
     parser.add_argument("--output-dir", type=Path, help="private staging directory outside all managed targets")
     parser.add_argument("--browser-evidence", type=Path)
     parser.add_argument("--role-constraints", type=Path, help="dated recorded runtime access/escalation rules")
     parser.add_argument("--leaderboard-url", help="dataset page; defaults to the Artificial Analysis leaderboard")
     parser.add_argument("--preview", "--report-only", action="store_true", dest="preview")
     args = parser.parse_args()
+    if args.run_dir and args.reuse:
+        parser.error("--run-dir already contains inventories; use --reuse only for fresh capture")
     scripts = Path(__file__).resolve().parent
     skills_repo = (args.skills_repo or scripts.parents[2]).expanduser().resolve()
     git_loopy = args.git_loopy.expanduser().resolve()
@@ -99,7 +103,8 @@ def main() -> int:
             print("== inventory harnesses (one authenticated observation per harness)", flush=True)
             for harness, filename in (("copilot-cli", "models-copilot.json"), ("sdk", "models-git-loopy.json")):
                 run("uv", "run", "--project", sdk_project, "--no-sync", "python",
-                    scripts / "list_models.py", "--harness", harness, "--out", output / filename)
+                    scripts / "list_models.py", "--harness", harness, "--out", output / filename,
+                    *(option for path in args.reuse for option in ("--reuse", path)))
             print("== capture leaderboard with completed browser verification", flush=True)
             options = ["--url", args.leaderboard_url] if args.leaderboard_url else []
             helper("capture_leaderboard.py", "--out", output / "leaderboard.json",

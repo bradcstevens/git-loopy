@@ -39,6 +39,16 @@ discovery are not called again. A requested harness absent from the saved
 artifact is captured once. Identical duplicate observations are coalesced;
 conflicting observations are a gate, never last-writer-wins.
 
+Capture once at this boundary, then pass the same artifact to roster
+`audit.py audit --reuse <artifact>` or `audit.py repair --reuse <artifact>`
+(including preview and authorized apply), and to a fresh scorecard build with
+`build.sh ... --reuse <artifact>`. These options are repeatable and accept either
+artifact shape. Each consumer rechecks the relevant current account and binary
+without another listing. Routing research takes the unchanged observations in
+its input JSON and does not capture again. Saved routing application is a new
+revalidation invocation: it captures current capabilities once per harness to
+detect changes, but never repeats research or reviewer requests.
+
 A stale, changed, or incomplete saved observation stops the command. Inspect
 the reported prerequisite, then deliberately recapture without `--reuse`.
 The helper does not silently refresh a saved decision's evidence.

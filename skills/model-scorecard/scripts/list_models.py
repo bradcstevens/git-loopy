@@ -224,6 +224,19 @@ async def observe(harness: str, saved: dict | None = None, builtin_record: dict 
     }
 
 
+def load_reuse(paths) -> dict:
+    saved = {}
+    for path in paths:
+        artifact = json.loads(path.read_text(encoding="utf-8"))
+        for harness, observation in artifact.get("observations", {artifact.get("harness"): artifact}).items():
+            if harness not in ("copilot-cli", "sdk") or observation.get("harness") != harness:
+                raise InventoryGate("saved harness identity is inconsistent; capture again without --reuse")
+            if harness in saved and saved[harness] != observation:
+                raise InventoryGate("conflicting saved observations; capture again without --reuse")
+            saved[harness] = observation
+    return saved
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--harness", required=True, action="append", choices=["copilot-cli", "sdk", "both"])
@@ -241,15 +254,7 @@ def main() -> int:
         harness for requested in args.harness
         for harness in (("copilot-cli", "sdk") if requested == "both" else (requested,))
     ))
-    saved = {}
-    for path in args.reuse:
-        artifact = json.loads(path.read_text(encoding="utf-8"))
-        for harness, observation in artifact.get("observations", {artifact.get("harness"): artifact}).items():
-            if harness not in ("copilot-cli", "sdk") or observation.get("harness") != harness:
-                raise InventoryGate("saved harness identity is inconsistent; capture again without --reuse")
-            if harness in saved and saved[harness] != observation:
-                raise InventoryGate("conflicting saved observations; capture again without --reuse")
-            saved[harness] = observation
+    saved = load_reuse(args.reuse)
     builtins = {}
     for path in args.builtin_agents:
         record = json.loads(path.read_text(encoding="utf-8"))
