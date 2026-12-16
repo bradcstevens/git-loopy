@@ -18,8 +18,8 @@ Artificial Analysis leaderboard, authenticated Copilot model listings, and local
 run logs. It recommends a selectable model ID, reasoning effort, context size,
 and 1-100 role-fit score for each of seven Copilot built-in subagents and seven
 git-loopy task types. Common SDLC tasks and every skill in this repository map
-onto those roles, so each skill also gets a header pick: its role's model and
-effort, with the context fitted to the skill's own runs.
+onto those roles. Each skill uses its role's eligible candidates, intersected
+with installed-CLI support, with context fitted to the skill's own runs.
 
 Normal refresh **synchronizes skill headers and same-named agents** from the
 new picks. `/model-scorecard report-only` instead writes its comparison and
@@ -55,7 +55,8 @@ The [build script](../skills/model-scorecard/scripts/build.sh) preflights both
 checkouts, the shared writer, target profiles and concrete main-session model
 before expensive work. Fresh capture also needs the prepared SDK environment and
 an explicit new external `--output-dir`; it never installs dependencies or changes
-package feeds. The SDK lists the models available
+package feeds. Supply `--role-constraints <record>` with current runtime access
+and escalation rules before fresh capture. The SDK lists the models available
 through the installed Copilot CLI for subagents and git-loopy's pinned CLI for task types. Local
 Copilot sessions and git-loopy Runs supply each role's p95 working set, and the
 sessions a user started with `/<skill>` supply each skill's. Finally, the scorer
@@ -85,11 +86,23 @@ Use `report-only` (`--report-only` and the existing `--preview` are helper
 aliases) to compare without applying. All staging must be outside both target
 checkouts and the installed skill, including resolved symlink paths.
 With `--run-dir <run>`, the build reuses recorded `leaderboard.json`,
-`models-copilot.json`, `models-git-loopy.json` and `working-sets.json` instead of
+`models-copilot.json`, `models-git-loopy.json`, `working-sets.json` and
+`role-constraints.json` instead of
 performing capture, inventory or measurement. It recomputes browser verification
 from the saved rows on **every replay**; success counts alone do not authorize
 publication. Replay does not reauthenticate the recorded account or establish
-current entitlement.
+current entitlement. Recorded inventory provenance is checked independently of
+filenames: harness, CLI identity/version, authenticated account, observation time
+and consistency between raw and normalized capabilities. Inventories and role
+constraints older than 24 hours must be recaptured; replay never refreshes dates.
+
+The constraints record has `schema_version: 1`, a `source` identifying the
+runtime reader/revision, an ISO UTC `captured_at`, and
+`roles.<role-id>.allowed` for every profile role. Each allowed entry has exactly
+`model`, `effort` and `context`; use `none` for no effort control and `default` or
+`long_context` for the tier. An empty list blocks that role. Derive these
+permissions from current runtime access and escalation rules, not from a public
+catalog or the presence of a model in a harness listing.
 
 ```bash
 # Preview recorded inputs. Both required checkouts must exist.
@@ -101,7 +114,8 @@ current entitlement.
 "<skill-dir>/scripts/build.sh" report-only \
   --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
   --main-model "<concrete-main-model>" \
-  --output-dir "<private-output>" --browser-evidence "<completed-browser.json>"
+  --output-dir "<private-output>" --browser-evidence "<completed-browser.json>" \
+  --role-constraints "<current-role-constraints.json>"
 ```
 
 Omit `report-only` for normal refresh. `--output-dir` can also separate new
@@ -111,7 +125,7 @@ be outside managed targets. Only the shared writer can replace effective picks.
 
 The [profiles](../skills/model-scorecard/profiles.json) are the tuning surface:
 they define Intelligence Index bands, relevant benchmarks, working-set
-estimates, role constraints, the ranked fields that determine score weights, and
+estimates, role constraints, per-role `priorities` that determine score weights, and
 the `skills` map that assigns each skill the role whose work it is. The scorecard
 and `skill-headers.json` are generated output; retune the profiles and rebuild
 instead of editing their recommendations by hand.
@@ -122,6 +136,26 @@ instead of editing their recommendations by hand.
 particular role using its band, benchmarks, constraints, and weighted success,
 speed, token appetite, consistency, and throughput fields. Different jobs can
 therefore prefer different models.
+
+**How do quality and uncertainty affect changes?** Harness eligibility, recorded
+role access, effort restrictions and reviewer diversity apply first. The
+existing lower end of each role's II band is its minimum quality requirement;
+no new floors are inferred from the current leaderboard. These are policy
+heuristics, not measured task-success thresholds. If no model qualifies, refresh
+stops without changing managed targets. Commands and exploration prioritize
+first-answer latency; planning, implementation and review prioritize task
+success. Normalization uses the qualifying role pool.
+
+Runtime settings supply role incumbents, falling back to unambiguous saved
+effective picks. Each skill's saved choice is checked separately against both
+its role and installed-CLI capabilities. Missing evidence is neutral, not zero.
+Missing, estimated and proxy contributions produce sensitivity bounds, not
+statistical confidence intervals. Equal rounded scores, overlapping bounds or
+different recorded measurement conditions retain a qualifying incumbent.
+Unsupported or otherwise ineligible incumbents cannot be retained. The report
+explains each change or retention, alternatives and limitations. Public
+leaderboard performance is not local measured performance, and a single-source
+scorecard is not an application-ready multi-lineage routing decision.
 
 **Where does the context recommendation come from?** Subagents retain the default
 tier unless the p95 working set passes the harness's compaction trigger and a

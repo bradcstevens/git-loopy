@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -47,6 +48,35 @@ def listing(*models):
     ]}
 
 
+def observation(harness, models, version="1.2.3"):
+    """Recorded models.list protocol, with no external account or executable."""
+    raw, normalized = [], []
+    for model in models["models"]:
+        prices = {"maxPromptTokens": model["default_cap"]}
+        caps = {"default": model["default_cap"]}
+        if model["long_cap"]:
+            prices["longContext"] = {"maxPromptTokens": model["long_cap"]}
+            caps["long_context"] = model["long_cap"]
+        wire = {"id": model["id"], "name": model["id"],
+                "supportedReasoningEfforts": model["efforts"], "policy": {"state": model["policy"]},
+                "billing": {"tokenPrices": prices}}
+        fixed = model.get("selectable", True)
+        if not fixed:
+            wire["isAlias"] = True
+        raw.append(wire)
+        normalized.append({**model, "name": model["id"], "effort_configurable": True,
+                           "effort_control": "advertised" if model["efforts"] else "unavailable",
+                           "context_tiers": list(caps), "tier_prompt_caps": caps,
+                           "eligible": model["policy"] != "disabled",
+                           "selectable": model["policy"] != "disabled" and fixed, "fixed_choice": fixed})
+    return {"schema_version": 1, "harness": harness, "cli_version": version,
+            "source": "authenticated models.list", "captured_at": datetime.now(timezone.utc).isoformat(),
+            "cli_identity": {"path": f"/recorded/{harness}", "sha256": "a" * 64},
+            "account": {"authenticated": True, "fingerprint": "b" * 64},
+            "builtin_agents": [], "builtin_discovery": {"status": "unavailable", "source": "recorded fixture"},
+            "raw_models": raw, "models": sorted(normalized, key=lambda model: model["id"])}
+
+
 ROLE = {"harness": "copilot-cli", "band": [46, 52], "benchmarks": ["scicode"], "context": "fit", "working_set_k": 100, "why": "w"}
 
 
@@ -62,7 +92,7 @@ def tracked_skills():
 
 
 def synthetic_picks():
-    pool = scorer.build_candidates([row("Alpha 1 (high)", 53), row("Beta 2 (high)", 47, creator="Vendor B"),
+    pool = scorer.build_candidates([row("Alpha 1 (high)", 53), row("Beta 2 (high)", 51, creator="Vendor B"),
                                     row("Gamma 3 (low)", 35, creator="Vendor C")],
                                    listing(("alpha-1", ["high"], "enabled"), ("beta-2", ["high"], "enabled"),
                                            ("gamma-3", ["low"], "enabled")))
@@ -398,7 +428,7 @@ class BuildCommand(unittest.TestCase):
         scripts.mkdir(parents=True)
         (self.skill / "references").mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
-        for name in ("build.sh", "build.py", "score.py", "capture_leaderboard.py"):
+        for name in ("build.sh", "build.py", "score.py", "capture_leaderboard.py", "list_models.py"):
             shutil.copy2(SKILL / "scripts" / name, scripts / name)
         sync_dir = self.repo / "skills/set-task-models"
         sync_dir.mkdir()
@@ -412,7 +442,7 @@ class BuildCommand(unittest.TestCase):
                            ("gamma-3", ["low"], "enabled")), "cli_version": "fixture"}
         self.models = models
         leaderboard = {
-            "models": [row("Alpha 1 (high)", 53), row("Beta 2 (high)", 47, creator="Vendor B"),
+            "models": [row("Alpha 1 (high)", 53), row("Beta 2 (high)", 51, creator="Vendor B"),
                        row("Gamma 3 (low)", 35, creator="Vendor C"),
                        row("Delta 4 (high)", 40), row("Epsilon 5 (high)", 41)],
             "page": "https://example.test/leaderboard", "captured_at": "fixture",
@@ -422,22 +452,34 @@ class BuildCommand(unittest.TestCase):
                 "captured_at": "2026-12-15T12:00:00+00:00",
                 "rows": [
                     {"name": name, "cells": [ii, "$0.50", "100", "5.00", "10.00"]}
-                    for name, ii in (("Alpha 1 (high)", "53"), ("Beta 2 (high)", "47"),
+                    for name, ii in (("Alpha 1 (high)", "53"), ("Beta 2 (high)", "51"),
                                      ("Gamma 3 (low)", "35"), ("Delta 4 (high)", "40"),
                                      ("Epsilon 5 (high)", "41"))
                 ],
             },
         }
-        for name, fixture in (("list_models.py", models), ("measure_context.py", {"roles": {}})):
+        for name, fixture in (("measure_context.py", {"roles": {}}),):
             (scripts / name).write_text(
                 "import json, sys\nfrom pathlib import Path\n"
                 f"Path(sys.argv[sys.argv.index('--out') + 1]).write_text({json.dumps(json.dumps(fixture))})\n"
             )
         self.recorded = Path(self.directory.name) / "recorded"
         self.recorded.mkdir()
-        for name, fixture in (("leaderboard.json", leaderboard), ("models-copilot.json", models),
-                              ("models-git-loopy.json", models), ("working-sets.json", {"roles": {}})):
+        for name, fixture in (("leaderboard.json", leaderboard),
+                              ("models-copilot.json", observation("copilot-cli", models)),
+                              ("models-git-loopy.json", observation("sdk", models)),
+                              ("working-sets.json", {"roles": {}})):
             (self.recorded / name).write_text(json.dumps(fixture))
+        constraints = {
+            "schema_version": 1, "source": "Recorded fixture runtime role access and escalation policy",
+            "captured_at": datetime.now(timezone.utc).isoformat(),
+            "roles": {role: {"allowed": [
+                {"model": model["id"], "effort": effort, "context": tier}
+                for model in models["models"] for effort in model["efforts"]
+                for tier in ("default", "long_context")
+            ]} for role in profiles["roles"]},
+        }
+        (self.recorded / "role-constraints.json").write_text(json.dumps(constraints))
         bin_dir = self.repo / "bin"
         bin_dir.mkdir()
         uv = bin_dir / "uv"
@@ -477,6 +519,207 @@ class BuildCommand(unittest.TestCase):
              "--skills-repo", str(self.repo), "--check"], capture_output=True, text=True,
         )
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
+    def test_role_priorities_choose_quality_for_planning_and_speed_for_commands(self):
+        path = self.skill / "profiles.json"
+        profiles = json.loads(path.read_text())
+        profiles["roles"] = {key: profiles["roles"][key]
+                             for key in ("copilot:task", "git-loopy:planning")}
+        profiles["sdlc"] = []
+        path.write_text(json.dumps(profiles))
+        path = self.recorded / "leaderboard.json"
+        data = json.loads(path.read_text())
+        data["models"][0].update(terminalBench40=0.9, gdpvalNormalized=0.9,
+                                 lcr=0.9, hle=0.9)
+        data["models"][1].update(terminalBench40=0.2, gdpvalNormalized=0.2,
+                                 lcr=0.2, hle=0.2)
+        data["models"][1].update(intelligenceIndex=53,
+                                 medianTimeToFirstAnswerTokenSeconds=1,
+                                 medianTimeToFirstTokenSeconds=1,
+                                 medianEndToEndResponseTimeSeconds=6)
+        data["browser"]["rows"][1]["cells"] = ["53", "$0.50", "100", "1.00", "6.00"]
+        data["models"][2]["intelligenceIndex"] = 20
+        data["browser"]["rows"][2]["cells"][0] = "20"
+        path.write_text(json.dumps(data))
+        command = ["bash", str(self.skill / "scripts/build.sh"), "--git-loopy", str(self.loopy),
+                   "--main-model", "alpha-1", "--run-dir", str(self.recorded)]
+        before = self.plan.read_bytes()
+        preview = subprocess.run([*command, "report-only"], capture_output=True, text=True, env=self.env)
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn('"copilot:task": "beta-2 high', preview.stdout)
+        self.assertIn('"git-loopy:planning": "alpha-1 high', preview.stdout)
+        self.assertEqual(self.plan.read_bytes(), before)
+        proposal = json.loads((self.recorded / "skill-headers.json").read_text())["skills"]
+        refreshed = subprocess.run(command, capture_output=True, text=True, env=self.env)
+        self.assertEqual(refreshed.returncode, 0, refreshed.stdout + refreshed.stderr)
+        self.assertEqual(json.loads((self.skill / "references/skill-headers.json").read_text())["skills"],
+                         proposal)
+
+    def test_quality_floor_precedes_speed_and_no_qualifier_preserves_targets(self):
+        profiles_path = self.skill / "profiles.json"
+        profiles = json.loads(profiles_path.read_text())
+        profiles.update(roles={"copilot:task": profiles["roles"]["copilot:task"]},
+                        skills={"plan": "copilot:task"}, sdlc=[])
+        profiles_path.write_text(json.dumps(profiles))
+        path = self.recorded / "leaderboard.json"
+        data = json.loads(path.read_text())
+        data["models"][2].update(intelligenceIndex=29, medianTimeToFirstAnswerTokenSeconds=0.1,
+                                 medianTimeToFirstTokenSeconds=0.1, medianEndToEndResponseTimeSeconds=0.2)
+        data["browser"]["rows"][2]["cells"] = ["29", "$0.50", "100", "0.10", "0.20"]
+        path.write_text(json.dumps(data))
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("model: gamma-3", self.plan.read_text())
+        report = (self.skill / "references/scorecard.md").read_text()
+        self.assertIn("below role quality floor", report)
+        profiles["roles"]["copilot:task"]["band"] = [90, 100]
+        profiles_path.write_text(json.dumps(profiles))
+        before = {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                  if p.is_file() and ".git" not in p.parts}
+        result = self.build()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("no qualifying candidate", result.stderr)
+        self.assertEqual(before, {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                                  if p.is_file() and ".git" not in p.parts})
+
+    def test_recorded_inventory_provenance_is_not_inferred_from_its_filename(self):
+        path = self.recorded / "models-git-loopy.json"
+        original = json.loads(path.read_text())
+        before = self.plan.read_bytes()
+        for field, value in (("harness", "copilot-cli"), ("source", "public catalog"),
+                             ("account", {"authenticated": False}), ("raw_models", []),
+                             ("cli_identity", {})):
+            with self.subTest(field=field):
+                path.write_text(json.dumps({**original, field: value}))
+                result = self.build()
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("inventory not verified", result.stderr)
+                self.assertEqual(self.plan.read_bytes(), before)
+                self.assertFalse((self.skill / "references/skill-headers.json").exists())
+
+    def test_inconclusive_evidence_keeps_only_a_qualifying_supported_incumbent(self):
+        path = self.skill / "profiles.json"
+        profiles = json.loads(path.read_text())
+        profiles.update(roles={"git-loopy:planning": profiles["roles"]["git-loopy:planning"]}, sdlc=[])
+        path.write_text(json.dumps(profiles))
+        self.assertEqual(self.build().returncode, 0)
+        decision = self.recorded / "decision.json"
+        decision.write_text(json.dumps({"profiles": {"p": {"model": "beta-2", "effort": "high"}},
+                                        "git_loopy": {"planning": "p"}}))
+        projected = subprocess.run(
+            [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+             "--skills-repo", str(self.repo), "--decision", str(decision), "--write"],
+            capture_output=True, text=True)
+        self.assertEqual(projected.returncode, 0, projected.stderr)
+        leaderboard_path = self.recorded / "leaderboard.json"
+        leaderboard = json.loads(leaderboard_path.read_text())
+        leaderboard["models"][1]["intelligenceIndex"] = 53
+        leaderboard["browser"]["rows"][1]["cells"][0] = "53"
+        leaderboard_path.write_text(json.dumps(leaderboard))
+        command = ["bash", str(self.skill / "scripts/build.sh"), "--git-loopy", str(self.loopy),
+                   "--main-model", "alpha-1", "--run-dir", str(self.recorded)]
+        preview = subprocess.run([*command, "report-only"], capture_output=True, text=True, env=self.env)
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        proposed = json.loads((self.recorded / "skill-headers.json").read_text())["skills"]
+        self.assertEqual(proposed["plan"]["model"], "beta-2")
+        report = (self.recorded / "scorecard.md").read_text()
+        self.assertIn("retained qualifying incumbent", report)
+        self.assertIn("inconclusive", report)
+        self.assertIn("missing", report)
+        self.assertIn("proxy", report)
+        self.assertIn("not local measured performance", report)
+        self.assertEqual(self.build().returncode, 0)
+        self.assertIn("model: beta-2", self.plan.read_text())
+        leaderboard["models"][0].update(intelligenceIndexIsEstimated=True,
+                                         measurementConditions={"workload": "recorded public run A"})
+        leaderboard["models"][1]["measurementConditions"] = {"workload": "recorded public run B"}
+        leaderboard_path.write_text(json.dumps(leaderboard))
+        estimated = subprocess.run([*command, "report-only"], capture_output=True, text=True, env=self.env)
+        self.assertEqual(estimated.returncode, 0, estimated.stdout + estimated.stderr)
+        report = (self.recorded / "scorecard.md").read_text()
+        self.assertIn("II estimated", report)
+        self.assertIn("recorded measurement conditions differ", report)
+        self.assertEqual(json.loads((self.recorded / "skill-headers.json").read_text())["skills"]["plan"]["model"],
+                         "beta-2")
+        for harness, filename in (("copilot-cli", "models-copilot.json"), ("sdk", "models-git-loopy.json")):
+            fixture = listing(("alpha-1", ["high"], "enabled"), ("beta-2", ["high"], "disabled"),
+                              ("gamma-3", ["low"], "enabled"))
+            (self.recorded / filename).write_text(json.dumps(observation(harness, fixture)))
+        preview = subprocess.run([*command, "report-only"], capture_output=True, text=True, env=self.env)
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertEqual(json.loads((self.recorded / "skill-headers.json").read_text())["skills"]["plan"]["model"],
+                         "alpha-1")
+        self.assertIn("incumbent ineligible", (self.recorded / "scorecard.md").read_text())
+        self.assertEqual(self.build().returncode, 0)
+        self.assertIn("model: alpha-1", self.plan.read_text())
+
+    def test_recorded_role_access_overrules_supported_incumbent_and_speed(self):
+        path = self.skill / "profiles.json"
+        profiles = json.loads(path.read_text())
+        profiles.update(roles={"git-loopy:planning": profiles["roles"]["git-loopy:planning"]}, sdlc=[])
+        path.write_text(json.dumps(profiles))
+        self.assertEqual(self.build().returncode, 0)
+        path = self.recorded / "role-constraints.json"
+        constraints = json.loads(path.read_text())
+        constraints["roles"]["git-loopy:planning"]["allowed"] = [
+            {"model": "beta-2", "effort": "high", "context": "default"}]
+        path.write_text(json.dumps(constraints))
+        preview = subprocess.run(
+            ["bash", str(self.skill / "scripts/build.sh"), "report-only", "--git-loopy", str(self.loopy),
+             "--main-model", "alpha-1", "--run-dir", str(self.recorded)],
+            capture_output=True, text=True, env=self.env)
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertEqual(json.loads((self.recorded / "skill-headers.json").read_text())["skills"]["plan"]["model"],
+                         "beta-2")
+        self.assertIn("incumbent ineligible", (self.recorded / "scorecard.md").read_text())
+        self.assertEqual(self.build().returncode, 0)
+        self.assertIn("model: beta-2", self.plan.read_text())
+        before = self.plan.read_bytes()
+        constraints["roles"]["git-loopy:planning"]["allowed"] = []
+        path.write_text(json.dumps(constraints))
+        result = self.build()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("no qualifying candidate", result.stderr)
+        self.assertEqual(self.plan.read_bytes(), before)
+
+    def test_skill_incumbent_cannot_borrow_eligibility_from_the_sdk_harness(self):
+        path = self.skill / "profiles.json"
+        profiles = json.loads(path.read_text())
+        profiles.update(roles={"git-loopy:planning": profiles["roles"]["git-loopy:planning"]}, sdlc=[])
+        path.write_text(json.dumps(profiles))
+        (self.loopy / "git-loopy/config.toml").write_text(
+            '[routing.planning]\nmodel = "beta-2"\neffort = "high"\n')
+        self.assertEqual(self.build().returncode, 0)
+        self.assertIn("model: beta-2", self.plan.read_text())
+        path = self.recorded / "models-copilot.json"
+        path.write_text(json.dumps(observation("copilot-cli", listing(("alpha-1", ["high"], "enabled")))))
+        command = ["bash", str(self.skill / "scripts/build.sh"), "--git-loopy", str(self.loopy),
+                   "--main-model", "alpha-1", "--run-dir", str(self.recorded)]
+        preview = subprocess.run([*command, "report-only"], capture_output=True, text=True, env=self.env)
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn('"git-loopy:planning": "beta-2 high', preview.stdout)
+        self.assertEqual(json.loads((self.recorded / "skill-headers.json").read_text())["skills"]["plan"]["model"],
+                         "alpha-1")
+        self.assertIn("incumbent ineligible", (self.recorded / "scorecard.md").read_text())
+        self.assertEqual(self.build().returncode, 0)
+        self.assertIn("model: alpha-1", self.plan.read_text())
+
+    def test_invalid_role_constraints_stop_fresh_capture_before_harness_calls(self):
+        (self.skill / "scripts/list_models.py").write_text("raise SystemExit('INVENTORY MUST NOT RUN')\n")
+        constraints = self.recorded / "invalid-constraints.json"
+        constraints.write_text("{}")
+        browser = self.recorded / "browser.json"
+        browser.write_text(json.dumps(json.loads((self.recorded / "leaderboard.json").read_text())["browser"]))
+        output = Path(self.directory.name) / "new-output"
+        result = subprocess.run(
+            ["bash", str(self.skill / "scripts/build.sh"), "report-only", "--git-loopy", str(self.loopy),
+             "--main-model", "alpha-1", "--output-dir", str(output),
+             "--browser-evidence", str(browser), "--role-constraints", str(constraints)],
+            capture_output=True, text=True, env=self.env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("role constraints not verified", result.stderr)
+        self.assertNotIn("INVENTORY MUST NOT RUN", result.stderr)
+        self.assertFalse(output.exists())
 
     def test_failed_capture_leaves_references_and_projections_untouched(self):
         reference = self.skill / "references/scorecard.md"
@@ -529,13 +772,14 @@ class BuildCommand(unittest.TestCase):
             capture_output=True, text=True, env=self.env,
         )
         self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
-        self.assertIn("beta-2 high 900K -> alpha-1 high 900K", preview.stdout)
+        self.assertIn("0 of 1 skill headers differ", preview.stdout)
+        self.assertIn("retained qualifying incumbent", (self.recorded / "scorecard.md").read_text())
         self.assertEqual(active_before, (self.plan.read_bytes(),
                                         (self.repo / ".github/agents/plan.agent.md").read_bytes(),
                                         (self.skill / "references/skill-headers.json").read_bytes()))
         refreshed = self.build()
         self.assertEqual(refreshed.returncode, 0, refreshed.stdout + refreshed.stderr)
-        self.assertIn("beta-2 high 900K -> alpha-1 high 900K", refreshed.stdout)
+        self.assertIn("0 of 1 skill headers updated", refreshed.stdout)
 
     def test_installed_build_previews_then_projects_only_into_the_target_checkout(self):
         installed = Path(self.directory.name) / "installed-scorecard"
@@ -667,8 +911,7 @@ class BuildCommand(unittest.TestCase):
         browser = Path(self.directory.name) / "browser.json"
         browser.write_text(json.dumps({**leaderboard["browser"], "page": page.as_uri()}))
         inventories = {
-            harness: {**self.models, "cli_version": version, "harness": harness,
-                      "source": "authenticated models.list", "account": {"authenticated": True}}
+            harness: observation(harness, self.models, version)
             for harness, version in (("copilot-cli", "1.2.3"), ("sdk", "4.5.6"))
         }
         calls = Path(self.directory.name) / "inventory-calls.jsonl"
@@ -684,6 +927,7 @@ class BuildCommand(unittest.TestCase):
                    "--git-loopy", str(self.loopy), "--main-model", "alpha-1"]
         result = subprocess.run(
             [*command, "report-only", "--output-dir", str(output), "--browser-evidence", str(browser),
+             "--role-constraints", str(self.recorded / "role-constraints.json"),
              "--leaderboard-url", page.as_uri()], env=self.env, capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -858,9 +1102,13 @@ class BuildCommand(unittest.TestCase):
         self.assertEqual(settings.read_bytes(), before)
 
     def test_build_does_not_project_an_inventory_row_excluded_as_a_fixed_choice(self):
+        path = self.skill / "profiles.json"
+        profiles = json.loads(path.read_text())
+        profiles.update(roles={"git-loopy:planning": profiles["roles"]["git-loopy:planning"]}, sdlc=[])
+        path.write_text(json.dumps(profiles))
         self.models["models"][0]["selectable"] = False
-        for name in ("models-copilot.json", "models-git-loopy.json"):
-            (self.recorded / name).write_text(json.dumps(self.models))
+        for harness, name in (("copilot-cli", "models-copilot.json"), ("sdk", "models-git-loopy.json")):
+            (self.recorded / name).write_text(json.dumps(observation(harness, self.models)))
         result = self.build(main_model="beta-2")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("model: beta-2\n", self.plan.read_text())
@@ -1074,8 +1322,8 @@ class Scoring(unittest.TestCase):
         pool = self.pool([row("Alpha 1 (high)", 48), row("Beta 2 (high)", 40)],
                          [("alpha-1", ["high"], "enabled"), ("beta-2", ["high"], "enabled")])
         ranked = scorer.rank(ROLE, pool, scorer.build_scales(pool), [f["id"] for f in PROFILES["fields"]], None)
-        self.assertEqual([c["id"] for c in ranked], ["alpha-1", "beta-2"])
-        self.assertTrue(ranked[0]["in_band"] and not ranked[1]["in_band"])
+        self.assertEqual([c["id"] for c in ranked], ["alpha-1"])
+        self.assertTrue(ranked[0]["in_band"])
 
     def test_faster_wins_inside_band(self):
         pool = self.pool([row("Alpha 1 (high)", 48, ttfa=60, e2e=70), row("Beta 2 (high)", 48, ttfa=5, e2e=10)],
