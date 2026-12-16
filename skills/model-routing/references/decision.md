@@ -71,11 +71,12 @@ that directory as `validate(manifest, now, run_dir)`; omitting it fails closed
 for requested reviews. Standalone guard invocations resolve it from the
 manifest's directory. Review never relaxes the ordinary evidence or role gates.
 
-The authoritative decision guard remains
-`skills/set-task-models/validate_manifest.py` during migration. The authoritative
-inventory remains `skills/model-scorecard/scripts/list_models.py`.
-The shared effective-picks writer remains
-`skills/set-task-models/sync_skill_headers.py`. Its `--plan-json` interface
+The authoritative decision guard is
+`skills/model-routing/scripts/validate_manifest.py`; evidence and reviewer
+operations are maintained in model-routing too. The authoritative
+inventory is `skills/model-scorecard/scripts/list_models.py`.
+The shared effective-picks writer is
+`skills/model-scorecard/scripts/sync_skill_headers.py`. Its `--plan-json` interface
 provides a complete preflighted projection to the routing transaction without
 writing catalog targets; ordinary scorecard refresh still uses its `--write`.
 `scripts/sync-model-inventory.py --write` bundles exact copies and their shared

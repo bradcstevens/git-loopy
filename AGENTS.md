@@ -39,10 +39,17 @@ context: 1M
 These values are generated, so do not hand-tune them. `skills/model-scorecard/profiles.json`
 maps each skill to the role whose work it is, `/model-scorecard` scores that role and fits
 the context to the skill's measured runs (`references/skill-headers.json`), and its build
-automatically runs `skills/set-task-models/sync_skill_headers.py --write` to update the
-headers and `.github/agents/<skill>.agent.md`. `/set-task-models` uses that same projection
+automatically runs `skills/model-scorecard/scripts/sync_skill_headers.py --write` to update the
+headers and `.github/agents/<skill>.agent.md`. `/model-routing` uses that same projection
 with its decision map. A new skill needs a `skills` entry in `profiles.json`, a header and
 a generated same-named agent. Run the projection rather than hand-tuning them.
+
+The public model family is `model-roster`, `model-scorecard` and `model-routing`.
+The scorecard owns inventory and projection helpers; routing owns the decision
+guard, current-role guide and optional reviewer. Standalone installs use bundled
+copies, not sibling-skill imports. After changing shared resources, run
+`python3 scripts/sync-model-inventory.py --write`; validation checks for drift.
+Do not restore retired skills or helper owners as dependencies.
 
 Explicit user selections can be recorded in `references/skill-headers.json` with
 `selection_source: "user"` and a supported `tier`, then projected normally.

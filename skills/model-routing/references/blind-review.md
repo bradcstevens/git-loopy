@@ -1,6 +1,6 @@
 # Optional blind review and reconciliation
 
-Only explicit `research-only --blind` authorizes review. Target scope remains
+Only explicit `--blind` in ordinary routing or `research-only` authorizes review. Target scope remains
 `full` or `runtime-only`; neither review nor research authorizes application.
 Before inventory or research, run `scripts/reviewer.py status`. If unavailable,
 stop and point to the separate terminal-only setup operation. Never silently
@@ -92,4 +92,6 @@ are gates. Stale evidence requires fresh research, not altered timestamps.
 
 All artifacts stay outside Git with directories `0700` and files `0600`.
 Keep the original proposal and responses unchanged for offline replay and
-later evaluation against actual outcomes. Stop after reporting; do not apply.
+later evaluation against actual outcomes. For research-only, stop after
+reporting; do not apply. For ordinary routing, continue to the authorized
+application plan only after reconciliation succeeds.

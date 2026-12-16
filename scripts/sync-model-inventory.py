@@ -12,12 +12,13 @@ PROJECTIONS = {
     ROOT / "skills/model-scorecard/references/inventory.md":
         (ROOT / "skills/model-roster/references/inventory.md",
          ROOT / "skills/model-routing/references/inventory.md"),
-    ROOT / "skills/set-task-models/validate_manifest.py":
-        (ROOT / "skills/model-routing/scripts/validate_manifest.py",),
-    ROOT / "skills/set-task-models/sync_skill_headers.py":
+    ROOT / "skills/model-scorecard/references/modes.md":
+        (ROOT / "skills/model-roster/references/modes.md",
+         ROOT / "skills/model-routing/references/modes.md"),
+    ROOT / "skills/model-scorecard/scripts/sync_skill_headers.py":
         (ROOT / "skills/model-routing/scripts/sync_skill_headers.py",),
-    ROOT / "skills/set-task-models/EVIDENCE.md":
-        (ROOT / "skills/model-routing/references/evidence.md",),
+    ROOT / "skills/model-routing/references/roles.md":
+        (ROOT / "skills/model-scorecard/references/roles.md",),
 }
 
 parser = argparse.ArgumentParser(description=__doc__)

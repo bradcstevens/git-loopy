@@ -10,8 +10,8 @@ rules for the upstream-sync loop; spec #85 recorded the same decisions for the f
   `excluded_skills` list in `.github/upstream-sync.json` takes precedence.
 - Out of scope: the rest of `misc/` and `in-progress/`. A spec names them under *Out of Scope*;
   nothing tickets them.
-- Not synced: skills with no upstream counterpart, such as `set-task-models`,
-  `sync-model-roster`, `mermaid-diagrams`, `playwright-cli`, the `microsoft-*` skills,
+- Not synced: skills with no upstream counterpart, such as `model-routing`,
+  `model-roster`, `model-scorecard`, `mermaid-diagrams`, `playwright-cli`, the `microsoft-*` skills,
   and `show-me`. `/push` changes only where a ticket says so.
 - Upstream repository machinery is never copied: changesets, publishing, bucket READMEs, `SCOPE.md`,
   `.out-of-scope/`.

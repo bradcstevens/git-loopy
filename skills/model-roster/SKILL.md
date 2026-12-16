@@ -1,6 +1,6 @@
 ---
 name: model-roster
-description: Audit git-loopy's pinned model roster against authenticated harness evidence without changing source or Config.
+description: Audit or repair git-loopy's SDK-pinned roster and explicitly requested values in one Config scope.
 model: claude-sonnet-5.5
 effort: medium
 context: 200K
@@ -9,137 +9,38 @@ disable-model-invocation: true
 
 # Model roster
 
-Choose exactly one operation:
+Run only when explicitly invoked. Installing or reading this skill starts
+nothing. It works alone; no sibling skill or prior scorecard/routing run is
+required. See [selection, migration and costs](references/modes.md).
 
-- `audit`: explain drift without writes.
-- `repair`: plan a roster repair; apply it only when the user requested repair.
-  Config writes require requested values and one explicit scope.
+## Mode and authority
 
-Neither operation selects model winners or upgrades the SDK. This skill installs
-independently; its inventory helper is bundled. No sibling skill is required.
+- `audit`: report capability drift; change no source or Config.
+- No mode argument: repair the roster and its mirrors. Change Config only for
+  explicitly requested values in one identified project or global scope.
+- `repair` is the helper's explicit spelling of the default operation.
 
-## Resolve the source before capture
+Neither mode ranks model winners, upgrades dependencies, purchases review,
+starts sessions, changes skill headers/agents, or edits the active session.
 
-Use the intended git-loopy **source checkout**, not the installed `git-loopy`
-command or an inferred sibling directory. Resolve its absolute path from the
-request or ask for it. It must contain:
+## Ordered actions
 
-- `git-loopy/conformance/model-roster.json`
-- `git-loopy/python/git_loopy/config.py` and `static_route.py`
-- `docs/adr/0019-roster-derived-from-the-pinned-harness.md`
-- the prepared `git-loopy/python/.venv/bin/python`
+1. Resolve the intended git-loopy **source checkout** to an explicit absolute
+   path. Do not infer sibling clones or use an installed runtime as source.
+   Follow [prerequisites and operations](references/operations.md); stop with
+   the missing path and recovery action before capture if unprepared.
+2. Read the bundled [inventory contract](references/inventory.md) when capturing
+   capabilities. Use the existing SDK-pinned environment and preserve feeds;
+   never install, download, or substitute installed-CLI capabilities.
+3. Run `python3 "<skill-dir>/scripts/audit.py" audit --source "<source>"`,
+   or the guide's `repair` plan. Inspect exact targets and differences before
+   adding `--apply` for authorized repair. Config requires explicit values,
+   one scope, and an identified project for effective readback.
+4. Report drift, compatibility-only rows, provenance and limitations.
+   Audit stops here. Repair also requires verified mirrors, persisted and
+   effective Config readback, and a no-change second comparison.
 
-The command checks these prerequisites before capture, then uses that existing
-Python environment. If it is missing or incomplete, report the exact prerequisite
-and recovery action. Do not install dependencies, sync a lockfile, upgrade the
-SDK, or download a runtime. Preserve configured corporate package feeds.
-
-## Run the bundled audit
-
-Substitute this installed skill's directory and the resolved source path:
-
-```bash
-python3 "<skill-dir>/scripts/audit.py" audit --source "<git-loopy-source>"
-```
-
-The prepared SDK's cached `CLI_VERSION` runtime is the sole roster authority.
-The inventory pins its stdio executable, checks authentication and runtime
-identity, and captures `models.list` once. PATH-installed CLI results and public
-catalogs are not substitutes. The source checkout's actual
-`HarnessModel.from_model_info` interprets SDK `ModelInfo` objects from that
-capture; scorecard routing-suitability gates do not reinterpret the roster.
-
-Built-in discovery is not a roster prerequisite. The prepared SDK exposes
-custom-agent discovery, not a supported shipped-built-in listing. The helper
-does not call `agents.getBuiltins`, infer shipped names from custom discovery,
-or guess them. Consumers that need built-ins must supply explicit, binary-bound
-recorded evidence; see [the inventory contract](references/inventory.md).
-
-## Audit: explain the report and stop
-
-The JSON report includes the CLI stamp, executable identity and capture source;
-added, changed, unchanged and absent IDs; exact effort/tier differences; Python
-mirror differences; and ADR provenance. A pin change is reported separately from
-backend-catalog drift through an unchanged pin. Provenance is unverified when a
-current record cannot be identified unambiguously; a historical version mention
-is not proof of the current stamp.
-
-Absent fallback effort rows without tier claims are identified under the ADR's
-documented compatibility-retention policy. The report states that this structural
-classification does not establish entitlement. It never removes retained rows.
-An absent row with a recorded tier remains unexplained drift.
-The ADR's deliberate omission of Auto's model-dependent tier is reported as a
-documented difference, not backend drift; its interpreted observation stays visible.
-
-Exit `0` means the audit completed; read `status` (`clean` or `drift`). Exit `2`
-means a prerequisite or capture is blocked. Missing authentication requires
-sign-in to the pinned harness before a retry; never fill the gap from another
-harness. Errors omit raw SDK exception text and authentication responses.
-
-Audit ends at this report. Do not change the fixture, its mirrors, provenance,
-Config in any scope, SDK pins, routes, defaults, skill headers or agents.
-
-## Repair: plan, verify the roster, then merge one Config scope
-
-Resolve the source and account for its existing edits. For Config changes, name
-exactly one `--scope project` or `--scope global`, plus `--project <repository>`
-for effective readback. The Config repository can differ from the source.
-Project writes go to `<repository>/git-loopy/config.toml`. Global writes go to
-`$XDG_CONFIG_HOME/git-loopy/config.toml`, or `$HOME/.config/git-loopy/config.toml`.
-If scope is ambiguous, ask before writing. Roster-only repair takes no scope.
-
-First run the plan, without `--apply`:
-
-```bash
-python3 "<skill-dir>/scripts/audit.py" repair --source "<git-loopy-source>"
-```
-
-For explicitly requested Config changes, append only the requested settings:
-
-```bash
-python3 "<skill-dir>/scripts/audit.py" repair --source "<git-loopy-source>" \
-  --scope project --project "<repository>" \
-  --set model=MODEL --set reasoning_effort=EFFORT --set context_tier=TIER \
-  --route implementation=MODEL,EFFORT
-```
-
-The uppercase values are placeholders, not recommendations. Omit unrequested
-options. `--set` accepts only these three defaults. `--route` accepts planning,
-review, implementation, test, docs, chore and bugfix. Use `--scope global` for
-machine defaults, retaining `--project` to expose project overrides.
-
-Check the plan's exact target paths, baseline hashes, capability differences,
-retained rows, provenance and requested Config values. When repair is authorized,
-run the same command with `--apply`. This captures once again for that invocation
-and plans against the files as they now exist; it does not replay a saved plan.
-Do not treat an earlier preview as permission to overwrite intervening edits.
-
-The command updates the fixture, literal effort/tier maps, CLI stamp and ADR
-record together. It preserves existing model order, appends new IDs in sorted
-order, uses the source's effort vocabulary, and preserves unrelated source edits,
-schema and contract versions. Absent rows remain: documented compatibility is not
-entitlement, and unexplained absent rows remain explicitly unresolved. Auto's
-documented tier omission remains. No SDK, lockfile, routing policy or unrequested
-default changes are permitted.
-
-Requested values must fit the repaired roster without substituting a model,
-effort, tier or scope. The command verifies the repaired representations and
-provenance before writing Config. It then uses a fresh process and the source's
-real `configcmd.run_get` reader before and after the Config write. Config merges
-preserve unrelated entries, comments and modes. Unsupported target syntax,
-symlinks, conflicting assignments, unknown capabilities, concurrent changes and
-reader failures stop rather than trigger a whole-file Config rewrite.
-
-On failure, the command restores only its unchanged writes. Report any remaining
-partial paths exactly; never overwrite another writer's work to make rollback
-look complete. No requested Config is written if roster verification fails.
-
-Completion requires the verified source representations, requested persisted
-values, effective readback, environment and project overrides, retained rows and
-installation caveat. The reader belongs to the source checkout, not necessarily
-the PATH-installed runtime. Installed commands are neither changed nor verified;
-a stale installed command is not permission to change scope or downgrade a model.
-Repeat the unchanged command to confirm `changes: []`.
-
-No operation creates a model session, performs paid work, restarts a job, edits
-the current session, or changes skill headers or agents.
+Exit `0` means the operation completed, not that audit found no drift.
+Exit `2` means blocked or failed. Report partial paths and unapplied targets
+exactly; preserve concurrent edits and never widen scope to make repair pass.
+Edited source does not establish that an installed runtime changed.

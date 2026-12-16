@@ -37,17 +37,18 @@ models available to your account, or want to revisit role-fit recommendations
 after the leaderboard, harness capabilities, or working sets have changed.
 The skill is explicitly user-invoked.
 
-Use [set-task-models](./set-task-models.md) when you want the deeper
+Use [model-routing](./model-routing.md) when you want the deeper
 multi-source calibration and application of enforced settings. Use
-[sync-model-roster](./sync-model-roster.md) for the narrower repair of
+[model-roster](./model-roster.md) for the narrower repair of
 SDK-pinned roster and Config drift, rather than general model ranking.
+See [selection, scope, cost and migration](./model-skills.md).
 
 ## Inputs and build
 
 Leaderboard parsing uses the Python standard library, but publication requires
 **completed browser verification**. Provider credentials and paid model requests
-are not needed. The skill resolves the git-loopy checkout, defaulting to
-`~/code/github/bradcstevens/git-loopy` and asking for a path if absent. That
+are not needed. Resolve an explicit absolute path to the intended git-loopy
+source checkout, rather than assuming a sibling or machine-specific default. That
 checkout's `git-loopy/python/.venv` supplies the Copilot SDK; its Run logs and
 configuration feed the comparison.
 
@@ -70,12 +71,12 @@ server-rendered HTML comparison is not sufficient. See
 [browser verification](../skills/model-scorecard/references/browser-verification.md)
 only when fresh capture or failed verification makes browser setup necessary.
 The final stage preflights and applies those picks through
-[`sync_skill_headers.py`](../skills/set-task-models/sync_skill_headers.py), updating
+[`sync_skill_headers.py`](../skills/model-scorecard/scripts/sync_skill_headers.py), updating
 every non-ignored `skills/**/SKILL.md` and creating or updating
 `.github/agents/<skill>.agent.md` in the git-loopy-skills checkout. The same writer
 saves the non-sensitive effective
 [`skill-headers.json`](../skills/model-scorecard/references/skill-headers.json),
-which also records authorized `set-task-models` projections. The build checks
+which also records authorized `model-routing` projections. The build checks
 effective readback and a second no-change comparison before copying the
 scorecard into the target checkout. It defaults
 to the checkout containing the skill, following symlinks. With an independently
@@ -102,7 +103,11 @@ runtime reader/revision, an ISO UTC `captured_at`, and
 `model`, `effort` and `context`; use `none` for no effort control and `default` or
 `long_context` for the tier. An empty list blocks that role. Derive these
 permissions from current runtime access and escalation rules, not from a public
-catalog or the presence of a model in a harness listing.
+catalog or the presence of a model in a harness listing. Both fresh and recorded
+runs use the bundled [current-role guide](../skills/model-scorecard/references/roles.md):
+inspect amended contracts and real readers, not historical review-access
+assumptions. Fresh capture copies this record unchanged; replay never refreshes
+its date.
 
 ```bash
 # Preview recorded inputs. Both required checkouts must exist.
@@ -176,7 +181,7 @@ checkout. SDK and sign-in errors also stop the build.
 **Does it commit the result or enforce the picks?** It does not commit or change
 global settings. It automatically writes each skill's `model`, `effort` and
 `context` header and its matching agent's sizing. Use
-[set-task-models](./set-task-models.md) for deeper calibration and enforced
+[model-routing](./model-routing.md) for deeper calibration and enforced
 built-in subagent/git-loopy settings.
 
 **Does picking an agent set its context?** No. Agent frontmatter supports `model`
@@ -197,8 +202,8 @@ built-ins such as `code-review` and `research` in the custom-agent picker.
 **Can I apply the saved results without new research?** Yes:
 
 ```bash
-python3 skills/set-task-models/sync_skill_headers.py --skills-repo . --write
-python3 skills/set-task-models/sync_skill_headers.py --skills-repo . --check
+python3 skills/model-scorecard/scripts/sync_skill_headers.py --skills-repo . --write
+python3 skills/model-scorecard/scripts/sync_skill_headers.py --skills-repo . --check
 ```
 
 Without either flag the command only reports changes. Missing role picks,
@@ -227,6 +232,6 @@ becomes the saved state, so the ordinary comparison needs no private run.
 ## Where it fits
 
 `model-scorecard` supplies readable recommendations and keeps this repository's
-skill/agent pairs aligned. [set-task-models](./set-task-models.md) owns deeper
+skill/agent pairs aligned. [model-routing](./model-routing.md) owns deeper
 calibration and application of global built-in and git-loopy settings. Neither
 skill changes the active session's sizing or publishes its changes.

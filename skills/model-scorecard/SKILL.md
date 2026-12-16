@@ -1,6 +1,6 @@
 ---
 name: model-scorecard
-description: Score Copilot models 1–100 for every SDLC task type, Copilot built-in subagent and git-loopy task type from the live Artificial Analysis leaderboard, and rewrite the scorecard reference.
+description: Compare verified model evidence by role; preview skill sizing or refresh the scorecard, effective picks and matching agents without changing runtime settings.
 model: claude-sonnet-5.5
 effort: medium
 context: 200K
@@ -9,131 +9,52 @@ disable-model-invocation: true
 
 # Model scorecard
 
-Build a **scorecard**: one selectable model ID, reasoning effort, context size
-and 1–100 fit score per role, with alternatives and proposed skill sizing.
+Run only when explicitly invoked. Installation and reading start nothing.
+This skill bundles its required helpers and needs no sibling skill installed.
+See [selection, migration and costs](references/modes.md).
 
-- `/model-scorecard report-only`: leave all managed targets unchanged. Write
-  the comparison and proposals only in a private directory outside the target
-  checkouts and installed skill.
-- `/model-scorecard`: publish the verified scorecard and effective skill picks,
-  then synchronize skill headers and matching agents in the identified checkout.
-  Built-in subagent and git-loopy settings remain recommendations.
+## Mode and authority
 
-Neither mode changes runtime settings, the active session, or unrelated edits.
+- `report-only`: write proposals only in a private external directory. Leave
+  tracked references, effective picks, headers, agents and runtime unchanged.
+- No mode argument: refresh the verified scorecard and effective skill picks,
+  then synchronize skill headers and matching generated agents in the
+  explicitly authorized catalog checkout.
 
-[`profiles.json`](profiles.json) is the authoritative scoring policy: each role's existing Intelligence Index band supplies its minimum quality floor; its own `priorities` order sets the score weights. It also holds benchmarks, working-set estimates, effort/diversity constraints and the `skills` map. These bands are heuristics, not measured success-rate thresholds. Do not invent new floors from the latest leaderboard. The scorecard and [`references/skill-headers.json`](references/skill-headers.json) are regenerated output.
+Both modes leave runtime settings, the active session and unrelated edits
+unchanged. Neither requests paid review or runs benchmarks. Runtime picks are
+recommendations, not enforced settings or multi-lineage research.
 
-## 1. Prepare
+## Ordered actions
 
-Resolve the git-loopy checkout: `~/code/github/bradcstevens/git-loopy` by default;
-ask for the path when it is absent. Its environment carries the Copilot SDK, and
-its Run logs and `config.toml` feed the scorecard.
+1. Resolve explicit absolute paths to the intended git-loopy source checkout
+   and skills catalog; distinguish installed runtime from edited source.
+   Standalone installs must pass `--skills-repo`. Follow the
+   [operation guide](references/operations.md) for prerequisite paths and
+   command options. Stop before capture if a required target is missing.
+2. Read [current role constraints](references/roles.md) before ranking.
+   Fresh and recorded runs use the same dated `role-constraints.json` contract.
+   Resolve the actual main model and current access/escalation rules.
+3. For recorded inputs, use the guide's `build.sh ... --run-dir` command;
+   do not capture again. For fresh inputs only, read
+   [browser prerequisites](references/browser-verification.md) and the bundled
+   [inventory contract](references/inventory.md). Preserve configured feeds;
+   install or download no dependencies.
+4. Run `"<skill-dir>/scripts/build.sh" [report-only]` with both checkout
+   paths, the concrete main model and the external run/output directory.
+   Inspect the generated comparison, uncertainty, gaps and proposed sizing.
+5. Report role and skill choices, alternatives, constraints, estimates,
+   changes and unapplied runtime recommendations. Do not commit targets.
 
-Resolve the git-loopy-skills checkout too. The build defaults to the repository containing this skill (following symlinks); an independently installed copy must receive `--skills-repo <checkout>`. It must contain `skills/set-task-models/sync_skill_headers.py` and the scorecard profiles. Preserve unrelated edits and inspect the target skill headers and agents before running.
-The target checkout supplies the role profiles and the shared projection rule.
+## Completion and failure
 
-Record current runtime role access and escalation rules in `role-constraints.json`.
-Record the reader/revision in `source`, an ISO UTC `captured_at`, `schema_version: 1`,
-and `roles.<role-id>.allowed`: exact `{model, effort, context}` triples permitted
-for each role in the target profiles. Use `none` for no effort control and
-`default` or `long_context` for context. An empty list means no permitted choice.
-Do not infer role access from the model listing alone. This record and the
-authenticated harness observations must be no more than 24 hours old.
+Exit `0` requires completed browser verification with at least five distinct
+matching visible models and zero conflicts, supported picks for every role,
+and agreement between the structured facts and report. Report-only leaves
+managed bytes unchanged. Refresh additionally requires effective-picks
+readback and a no-change second projection.
 
-Resolve the current main session's concrete model ID for the rubber-duck role's vendor-diversity constraint. Pass it with `--main-model`; a persisted setting can differ from this session, and `auto` is not a concrete model. If the ID is unavailable, ask before the live capture.
-
-Choose an external private staging directory. Never stage under either target
-checkout or the installed skill, including through a symlink. Resolve both
-checkouts and the concrete main model before capture. Fresh capture also needs
-the prepared `<git-loopy>/git-loopy/python/.venv` and `uv`; do not download or
-change dependencies or the machine's configured package feeds.
-
-For reusable, independently bundled harness observations, see the
-[inventory command contract](references/inventory.md). It supports either
-harness or both, checks authenticated account and CLI provenance, and gates
-missing capabilities without downloading or changing the prepared environment.
-
-## 2. Build or compare
-
-For recorded inputs, no browser setup, inventory calls or measurement is needed:
-```bash
-"<skill-dir>/scripts/build.sh" report-only \
-  --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
-  --main-model "<main-session-model-id>" --run-dir "<private-recorded-run>"
-```
-
-The run must contain `leaderboard.json`, `models-copilot.json`,
-`models-git-loopy.json`, `working-sets.json` and `role-constraints.json`. Every comparison rechecks the
-recorded browser rows against the dataset: completed verification, at least
-five **distinct** matching visible models, and **zero conflicts**. Saved success
-counts alone are insufficient. The scorer also checks recorded harness identity,
-account authentication, observation time, raw capabilities and normalized
-capabilities; a filename is not harness provenance. Replaying a run does not reauthenticate it or
-establish that its recorded account capabilities are still current.
-
-Only when fresh capture is needed, follow
-[browser verification](references/browser-verification.md). A same-response
-HTML comparison is not browser verification. Then run:
-
-```bash
-"<skill-dir>/scripts/build.sh" report-only \
-  --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
-  --main-model "<main-session-model-id>" \
-  --output-dir "<new-private-output>" --browser-evidence "<completed-browser.json>" \
-  --role-constraints "<current-role-constraints.json>"
-```
-
-The build captures one authenticated observation for each harness: installed
-`copilot` for subagents and the SDK-pinned CLI for task types. It reuses each
-observation throughout the run. Local session and Run logs supply p95 working
-sets; below five observations, sizing uses the role's working set and identifies
-profile estimates. The scorer and projection use the target checkout's shared
-fitting rule.
-
-Eligibility, recorded role constraints, effort restrictions, reviewer diversity
-and minimum quality apply before normalization or speed scoring. Commands and
-exploration favor low-latency faithful completion; planning, implementation and
-review favor task success. An empty qualifying pool stops publication.
-Skills must also qualify in the installed CLI; SDK availability cannot establish
-skill eligibility. A common supported alternative can differ from a runtime pick.
-
-The comparison uses current runtime settings as role incumbents, otherwise
-unambiguous saved effective role picks. Each skill uses its own saved incumbent.
-Keep a qualifying incumbent when rounded scores tie, missing/proxy evidence
-bounds overlap, or recorded measurement conditions differ. Never keep an
-ineligible incumbent. These sensitivity bounds are not statistical confidence
-intervals; missing data is neutral, not zero. Label estimates, proxies,
-incomparable conditions and above-band alternatives. Public leaderboard evidence
-is not local measured performance or a multi-lineage routing decision.
-
-Omit `report-only` for an authorized refresh. `--preview` and `--report-only`
-remain helper aliases. `--output-dir` can separate new outputs from recorded
-inputs. Normal refresh runs the shared writer, checks effective saved picks and
-performs a second no-change comparison before publishing the scorecard. Direct
-`score.py` calls can write proposals only outside managed targets.
-
-Agents use the skill's exact name, `model` and `reasoning-effort`, plus context metadata and a generated CLI command with `--model`, `--reasoning-effort` and `--context`. Context metadata does not configure the runtime: use that command to guarantee the requested tier. Existing agent instructions and unrelated metadata survive; the `*-agent` chain carriers are not renamed or rewritten. New agents inherit the skill's invocation flags. Git-ignored local skills are excluded.
-
-**Done:** exit 0; completed browser verification has at least 5 distinct
-`rows_matched` and 0 `conflicts`; every role has a model, effort, context and
-score. Report-only leaves tracked references, effective picks, headers, agents,
-settings and sessions unchanged. Refresh additionally passes both readbacks.
-Failed or incomplete capture cannot replace previous results. Invalid projection
-inputs leave managed files unchanged. Write failures report completed writes and
-unapplied targets; report partial state, not success. A preview is not an application.
-
-## 3. Report
-
-Read the report in the printed run directory (or the published scorecard after
-refresh). Compare current and proposed choices. Report:
-
-- the subagent, git-loopy and skill tables, with every change since the last scorecard;
-- each skill and agent changed by the projection (**Now** in the scorecard records the pre-application header);
-- each pick flagged `outside band` or `II estimated`, and every coverage gap;
-- each role's priorities, alternatives, missing/proxy evidence and the reason its incumbent changed or stayed;
-- each role whose working set came from a profile estimate rather than local runs.
-- unmet prompt demand and every unapplied change, including all runtime settings.
-
-**Done:** recommendations, changes, provenance and limitations are reported.
-For refresh, headers, agents and saved effective picks agree and the second
-comparison has no changes. Leave commit decisions to the user.
+Stop on missing prerequisites, stale inputs, unsupported choices or failed
+verification. Do not publish incomplete results, recapture silently, rewrite
+dates, or treat a preview as application. Report completed and unapplied
+targets after write failure; preserve unrelated and concurrent work.
