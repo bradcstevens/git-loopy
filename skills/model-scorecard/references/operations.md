@@ -27,7 +27,8 @@ Read [current role constraints](roles.md) for both fresh and recorded runs.
 Record current runtime role access and escalation rules in `role-constraints.json`.
 Record the reader/revision in `source`, an ISO UTC `captured_at`, `schema_version: 1`,
 and `roles.<role-id>.allowed`: exact `{model, effort, context}` triples permitted
-for each role in the target profiles. Use `none` for no effort control and
+for each role in the target profiles. Use JSON `null` for no effort control;
+the string `"none"` is permitted only when that exact effort is advertised. Use
 `default` or `long_context` for context. An empty list means no permitted choice.
 Do not infer role access from the model listing alone. This record and the
 authenticated harness observations must be no more than 24 hours old.
@@ -82,6 +83,12 @@ sets; below five observations, sizing uses the role's working set and identifies
 profile estimates. The scorer and projection use the target checkout's shared
 fitting rule.
 
+If this run already captured either harness, append repeatable
+`--reuse "<private-inventory.json>"` options to the fresh build. Matching
+observations are reauthenticated and reused without another `models.list`;
+only absent harnesses are captured. Stale or changed provenance stops the build.
+`--run-dir` instead replays all recorded inputs, so it cannot accompany `--reuse`.
+
 Eligibility, recorded role constraints, effort restrictions, reviewer diversity
 and minimum quality apply before normalization or speed scoring. Commands and
 exploration favor low-latency faithful completion; planning, implementation and
@@ -105,6 +112,11 @@ performs a second no-change comparison before publishing the scorecard. Direct
 `score.py` calls can write proposals only outside managed targets.
 
 Agents use the skill's exact name, `model` and `reasoning-effort`, plus context metadata and a generated CLI command with `--model`, `--reasoning-effort` and `--context`. Context metadata does not configure the runtime: use that command to guarantee the requested tier. Existing agent instructions and unrelated metadata survive; the `*-agent` chain carriers are not renamed or rewritten. New agents inherit the skill's invocation flags. Git-ignored local skills are excluded.
+
+For an uncontrolled model, effective picks and the skill's `effort` are `null`.
+The generated agent omits `reasoning-effort` and the launch command omits
+`--reasoning-effort`; neither invents an advertised `none` setting. An actually
+advertised `"none"` retains that field and flag.
 
 **Done:** exit 0; completed browser verification has at least 5 distinct
 `rows_matched` and 0 `conflicts`; every role has a model, effort, context and

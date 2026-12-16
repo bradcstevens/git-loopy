@@ -14,6 +14,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ModelFamilyCommands(unittest.TestCase):
+    def test_acceptance_requires_explicit_prepared_readers_instead_of_reporting_skips_as_passes(self):
+        env = {key: value for key, value in os.environ.items()
+               if key not in {"MODEL_ROUTING_RUNTIME_SOURCE", "MODEL_ROSTER_REAL_SOURCE",
+                              "MODEL_ROUTING_RUNTIME_PYTHON", "MODEL_ROUTING_COPILOT"}}
+        result = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "scripts/test-model-acceptance.py")],
+            cwd=ROOT, env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("MODEL_ROUTING_RUNTIME_SOURCE", result.stderr)
+        self.assertNotIn("OK", result.stdout + result.stderr)
+
     def test_discovery_exposes_only_the_three_public_operations(self):
         result = subprocess.run(
             ["bash", str(ROOT / "scripts/list-skills.sh")],

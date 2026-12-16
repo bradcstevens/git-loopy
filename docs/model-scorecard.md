@@ -100,7 +100,8 @@ constraints older than 24 hours must be recaptured; replay never refreshes dates
 The constraints record has `schema_version: 1`, a `source` identifying the
 runtime reader/revision, an ISO UTC `captured_at`, and
 `roles.<role-id>.allowed` for every profile role. Each allowed entry has exactly
-`model`, `effort` and `context`; use `none` for no effort control and `default` or
+`model`, `effort` and `context`; use JSON `null` for no effort control, not the
+advertised effort string `"none"`, and `default` or
 `long_context` for the tier. An empty list blocks that role. Derive these
 permissions from current runtime access and escalation rules, not from a public
 catalog or the presence of a model in a harness listing. Both fresh and recorded
@@ -188,6 +189,9 @@ built-in subagent/git-loopy settings.
 and `reasoning-effort`, but not context. Each generated agent records
 `metadata.scorecard-context` and `metadata.scorecard-context-tier` and includes
 a CLI command with explicit `--model`, `--reasoning-effort` and `--context`.
+For a model without effort control, the skill and saved pick use `effort: null`;
+the agent omits its effort field and launch flag. An advertised `"none"` remains
+an explicit effort, not an uncontrolled model.
 Run that command from the repository root to apply all three. Skill headers and
 agent metadata describe prompt caps, not enforcement. See
 [GitHub's agent configuration reference](https://docs.github.com/en/copilot/reference/custom-agents-configuration).

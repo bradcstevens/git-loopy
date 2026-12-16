@@ -16,7 +16,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from list_models import InventoryGate, observe
+from list_models import InventoryGate, load_reuse, observe
 
 
 FIXTURE = Path("git-loopy/conformance/model-roster.json")
@@ -82,14 +82,14 @@ def provenance(source: Path, fixture: dict, version: str) -> dict:
     }
 
 
-async def report(source: Path) -> dict:
+async def report(source: Path, saved: dict | None = None) -> dict:
     sys.path.insert(0, str(source / PYTHON))
     from copilot.client import ModelInfo
     from git_loopy.static_route import HarnessModel
 
     fixture = json.loads((source / FIXTURE).read_text())
     mirror = mirrors(source, fixture)
-    observation = await observe("sdk", purpose="roster")
+    observation = await observe("sdk", saved, purpose="roster")
     interpreted = [
         HarnessModel.from_model_info(ModelInfo.from_dict(row))
         for row in observation["raw_models"]
@@ -163,6 +163,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["audit", "repair"])
     parser.add_argument("--source", required=True, type=Path, help="Explicit git-loopy source checkout")
+    parser.add_argument("--reuse", action="append", default=[], type=Path,
+                        help="Reuse a matching authenticated run observation without another models.list")
     parser.add_argument("--apply", action="store_true", help="Apply the repair; otherwise report its plan")
     parser.add_argument("--scope", choices=["project", "global"], action="append",
                         help="One explicit Config write scope")
@@ -195,7 +197,7 @@ def main() -> int:
     else:
         if args.apply or args.scope or args.project or args.set or args.route:
             raise InventoryGate("write/scope options require repair; audit is read-only")
-        result = asyncio.run(report(source))
+        result = asyncio.run(report(source, load_reuse(args.reuse).get("sdk")))
     print(json.dumps(result, indent=2))
     return 0
 

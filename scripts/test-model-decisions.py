@@ -329,7 +329,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("unknown or blocked source", result.stderr)
 
     def test_cli_is_read_only_and_errors_are_actionable(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory(dir=SCRIPT.parents[3]) as directory:
             path = Path(directory) / "decision.json"
             path.write_text(json.dumps(self.data), encoding="utf-8")
             before = path.read_bytes()
@@ -384,7 +384,7 @@ SKILL_PICKS = {
 
 class SkillHeaderTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
+        self.directory = tempfile.TemporaryDirectory(dir=SCRIPT.parents[3])
         self.repo = Path(self.directory.name)
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
         (self.repo / ".gitignore").write_text("skills/local/\n", encoding="utf-8")
@@ -586,7 +586,7 @@ class SkillHeaderTests(unittest.TestCase):
         self.assertEqual(sync.targets(SKILL_PICKS, decision), {
             "plan": {"model": "wide-model", "effort": "low", "context": "272K"},
             "build": {"model": "wide-model", "effort": "low", "context": "272K"},
-            "nested": {"model": "big-model", "effort": "none", "context": "200K"},
+            "nested": {"model": "big-model", "effort": None, "context": "200K"},
         })
         del decision["git_loopy"]["planning"]
         with self.assertRaisesRegex(sync.HeaderError, "binds no profile to git-loopy:planning"):

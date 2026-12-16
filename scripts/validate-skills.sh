@@ -56,8 +56,8 @@ while IFS= read -r skill_md; do
   context="$(printf '%s\n' "$frontmatter" | sed -n 's/^context:[[:space:]]*//p' | head -1)"
   [[ "$model" =~ ^[a-z0-9][a-z0-9.-]*$ ]] ||
     err "$skill_md frontmatter 'model' must be a GitHub Copilot model id, not '$model'"
-  [[ "$effort" =~ ^(none|minimal|low|medium|high|xhigh|max)$ ]] ||
-    err "$skill_md frontmatter 'effort' must be a reasoning effort, not '$effort'"
+  [[ "$effort" =~ ^(null|none|minimal|low|medium|high|xhigh|max)$ ]] ||
+    err "$skill_md frontmatter 'effort' must be an advertised effort or null for no control, not '$effort'"
   [[ "$context" =~ ^[0-9]+[KM]$ || ( "$model" == auto && -z "$context" ) ]] ||
     err "$skill_md frontmatter 'context' must be a context size such as 200K or 1M, not '$context'"
 

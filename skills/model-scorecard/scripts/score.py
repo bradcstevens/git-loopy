@@ -258,7 +258,7 @@ def choose(ranked: list[dict], incumbent: dict | None) -> tuple[dict, str]:
     if not incumbent:
         return best, "selected highest qualifying role fit; no recorded incumbent"
     current = next((c for c in ranked if c["id"] == incumbent["model"]
-                    and (c["effort"] or "none") == (incumbent.get("effort") or "none")), None)
+                    and c["effort"] == incumbent.get("effort")), None)
     if current is None:
         return best, "replaced: incumbent ineligible under current harness, role, effort, diversity or quality constraints"
     if current is best:
@@ -339,7 +339,7 @@ def validate_constraints(constraints: dict, profiles: dict) -> None:
         if not isinstance(allowed, list) or not all(
             set(choice) == {"model", "effort", "context"}
             and isinstance(choice["model"], str) and choice["model"]
-            and choice["effort"] in EFFORTS
+            and (choice["effort"] is None or choice["effort"] in EFFORTS)
             and choice["context"] in ("default", "long_context") for choice in allowed
         ):
             raise ValueError(f"{role_id}: allowed must contain exact model/effort/context triples")
@@ -379,7 +379,7 @@ def recommend(profiles: dict, pools: dict[str, list[dict]], working_sets: dict, 
                 if candidate["ii"] >= role["band"][0]
                 and candidate["effort"] not in role.get("exclude_efforts", [])
                 and (not blocked or candidate["vendor"] != blocked)
-                and (allowed is None or {"model": candidate["id"], "effort": candidate["effort"] or "none",
+                and (allowed is None or {"model": candidate["id"], "effort": candidate["effort"],
                                         "context": context_choice(
                                             role, candidate, working_sets.get("roles", {}).get(role_id), ratio
                                         )["tier"]} in allowed)
@@ -447,7 +447,7 @@ def recommend_skills(profiles: dict, picks: dict, working_sets: dict, listing: d
         if not cap:
             raise SystemExit(f"skill {name}: copilot lists no prompt cap for {pick['id']}")
         headers[name] = {
-            "role": role_id, "model": pick["id"], "effort": pick["effort"] or "none", "context": context_size(cap),
+            "role": role_id, "model": pick["id"], "effort": pick["effort"], "context": context_size(cap),
             "tier": tier, "cap": cap, "need": need, "need_source": source, "score": pick["score"],
             "reason": reason,
         }

@@ -41,6 +41,13 @@ catalogs are not substitutes. The source checkout's actual
 `HarnessModel.from_model_info` interprets SDK `ModelInfo` objects from that
 capture; scorecard routing-suitability gates do not reinterpret the roster.
 
+If this run already captured the pinned harness, append
+`--reuse "<private-inventory.json>"`. The option is repeatable and accepts a
+single observation or a multi-harness artifact. Audit and repair recheck account,
+CLI identity/version and freshness, then reuse the original timestamp and raw
+listing. They do not call `models.list` again. Conflicting or changed provenance
+stops before writes; deliberately recapture rather than editing the artifact.
+
 Built-in discovery is not a roster prerequisite. The prepared SDK exposes
 custom-agent discovery, not a supported shipped-built-in listing. The helper
 does not call `agents.getBuiltins`, infer shipped names from custom discovery,
@@ -102,7 +109,7 @@ machine defaults, retaining `--project` to expose project overrides.
 
 Check the plan's exact target paths, baseline hashes, capability differences,
 retained rows, provenance and requested Config values. When repair is authorized,
-run the same command with `--apply`. This captures once again for that invocation
+run the same command with `--apply`. Without `--reuse`, this captures once for that invocation
 and plans against the files as they now exist; it does not replay a saved plan.
 Do not treat an earlier preview as permission to overwrite intervening edits.
 

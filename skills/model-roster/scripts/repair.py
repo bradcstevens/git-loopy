@@ -17,7 +17,7 @@ import tomllib
 import uuid
 
 from audit import ADR, CONFIG, FIXTURE, PYTHON, literal, mirrors, provenance, report
-from list_models import InventoryGate
+from list_models import InventoryGate, load_reuse
 
 TASKS = {"planning", "review", "implementation", "test", "docs", "chore", "bugfix"}
 DEFAULTS = {"model", "reasoning_effort", "context_tier"}
@@ -343,7 +343,7 @@ async def run(source, args):
     config_data = patch_config(before[target][0], defaults, routes) if target else None
     baseline_values = readback(source, project, sorted(DEFAULTS), clean_env=True,
                                include_project=args.scope == "project") if target else {}
-    audit = await report(source)
+    audit = await report(source, load_reuse(args.reuse).get("sdk"))
     fixture = json.loads(before[source / FIXTURE][0])
     order_nodes = assignments(before[source / CONFIG][0].decode()).get("REASONING_EFFORT_ORDER", [])
     if len(order_nodes) != 1:
