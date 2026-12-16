@@ -379,6 +379,11 @@ class BuildCommand(unittest.TestCase):
                 "import json, sys\nfrom pathlib import Path\n"
                 f"Path(sys.argv[sys.argv.index('--out') + 1]).write_text({json.dumps(json.dumps(fixture))})\n"
             )
+        self.recorded = Path(self.directory.name) / "recorded"
+        self.recorded.mkdir()
+        for name, fixture in (("leaderboard.json", leaderboard), ("models-copilot.json", models),
+                              ("models-git-loopy.json", models), ("working-sets.json", {"roles": {}})):
+            (self.recorded / name).write_text(json.dumps(fixture))
         bin_dir = self.repo / "bin"
         bin_dir.mkdir()
         uv = bin_dir / "uv"
@@ -424,6 +429,189 @@ class BuildCommand(unittest.TestCase):
         self.assertEqual(self.plan.read_text(), before)
         self.assertFalse((self.repo / ".github/agents").exists())
 
+    def test_decision_is_reproducible_without_the_private_run(self):
+        self.assertEqual(self.build().returncode, 0)
+        decision = self.repo / "private-decision.json"
+        decision.write_text(json.dumps({
+            "profiles": {"alternate": {"model": "beta-2", "effort": "high"}},
+            "git_loopy": {"planning": "alternate"},
+            "account": "PRIVATE-ACCOUNT", "evidence": "PRIVATE-RAW-LOG",
+        }))
+        command = [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+                   "--skills-repo", str(self.repo)]
+        result = subprocess.run([*command, "--decision", str(decision), "--write"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("model: beta-2\n", self.plan.read_text())
+        before = {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                  if p.is_file() and ".git" not in p.parts}
+        second = subprocess.run([*command, "--decision", str(decision), "--write"],
+                                capture_output=True, text=True)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertEqual(before, {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                                  if p.is_file() and ".git" not in p.parts})
+        decision.unlink()
+        check = subprocess.run([*command, "--check"], capture_output=True, text=True)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        manifest = (self.skill / "references/skill-headers.json").read_text()
+        self.assertEqual(json.loads(manifest)["skills"]["plan"]["model"], "beta-2")
+        self.assertNotIn("PRIVATE-", manifest)
+        active_before = (self.plan.read_bytes(),
+                         (self.repo / ".github/agents/plan.agent.md").read_bytes(),
+                         (self.skill / "references/skill-headers.json").read_bytes())
+        preview = subprocess.run(
+            ["bash", str(self.skill / "scripts/build.sh"), "--git-loopy", str(self.repo / "loopy"),
+             "--main-model", "alpha-1", "--run-dir", str(self.recorded), "--preview"],
+            capture_output=True, text=True, env=self.env,
+        )
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn("beta-2 high 900K -> alpha-1 high 900K", preview.stdout)
+        self.assertEqual(active_before, (self.plan.read_bytes(),
+                                        (self.repo / ".github/agents/plan.agent.md").read_bytes(),
+                                        (self.skill / "references/skill-headers.json").read_bytes()))
+        refreshed = self.build()
+        self.assertEqual(refreshed.returncode, 0, refreshed.stdout + refreshed.stderr)
+        self.assertIn("beta-2 high 900K -> alpha-1 high 900K", refreshed.stdout)
+
+    def test_installed_build_previews_then_projects_only_into_the_target_checkout(self):
+        installed = Path(self.directory.name) / "installed-scorecard"
+        shutil.copytree(self.skill, installed)
+        (installed / "references/scorecard.md").write_text("Installed reference.\n")
+        (installed / "profiles.json").write_text("Not the target checkout's profiles.\n")
+        for name in ("capture_leaderboard.py", "list_models.py", "measure_context.py"):
+            (installed / "scripts" / name).write_text("raise SystemExit('unexpected live capture')\n")
+        command = ["bash", str(installed / "scripts/build.sh"), "--skills-repo", str(self.repo),
+                   "--git-loopy", str(self.repo / "loopy"), "--main-model", "alpha-1",
+                   "--run-dir", str(self.recorded)]
+        before = {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                  if p.is_file() and ".git" not in p.parts}
+        preview = subprocess.run([*command, "--preview"], capture_output=True, text=True, env=self.env)
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn("(no header) -> alpha-1 high 900K", preview.stdout)
+        self.assertEqual(before, {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                                  if p.is_file() and ".git" not in p.parts})
+        applied = subprocess.run(command, capture_output=True, text=True, env=self.env)
+        self.assertEqual(applied.returncode, 0, applied.stdout + applied.stderr)
+        self.assertIn("model: alpha-1\n", self.plan.read_text())
+        self.assertTrue((self.skill / "references/scorecard.md").exists())
+        self.assertTrue((self.skill / "references/skill-headers.json").exists())
+        self.assertEqual((installed / "references/scorecard.md").read_text(), "Installed reference.\n")
+        self.assertFalse((installed / "references/skill-headers.json").exists())
+
+    def test_context_fit_uses_observations_threshold_and_the_decided_model(self):
+        profiles_path = self.skill / "profiles.json"
+        profiles = json.loads(profiles_path.read_text())
+        profiles["roles"]["git-loopy:planning"]["working_set_k"] = 100
+        profiles_path.write_text(json.dumps(profiles))
+        command = ["bash", str(self.skill / "scripts/build.sh"), "--skills-repo", str(self.repo),
+                   "--git-loopy", str(self.repo / "loopy"), "--main-model", "alpha-1",
+                   "--run-dir", str(self.recorded)]
+        for n, demand, role, expected_need, context, source in (
+            (4, 300000, {}, 100000, "200K", "git-loopy:planning profile estimate"),
+            (4, 300000, {"n": 5, "p95": 180000}, 180000, "900K", "git-loopy:planning p95 of 5 runs"),
+            (5, 160000, {}, 160000, "200K", "p95 of 5 /plan runs"),
+            (5, 160001, {}, 160001, "900K", "p95 of 5 /plan runs"),
+        ):
+            with self.subTest(n=n, demand=demand, role=role):
+                (self.recorded / "working-sets.json").write_text(json.dumps({
+                    "skills": {"plan": {"n": n, "p95": demand}},
+                    "roles": {"git-loopy:planning": role}, "compaction": {"ratio": 0.8},
+                }))
+                result = subprocess.run(command, capture_output=True, text=True, env=self.env)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                entry = json.loads((self.skill / "references/skill-headers.json").read_text())["skills"]["plan"]
+                self.assertEqual((entry["need"], entry["context"], entry["need_source"]),
+                                 (expected_need, context, source))
+        manifest_path = self.skill / "references/skill-headers.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["models"]["beta-2"].update(default_cap=400000, long_cap=None)
+        manifest_path.write_text(json.dumps(manifest))
+        decision = self.recorded / "decision.json"
+        decision.write_text(json.dumps({"profiles": {"p": {"model": "beta-2", "effort": "high"}},
+                                        "git_loopy": {"planning": "p"}}))
+        project = [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+                   "--skills-repo", str(self.repo), "--decision", str(decision), "--write"]
+        result = subprocess.run(project, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("model: beta-2\neffort: high\ncontext: 400K", self.plan.read_text())
+        manifest = json.loads(manifest_path.read_text())
+        manifest["skills"]["plan"]["need"] = 500000
+        manifest_path.write_text(json.dumps(manifest))
+        result = subprocess.run(project, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("unmet demand: 100000 tokens", result.stdout)
+        self.assertIn("--context default", (self.repo / ".github/agents/plan.agent.md").read_text())
+
+    def test_invalid_projection_inputs_leave_every_managed_file_unchanged(self):
+        self.assertEqual(self.build().returncode, 0)
+        manifest_path = self.skill / "references/skill-headers.json"
+        original = json.loads(manifest_path.read_text())
+        command = [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+                   "--skills-repo", str(self.repo), "--write"]
+        for field, value in (("need", -1), ("need", float("nan")), ("role", [])):
+            with self.subTest(field=field, value=value):
+                manifest = json.loads(json.dumps(original))
+                manifest["skills"]["plan"][field] = value
+                manifest_path.write_text(json.dumps(manifest))
+                before = {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                          if p.is_file() and ".git" not in p.parts}
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(before, {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
+                                          if p.is_file() and ".git" not in p.parts})
+
+    def test_interrupted_projection_reports_the_exact_partial_state(self):
+        self.assertEqual(self.build().returncode, 0)
+        manifest_path = self.skill / "references/skill-headers.json"
+        manifest_before = manifest_path.read_bytes()
+        decision = self.recorded / "decision.json"
+        decision.write_text(json.dumps({"profiles": {"p": {"model": "beta-2", "effort": "high"}},
+                                        "git_loopy": {"planning": "p"}}))
+        faults = Path(self.directory.name) / "filesystem-fault"
+        faults.mkdir()
+        (faults / "sitecustomize.py").write_text(
+            "import os\n"
+            "replace = os.replace\n"
+            "def recorded_failure(source, target):\n"
+            "    if str(target).endswith('/references/skill-headers.json'):\n"
+            "        raise OSError('recorded manifest rename failure')\n"
+            "    return replace(source, target)\n"
+            "os.replace = recorded_failure\n"
+        )
+        result = subprocess.run(
+            [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+             "--skills-repo", str(self.repo), "--decision", str(decision), "--write"],
+            capture_output=True, text=True,
+            env={**self.env, "PYTHONPATH": str(faults), "PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("2 writes completed; 1 targets unapplied", result.stderr)
+        self.assertIn("written: skills/plan/SKILL.md", result.stderr)
+        self.assertIn("written: .github/agents/plan.agent.md", result.stderr)
+        self.assertEqual(manifest_path.read_bytes(), manifest_before)
+        self.assertIn("model: beta-2\n", self.plan.read_text())
+        self.assertIn("model: beta-2\n", (self.repo / ".github/agents/plan.agent.md").read_text())
+
+    def test_scoring_alone_does_not_replace_the_active_manifest(self):
+        self.assertEqual(self.build().returncode, 0)
+        manifest_path = self.skill / "references/skill-headers.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["skills"]["plan"]["selection_source"] = "user"
+        manifest_path.write_text(json.dumps(manifest))
+        before = manifest_path.read_bytes()
+        command = [sys.executable, str(self.skill / "scripts/score.py"), "--run-dir", str(self.recorded),
+                   "--main-model", "alpha-1", "--out", str(self.skill / "references/scorecard.md"),
+                   "--skills-root", str(self.repo / "skills")]
+        scored = subprocess.run(command, capture_output=True, text=True, env=self.env)
+        self.assertEqual(scored.returncode, 0, scored.stdout + scored.stderr)
+        self.assertEqual(manifest_path.read_bytes(), before)
+        self.assertTrue((self.skill / "references/proposed-skill-headers.json").exists())
+        rejected = subprocess.run([*command, "--headers-out", str(manifest_path)],
+                                  capture_output=True, text=True, env=self.env)
+        self.assertEqual(rejected.returncode, 2, rejected.stdout + rejected.stderr)
+        self.assertEqual(manifest_path.read_bytes(), before)
+
     def test_build_does_not_project_an_inventory_row_excluded_as_a_fixed_choice(self):
         self.models["models"][0]["selectable"] = False
         (self.skill / "scripts/list_models.py").write_text(
@@ -433,8 +621,25 @@ class BuildCommand(unittest.TestCase):
         result = self.build(main_model="beta-2")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("model: beta-2\n", self.plan.read_text())
+        manifest_path = self.skill / "references/skill-headers.json"
+        self.assertNotIn("alpha-1", json.loads(manifest_path.read_text())["models"])
+        decision = self.recorded / "decision.json"
+        decision.write_text(json.dumps({"profiles": {"p": {"model": "alpha-1", "effort": "high"}},
+                                        "git_loopy": {"planning": "p"}}))
+        before = self.plan.read_bytes(), manifest_path.read_bytes()
+        rejected = subprocess.run(
+            [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+             "--skills-repo", str(self.repo), "--decision", str(decision), "--write"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(rejected.returncode, 2, rejected.stdout + rejected.stderr)
+        self.assertEqual((self.plan.read_bytes(), manifest_path.read_bytes()), before)
 
     def test_projection_failure_is_a_failed_build_not_a_successful_report(self):
+        self.assertEqual(self.build().returncode, 0)
+        reference = self.skill / "references/scorecard.md"
+        manifest = self.skill / "references/skill-headers.json"
+        previous = reference.read_bytes(), manifest.read_bytes()
         extra = self.repo / "skills/unmapped/SKILL.md"
         extra.parent.mkdir()
         extra.write_text("---\nname: unmapped\ndescription: Missing a role.\n---\n")
@@ -443,7 +648,7 @@ class BuildCommand(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("no role is mapped for unmapped", result.stderr)
         self.assertEqual(self.plan.read_text(), before)
-        self.assertFalse((self.repo / ".github/agents").exists())
+        self.assertEqual((reference.read_bytes(), manifest.read_bytes()), previous)
 
 
 class WeightsAndNames(unittest.TestCase):

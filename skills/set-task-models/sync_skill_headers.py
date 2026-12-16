@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
 """Project each skill's model, effort and context into its skill and named agent.
 
-The picks come from ``skill-headers.json``, which /model-scorecard writes beside its
-scorecard. With ``--decision``, each skill instead takes the profile set-task-models
-decided for its role, and its context is re-fitted to that model by the scorecard's
-rule. Agents use model/reasoning-effort frontmatter, context metadata and an
+The picks come from the target checkout's effective ``skill-headers.json``;
+``--headers`` supplies a proposal instead. With ``--decision``, each skill takes
+the profile set-task-models decided for its role, and its context is re-fitted to
+that model by the shared scoring/projection rule. Agents use model/reasoning-effort
+frontmatter, context metadata and an
 explicitly sized CLI launch command: agent frontmatter cannot set runtime context.
 Explicit user selections retain their advisory context label and supported tier;
 Auto omits a fixed context size. A new scorecard build replaces these selections.
 Dry-run by default; ``--write`` edits differing files, and ``--check`` exits 1
-while any differ. Exit 2 means the inputs cannot produce every projection.
+while any differ. A write also saves the non-sensitive effective picks in the
+target checkout, so its ordinary comparison needs no private decision. Exit 2
+means preflight or a write failed; write failures list completed targets.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -41,11 +45,37 @@ class HeaderError(Exception):
     """The inputs cannot produce a valid header."""
 
 
-def fit_tier(need: int, default_cap: int | None, long_cap: int | None, ratio: float | None) -> tuple[str, int | None]:
-    """The default tier, unless ``need`` passes its compaction trigger and the model has a long tier.
+def validate_headers(headers: dict) -> None:
+    if not isinstance(headers, dict) or headers.get("schema_version") != 1:
+        raise HeaderError("effective picks must use schema_version 1")
+    ratio = headers.get("compaction_ratio")
+    if ratio is not None and (type(ratio) not in (int, float) or not math.isfinite(ratio) or not 0 < ratio <= 1):
+        raise HeaderError("compaction_ratio must be greater than zero and at most one")
+    if not isinstance(headers.get("skills"), dict) or not isinstance(headers.get("models"), dict):
+        raise HeaderError("effective picks must contain skills and models mappings")
+    for name, entry in headers["skills"].items():
+        if not isinstance(entry, dict):
+            raise HeaderError(f"{name}: skill pick must be a mapping")
+        if not re.fullmatch(r"(copilot|git-loopy):[a-z0-9-]+", str(entry.get("role"))):
+            raise HeaderError(f"{name}: role must name a Copilot or git-loopy role")
+        if type(entry.get("need")) is not int or entry["need"] < 0:
+            raise HeaderError(f"{name}: need must be a non-negative integer token count")
+    for name, model in headers["models"].items():
+        if not isinstance(model, dict):
+            raise HeaderError(f"{name}: capabilities must be a mapping")
+        for key in ("default_cap", "long_cap"):
+            cap = model.get(key)
+            if cap is not None and (type(cap) is not int or cap <= 0):
+                raise HeaderError(f"{name}: {key} must be a positive integer prompt cap or null")
+        if model.get("long_cap") and (not model.get("default_cap") or model["long_cap"] <= model["default_cap"]):
+            raise HeaderError(f"{name}: long_cap must exceed default_cap")
+        efforts = model.get("efforts", [])
+        if not isinstance(efforts, list) or any(effort not in EFFORTS for effort in efforts):
+            raise HeaderError(f"{name}: unsupported efforts")
 
-    The same rule as model-scorecard's ``score.fit_tier``.
-    """
+
+def fit_tier(need: int, default_cap: int | None, long_cap: int | None, ratio: float | None) -> tuple[str, int | None]:
+    """The shared scoring/projection rule: grow only past the compaction trigger."""
     if default_cap and long_cap and need > (ratio or DEFAULT_COMPACTION_RATIO) * default_cap:
         return "long_context", long_cap
     return "default", default_cap
@@ -78,7 +108,7 @@ def targets(headers: dict, decision: dict | None) -> dict[str, dict[str, str]]:
     ratio = headers.get("compaction_ratio")
     wanted: dict[str, dict[str, str]] = {}
     for name, entry in headers["skills"].items():
-        if decision:
+        if decision is not None:
             values = decided(name, entry, decision, headers.get("models") or {}, ratio)
         else:
             values = {key: entry[key] for key in KEYS if key in entry}
@@ -310,13 +340,40 @@ def _describe(values: dict[str, str]) -> str:
     return " ".join(values[key] for key in KEYS if key in values) or "(no header)"
 
 
+def effective_document(headers: dict, wanted: dict, decision: dict | None) -> dict:
+    """Public sizing data only: never copy a private decision into the checkout."""
+    skills = {}
+    for name, values in wanted.items():
+        entry = headers["skills"][name]
+        skills[name] = {key: entry[key] for key in ("role", "need", "need_source") if key in entry}
+        skills[name].update(values)
+        skills[name]["tier"] = agent_tier(name, values, headers)
+        model = headers.get("models", {}).get(values["model"], {})
+        cap = model.get("long_cap" if skills[name]["tier"] == "long_context" else "default_cap")
+        if cap and entry.get("need", 0) > cap:
+            skills[name]["unmet_need"] = entry["need"] - cap
+        if decision is None and entry.get("selection_source") == "user":
+            skills[name]["selection_source"] = "user"
+    return {
+        "schema_version": 1,
+        "generated": headers.get("generated"),
+        "compaction_ratio": headers.get("compaction_ratio"),
+        "models": {
+            name: {"efforts": model.get("efforts", []), "default_cap": model.get("default_cap"),
+                   "long_cap": model.get("long_cap")}
+            for name, model in headers.get("models", {}).items()
+        },
+        "skills": skills,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--skills-repo", type=Path, default=DEFAULT_REPO, help="git-loopy-skills clone to edit")
     parser.add_argument("--headers", type=Path, help=f"skill picks; defaults to <skills-repo>/{HEADERS}")
     parser.add_argument("--decision", type=Path, help="set-task-models decision.json whose role profiles replace the picks")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--write", action="store_true", help="edit every skill or agent that differs")
+    mode.add_argument("--write", action="store_true", help="project skills and agents and save effective picks")
     mode.add_argument("--check", action="store_true", help="exit 1 while any skill or agent differs")
     args = parser.parse_args(argv)
 
@@ -324,8 +381,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         headers = json.loads((args.headers or repo / HEADERS).expanduser().read_text(encoding="utf-8"))
         decision = json.loads(args.decision.expanduser().read_text(encoding="utf-8")) if args.decision else None
+        validate_headers(headers)
+        if args.decision and not isinstance(decision, dict):
+            raise HeaderError("decision must be a mapping")
         wanted = targets(headers, decision)
-    except (OSError, json.JSONDecodeError, KeyError, TypeError, HeaderError) as error:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, HeaderError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
@@ -372,13 +432,32 @@ def main(argv: list[str] | None = None) -> int:
         if agent != previous:
             agent_planned.append((agent_path, agent))
             print(f"{agent_path.relative_to(repo)}: {'update' if previous is not None else 'create'}")
+    try:
+        manifest_path = repo / HEADERS
+        document = effective_document(headers, wanted, decision)
+        manifest = json.dumps(document, indent=2) + "\n"
+        manifest_changed = not manifest_path.exists() or _read(manifest_path) != manifest
+    except (OSError, HeaderError, KeyError, TypeError, ValueError) as error:
+        print(f"error: effective picks: {error}", file=sys.stderr)
+        return 2
+    for name in sorted(files):
+        if unmet := document["skills"][name].get("unmet_need"):
+            print(f"{name}: unmet demand: {unmet} tokens beyond the supported prompt cap")
     if args.write:
-        for path, updated in planned + agent_planned:
+        writes = planned + agent_planned + ([(manifest_path, manifest)] if manifest_changed else [])
+        completed = []
+        for path, updated in writes:
             try:
                 write_atomic(path, updated)
             except OSError as error:
-                print(f"error: {path}: {error}; earlier writes may have completed", file=sys.stderr)
+                print(f"error: {path}: {error}; {len(completed)} writes completed; "
+                      f"{len(writes) - len(completed)} targets unapplied", file=sys.stderr)
+                for written in completed:
+                    print(f"written: {written.relative_to(repo)}", file=sys.stderr)
+                for pending, _ in writes[len(completed):]:
+                    print(f"unapplied: {pending.relative_to(repo)}", file=sys.stderr)
                 return 2
+            completed.append(path)
     print(f"{len(planned)} of {len(files)} skill headers {'updated' if args.write else 'differ'}")
     print(f"{len(agent_planned)} of {len(files)} skill agents {'updated' if args.write else 'differ'}")
     return 1 if args.check and (planned or agent_planned) else 0

@@ -117,7 +117,10 @@ and the `*-agent` chain carriers are preserved.
   runtime paths as intended, with required model enforcement on built-ins, and
   every skill header and matching agent's recorded sizing match its role's profile.
 - Relevant checks pass and a second projection comparison, including
-  `sync_skill_headers.py --check`, is a no-op.
+  `sync_skill_headers.py --skills-repo <clone> --check`, is a no-op without
+  the private decision. Authorized projection saves non-sensitive effective
+  picks in that clone's `skills/model-scorecard/references/skill-headers.json`;
+  a later scorecard refresh reports replacements.
 - In research-only mode, no target changes; any blocked or partially applied
   state is reported plainly rather than called complete.
 

@@ -141,6 +141,18 @@ the skill's invocation flags. Do not modify the `*-agent` chain carriers.
 
 `/model-scorecard` automatically runs this same projection with its fresh picks
 at the end of a successful build; this skill instead projects its decision map.
+Both write one non-sensitive effective-picks manifest at
+`<clone>/skills/model-scorecard/references/skill-headers.json`. The manifest saves
+only role bindings, supported capabilities and sizing summaries, not the private
+decision, evidence, account details or raw logs. The standard comparison reads
+this saved state without the private run:
+
+```bash
+python3 <skill-dir>/sync_skill_headers.py --skills-repo <clone> --check
+```
+
+Reapplication is a no-op. A later scorecard refresh reports replacements of these
+effective picks. Preview it with `build.sh --preview` before accepting churn.
 The projection writes
 nothing when a skill has no role in `profiles.json`, or a decided model is
 missing from `skill-headers.json`, or an agent cannot be safely updated. Map the skill or rebuild the scorecard, never
@@ -170,7 +182,8 @@ After applying:
    benchmark runs require separate authorization.
 4. Compare effective triples across every equivalence group and verify unrelated
    settings are unchanged. Re-run the projection comparison: it must be a no-op,
-   and `sync_skill_headers.py --check` with the same inputs must exit 0.
+   and ordinary `sync_skill_headers.py --skills-repo <clone> --check` must exit 0
+   without the private decision.
 
 If a later write or check fails, report the failure and restore only this run's
 changes when the current content still matches what this run wrote. A newer

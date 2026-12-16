@@ -56,15 +56,26 @@ Copilot sessions and git-loopy Runs supply each role's p95 working set, and the
 sessions a user started with `/<skill>` supply each skill's. Finally, the scorer
 ranks selectable model-and-effort combinations, gives each skill its role's pick
 with the context fitted to that skill's runs (its role's, below five runs), and
-rewrites the scorecard and
-[`skill-headers.json`](../skills/model-scorecard/references/skill-headers.json).
-The final stage applies those picks through
+writes proposals into the run directory.
+The final stage preflights and applies those picks through
 [`sync_skill_headers.py`](../skills/set-task-models/sync_skill_headers.py), updating
 every non-ignored `skills/**/SKILL.md` and creating or updating
-`.github/agents/<skill>.agent.md` in the git-loopy-skills checkout. It defaults
+`.github/agents/<skill>.agent.md` in the git-loopy-skills checkout. The same writer
+saves the non-sensitive effective
+[`skill-headers.json`](../skills/model-scorecard/references/skill-headers.json),
+which also records authorized `set-task-models` projections. The build then copies
+the scorecard into the target checkout. It defaults
 to the checkout containing the skill, following symlinks. With an independently
 installed copy, pass `--skills-repo <checkout>`; a missing projection helper fails
 before the live stages start.
+
+Add `--preview` to see replacements without changing the target checkout's active
+picks, headers, agents or scorecard. The preview report stays in the printed run
+directory. With `--run-dir <run>`, the build reuses recorded `leaderboard.json`,
+`models-copilot.json`, `models-git-loopy.json` and `working-sets.json` instead of
+performing capture, inventory or measurement. Direct `score.py` calls emit
+`proposed-skill-headers.json` beside their report by default; they cannot replace
+the target checkout's effective manifest.
 
 The [profiles](../skills/model-scorecard/profiles.json) are the tuning surface:
 they define Intelligence Index bands, relevant benchmarks, working-set
@@ -81,9 +92,12 @@ speed, token appetite, consistency, and throughput fields. Different jobs can
 therefore prefer different models.
 
 **Where does the context recommendation come from?** Subagents retain the default
-tier unless the p95 working set passes the harness's compaction trigger, then use
-`long_context`. When local runs do not supply a working set, the report identifies
-the profile estimate. git-loopy task rows currently use default-tier context;
+tier unless the p95 working set passes the harness's compaction trigger and a
+longer tier is supported. Skills use their own p95 at five or more observations,
+otherwise the role's working set. Below five role observations, the report
+identifies the profile estimate. Scoring and projection share one fitting rule,
+and decisions refit against the chosen model. The projection reports unmet
+demand beyond its supported prompt cap. git-loopy task rows currently use default-tier context;
 they do not establish per-task context configuration support.
 
 **What if a model or stage is missing?** Coverage gaps remain visible, including
@@ -123,7 +137,10 @@ python3 skills/set-task-models/sync_skill_headers.py --skills-repo . --check
 Without either flag the command only reports changes. Missing role picks,
 unsupported runtime values or malformed agent blocks prevent all projection
 writes. A build that cannot apply its generated results fails; the regenerated
-references can remain on disk, and any write-time partial state is reported.
+proposals stay in its run directory. Write-time failures report completed writes
+and unapplied targets. The effective manifest is saved last; invalid projection
+inputs leave all managed files unchanged. An authorized alternate decision
+becomes the saved state, so the ordinary comparison needs no private run.
 
 ## It's working if
 
