@@ -15,6 +15,7 @@ Run only when the user invokes this skill. Select one available operation:
 | --- | --- |
 | `setup` | Read only the [reviewer setup guide](references/reviewer-setup.md). Direct the user to their private interactive terminal for the bundled `scripts/reviewer.py setup` command. Report readiness and stop. |
 | `research-only` | Follow the research instructions below. Save a private decision without configuring or applying anything. |
+| `research-only --blind` | Check reviewer readiness before research, disclose one billable request per distinct profile, and follow the [blind-review guide](references/blind-review.md) as well as research below. Freeze, review and reconcile; change no managed target. |
 
 `scripts/reviewer.py status` checks local reviewer readiness without a service
 call or charge. Ordinary research needs no reviewer account, setup, credentials
@@ -33,7 +34,8 @@ required source files and the catalog role map before reading research inputs.
 Resolve the actual settings and Config scopes, active overrides, parent or
 implementer, and the installed runtime separately. Record effective values and
 their readers, not just persisted defaults. Read [roles and constraints](references/roles.md)
-when deciding eligibility. Do not load application or reviewer instructions.
+when deciding eligibility. Do not load application instructions. Load reviewer
+instructions only for an explicit blind request.
 
 ## 2. Capture capabilities, then research
 
@@ -73,6 +75,9 @@ When no common safe choice exists, stop with the unsatisfied constraint.
 
 Select `full` or `runtime-only` intent independently of reviewer selection.
 Ordinary research records `review.status: "not-requested"`.
+Blind research starts with the same independent input; its frozen proposal and
+recorded responses must be reconciled before a final decision can be eligible.
+Use the blind-review guide's `reconcile` command, which never buys another review.
 
 ```bash
 python3 "<skill-dir>/scripts/research.py" research-only \
@@ -80,8 +85,10 @@ python3 "<skill-dir>/scripts/research.py" research-only \
   --input "<private-input-dir>/research.json" --run-dir "<new-private-output-dir>"
 ```
 
-The standard-library command imports only bundled helpers. It performs no
-capture, service request, dependency sync, reviewer call or target write.
+The standard-library command imports only bundled helpers. Without `--blind`,
+it performs no capture, service request, dependency sync, reviewer call or target
+write. Explicit blind mode uses the bundled reviewer transport after preflight
+and still writes no managed target.
 It preserves observation timestamps; replaying recorded input is not a new
 authentication check. Do not use stale inputs or alter dates to pass a gate.
 
@@ -95,5 +102,5 @@ unsatisfied decision is saved as `status: "blocked"` with its findings; a
 missing checkout or unverified inventory stops before output creation.
 
 Stop here. Do not load write instructions, apply the decision, configure a
-reviewer, buy review, edit Config/source defaults/skill headers/agents, change
-the active session, restart jobs, commit, or publish private evidence.
+reviewer, buy any additional review, edit Config/source defaults/skill headers/
+agents, change the active session, restart jobs, commit, or publish private evidence.

@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 sys.dont_write_bytecode = True
 
 from list_models import InventoryGate, validate_reuse
+import reviewer
+import blind
 from validate_manifest import (
     InvalidManifest, fresh, invalid_constant, object_value, require, text, unique_object, validate,
 )
@@ -142,13 +144,30 @@ def outside_git(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["research-only"])
-    parser.add_argument("--input", type=Path, required=True, help="Recorded research and observations JSON")
-    parser.add_argument("--run-dir", type=Path, required=True, help="New owner-only directory outside Git")
-    parser.add_argument("--source", type=Path, required=True, help="Explicit git-loopy source checkout")
-    parser.add_argument("--skills-repo", type=Path, required=True, help="Explicit target skills catalog checkout")
+    parser.add_argument("command", choices=["research-only", "reconcile"])
+    parser.add_argument("--input", type=Path, required=True, help="Recorded research or reconciliation JSON")
+    parser.add_argument("--run-dir", type=Path, required=True, help="Private run outside Git; new for research")
+    parser.add_argument("--source", type=Path, help="Explicit git-loopy source checkout")
+    parser.add_argument("--skills-repo", type=Path, help="Explicit target skills catalog checkout")
+    parser.add_argument("--blind", action="store_true", help="Request billable blind review")
     args = parser.parse_args()
     try:
+        if args.command == "reconcile":
+            require(not args.blind and args.source is None and args.skills_repo is None,
+                    "reconcile uses the frozen run only; no new research or paid review")
+            run = args.run_dir.expanduser().absolute()
+            outside_git(run)
+            decision = blind.reconcile(run, read(args.input), datetime.now(timezone.utc))
+            rendered = report(decision)
+            # Keep the initial report as evidence; publish the final report with the decision.
+            blind.save(run, "findings.md", rendered)
+            blind.save(run, "decision.json", decision)
+            print(json.dumps({"status": decision["status"], "run_dir": str(run), "targets_changed": False}))
+            return 0
+        if args.blind:
+            settings = reviewer.readiness()
+        require(args.source is not None and args.skills_repo is not None,
+                "resolve --source and --skills-repo before research")
         source, catalog = args.source.expanduser().resolve(), args.skills_repo.expanduser().resolve()
         for relative in SOURCE_FILES:
             require((source / relative).is_file(),
@@ -156,6 +175,12 @@ def main():
         require((catalog / "skills/model-scorecard/profiles.json").is_file(),
                 "skills checkout missing profiles.json; resolve --skills-repo before research")
         decision = prepare(read(args.input), source, catalog, datetime.now(timezone.utc))
+        if args.blind:
+            require(decision["status"] == "research-complete",
+                    "blind review requires an eligible independent proposal; resolve blocked research first")
+            jobs = blind.preflight(decision, settings[2])
+            decision["review_requested"] = True
+            decision["review"] = {"status": "pending"}
         rendered = report(decision)
         run = args.run_dir.expanduser().absolute()
         require(not run.exists() and not run.is_symlink(), "run directory already exists; choose a new private run")
@@ -163,13 +188,24 @@ def main():
                 "private run directory must be outside managed checkouts")
         outside_git(run.parent)
         run.mkdir(mode=0o700, parents=True)
+        if args.blind:
+            proposal_raw = blind.save(run, "proposal.json", decision)
+            blind.save(run, "proposal-findings.md", rendered)
+            count = len(jobs)
+            print(f"Blind research-only: {count} billable request{'s' if count != 1 else ''}, "
+                  "one per distinct profile. "
+                  "Reviewer probabilities are not task success rates.", flush=True)
+            blind.review(run, proposal_raw, jobs, settings)
+            print(json.dumps({"status": "awaiting-reconciliation", "run_dir": str(run),
+                              "targets_changed": False}))
+            return 0
         for name, content in (
             ("decision.json", json.dumps(decision, indent=2, allow_nan=False) + "\n"),
             ("findings.md", rendered),
         ):
             with os.fdopen(os.open(run / name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as stream:
                 stream.write(content)
-    except (InvalidManifest, InventoryGate, OSError, ValueError, KeyError, TypeError) as error:
+    except (reviewer.Problem, InvalidManifest, InventoryGate, OSError, ValueError, KeyError, TypeError) as error:
         print(f"model-routing: {error}", file=sys.stderr)
         return 2
     print(json.dumps({"status": decision["status"], "run_dir": str(run), "targets_changed": False}))

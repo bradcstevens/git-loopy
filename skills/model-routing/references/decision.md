@@ -12,7 +12,7 @@ Additional input fields:
 | --- | --- |
 | `observations` | Map with exactly `copilot-cli` and `sdk`, each a complete single-harness inventory observation. Preserve raw rows, CLI identity/version, fingerprint, original timestamp and capabilities. Installed CLI built-ins require explicit recorded evidence. |
 | `target_scope` | `full` (runtime plus authorized catalog projection intent) or `runtime-only` (built-ins, global routing and source defaults only). Neither grants write permission. |
-| `review` | `{"status": "not-requested"}` for ordinary research. No reviewer configuration or credentials. |
+| `review` | Research input uses `{"status": "not-requested"}`. Only explicit `--blind` authorizes paid review; the command freezes the independent proposal and records the requested review separately. |
 | `runtime` | `observed_at`, `notes`, `context_mode` (`run-wide` or verified `per-role`), and `source_files`: relative git-loopy source paths to SHA-256 digests. Include config.py, cli.py, session.py, agent_profiles.py and relevant active contracts. |
 | `constraints` | Every qualified role (`copilot:<name>` or `git_loopy:<type>`) to the role contract below. No extra roles. |
 | `current` | Every qualified role to effective `model`, `effort` (nullable), `context`, exact readback `source`, and `observed_at`. This can contain obsolete models; it describes current state, not recommendations. |
@@ -57,6 +57,17 @@ decision is reviewable research, not verified application or write authority.
 Freshness is 24 hours. Saved observations are checked for consistency, not
 re-authenticated by this offline command; application must revalidate current
 account/runtime identity and all applicable target contracts.
+
+For explicit blind runs, see [blind review](blind-review.md). The frozen
+`proposal.json` has `review_requested: true` and `review.status: "pending"`.
+Review alone does not create `decision.json`. After evidence-based
+reconciliation, the final decision has `review.status: "complete"`, the exact
+proposal and response SHA-256 digests, and `review.profiles` containing every
+profile's action, original evidence and reasoning. The guard requires the
+unchanged proposal and `decision-review.json` beside it. In-process callers pass
+that directory as `validate(manifest, now, run_dir)`; omitting it fails closed
+for requested reviews. Standalone guard invocations resolve it from the
+manifest's directory. Review never relaxes the ordinary evidence or role gates.
 
 The authoritative decision guard remains
 `skills/set-task-models/validate_manifest.py` during migration. The authoritative
