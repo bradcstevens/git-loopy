@@ -122,6 +122,13 @@ def validate(manifest, now):
         source = text(entry.get("source"), f"{evidence_id}.source")
         require(model in eligible, f"{evidence_id} evaluates a model outside the selectable roster")
         require(source in usable_sources, f"{evidence_id} cites an unknown or blocked source")
+        kind = text(entry.get("kind"), f"{evidence_id}.kind")
+        require(kind in {"evaluation", "summary", "guidance"},
+                f"{evidence_id}.kind must be evaluation, summary, or guidance")
+        require("lineage" in entry,
+                f"{evidence_id}.lineage is required; record the originating experiment or null if unknown")
+        if entry["lineage"] is not None:
+            text(entry["lineage"], f"{evidence_id}.lineage")
         text(entry.get("finding"), f"{evidence_id}.finding")
         covered.add(model)
     gaps = object_value(root.get("coverage_gaps"), "coverage_gaps")
@@ -132,6 +139,7 @@ def validate(manifest, now):
 
     profiles = object_value(root.get("profiles"), "profiles")
     require(bool(profiles), "profiles must not be empty")
+    cited_lineages = set()
     for profile_id, raw in profiles.items():
         text(profile_id, "profile ID")
         profile = object_value(raw, f"profiles.{profile_id}")
@@ -147,6 +155,9 @@ def validate(manifest, now):
         citations = strings(profile.get("evidence"), f"{profile_id}.evidence")
         for citation in citations:
             require(citation in evidence, f"{profile_id} cites unknown evidence: {citation}")
+            entry = evidence[citation]
+            if entry["kind"] == "evaluation" and entry["lineage"] is not None:
+                cited_lineages.add(entry["lineage"].strip())
         require(any(evidence[citation]["model"] == model for citation in citations),
                 f"{profile_id} lacks evidence for its exact model")
         text(profile.get("rationale"), f"{profile_id}.rationale")
@@ -163,6 +174,9 @@ def validate(manifest, now):
             require(profile_id in profiles, f"{namespace}.{role} references an unknown profile")
             roles[f"{namespace}:{role}"] = profile_id
     require(set(roles.values()) == set(profiles), "profiles contains unused decisions")
+    require(len(cited_lineages) >= 2,
+            "comparison needs two distinct usable evaluation lineages cited by its profiles; "
+            "collect and cite an independent experiment, not a mirror or scorecard")
 
     groups = root.get("equivalence_groups")
     require(isinstance(groups, list), "equivalence_groups must be an array")
