@@ -86,3 +86,12 @@ in `need_tokens`, with its source in `context_usage`. If only a role estimate
 is available, label that gap and uncertainty; do not present it as a measured
 working set. Select a sufficient supported tier. A skill's prompt-cap label or
 agent metadata does not establish a runtime session setting.
+
+Both routing application scopes also update the recommended Static source
+recipe. Inspect that separate surface and record its current reserved efforts,
+per-role excluded models and vendor-separation pairs in `runtime.static_recipe`
+using routing's recorded-input contract. Include inspection time, source explanation and hashes
+matching the cited runtime source files and amendments. Empty restrictions
+require explicit evidence of permission. The shared guard checks this record
+before optional paid review and again on application; missing or stale evidence
+blocks the decision. Do not copy Static restrictions onto Dynamic role access.

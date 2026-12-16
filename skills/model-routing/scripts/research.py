@@ -177,7 +177,8 @@ def main():
         decision = prepare(read(args.input), source, catalog, datetime.now(timezone.utc))
         if args.blind:
             require(decision["status"] == "research-complete",
-                    "blind review requires an eligible independent proposal; resolve blocked research first")
+                    "blind review requires an eligible independent proposal; resolve blocked research first: "
+                    + "; ".join(decision.get("blockers", [])))
             jobs = blind.preflight(decision, settings[2])
             decision["review_requested"] = True
             decision["review"] = {"status": "pending"}

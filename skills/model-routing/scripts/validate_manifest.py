@@ -368,6 +368,53 @@ def triple(value):
     return value["model"], value["effort"], value["context"]
 
 
+def validate_static_recipe(root, now):
+    label = "Static recipe"
+    runtime = object_value(root.get("runtime"), "runtime")
+    recipe = object_value(runtime.get("static_recipe"), label)
+    require(set(recipe) == {"observed_at", "source", "source_files", "reserved_efforts",
+                            "excluded_models", "distinct_vendors"},
+            f"{label}: record every constraint field, including explicit empty restrictions")
+    fresh(recipe["observed_at"], f"{label}.observed_at", now)
+    text(recipe["source"], f"{label}.source")
+    citations = object_value(recipe["source_files"], f"{label}.source_files")
+    require("git-loopy/python/git_loopy/config.py" in citations,
+            f"{label}: cite the current source-default contract")
+    source_files = object_value(runtime.get("source_files"), "runtime.source_files")
+    for path, digest in citations.items():
+        require(not Path(path).is_absolute() and ".." not in Path(path).parts
+                and isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)
+                and source_files.get(path) == digest,
+                f"{label}: constraint evidence must match hash-bound runtime.source_files: {path}")
+    reserved = strings(recipe["reserved_efforts"], f"{label}.reserved_efforts", empty=True)
+    excluded = object_value(recipe["excluded_models"], f"{label}.excluded_models")
+    require(set(excluded) == set(root["git_loopy"]),
+            f"{label}: excluded_models must cover every source-default role explicitly")
+    routes = {role: root["profiles"][binding] for role, binding in root["git_loopy"].items()}
+    for role, profile in routes.items():
+        models = strings(excluded[role], f"{label}.excluded_models.{role}", empty=True)
+        require(profile["effort"] not in reserved,
+                f"{label}: {role} uses a sourced reserved escalation effort")
+        require(profile["model"] not in models,
+                f"{label}: {role} uses a model excluded by the current source contract")
+    separations = recipe["distinct_vendors"]
+    require(isinstance(separations, list), f"{label}.distinct_vendors must be an array")
+    for pair in separations:
+        require(isinstance(pair, list) and len(pair) == 2
+                and all(isinstance(role, str) and role in routes for role in pair)
+                and pair[0] != pair[1],
+                f"{label}: vendor separation must name two different source-default roles")
+        vendors = []
+        for role in pair:
+            mapping = object_value(root.get("model_families", {}).get(routes[role]["model"]),
+                                   f"{label}: {role} vendor mapping")
+            text(mapping.get("source"), f"{label}: {role} vendor source")
+            vendors.append(text(mapping.get("vendor"), f"{label}: {role} vendor").casefold())
+        require(vendors[0] != vendors[1],
+                f"{label}: {pair[0]} and {pair[1]} require distinct sourced vendors; "
+                "this is source-default safety, not Dynamic reviewer access")
+
+
 def validate_routing(root, roles, groups, now):
     """Additional research contract; legacy manifests keep their original interface."""
     require(root.get("routing_version") == 1, "routing_version must be 1")
@@ -375,6 +422,7 @@ def validate_routing(root, roles, groups, now):
             "blocked research is not an eligible decision; resolve its findings and create a new run")
     require(root.get("target_scope") in {"full", "runtime-only"},
             "target_scope must be full or runtime-only, independently of reviewer selection")
+    validate_static_recipe(root, now)
     for source, entry in root["sources"].items():
         require("snapshot_date" in entry, f"{source}.snapshot_date must record the source date or null")
         if entry["snapshot_date"] is not None:

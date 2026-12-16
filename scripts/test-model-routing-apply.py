@@ -71,6 +71,18 @@ class ReplayGuards(unittest.TestCase):
     def test_missing_actual_source_contract_has_an_actionable_failure(self):
         self.refused("bundled config.toml")
 
+    def test_stale_static_recipe_evidence_is_rechecked_before_apply_observations(self):
+        self.change(lambda d: d["runtime"]["static_recipe"].update(observed_at="2020-01-01T00:00:00Z"))
+        self.refused("Static recipe.observed_at is stale")
+
+    def test_static_recipe_restrictions_are_rechecked_before_apply_observations(self):
+        self.change(lambda d: d["runtime"]["static_recipe"]["excluded_models"].update(review=["fixture-model"]))
+        self.refused("Static recipe: review uses a model excluded")
+
+    def test_application_cannot_downgrade_to_legacy_manifest_to_skip_recipe_evidence(self):
+        self.change(lambda d: d.pop("routing_version"))
+        self.refused("application requires routing_version 1")
+
 
 @unittest.skipUnless(SOURCE and PYTHON and CLI, "requires explicitly selected prepared readers (no downloads)")
 class RuntimeReplay(unittest.TestCase):
@@ -95,6 +107,16 @@ class RuntimeReplay(unittest.TestCase):
         }
         f.data["runtime"]["source_files"]["git-loopy/config.toml"] = hashlib.sha256(
             (f.source / "git-loopy/config.toml").read_bytes()).hexdigest()
+        f.data["runtime"]["static_recipe"] = {
+            "observed_at": f.data["runtime"]["observed_at"],
+            "source": "config.py recommended Static recipe comments and cited ADR amendments",
+            "source_files": {path: digest for path, digest in f.data["runtime"]["source_files"].items()
+                             if path.endswith("/config.py") or path.startswith("docs/adr/")},
+            "reserved_efforts": ["max"],
+            "excluded_models": {role: ["gpt-5.6-sol"] if role == "review" else []
+                                for role in f.data["git_loopy"]},
+            "distinct_vendors": [["review", role] for role in f.data["git_loopy"] if role != "review"],
+        }
         self.home = self.root / "isolated-home"
         self.home.mkdir()
         self.copilot = self.home / "copilot"
@@ -525,6 +547,8 @@ os.replace = interrupt
             '"planning": (', '# preserve per-route source note\n        "planning": (', 1))
         contracts = self.fixture.data["runtime"]["source_files"]
         contracts["git-loopy/python/git_loopy/config.py"] = hashlib.sha256(source.read_bytes()).hexdigest()
+        self.fixture.data["runtime"]["static_recipe"]["source_files"][
+            "git-loopy/python/git_loopy/config.py"] = contracts["git-loopy/python/git_loopy/config.py"]
         shutil.rmtree(self.run)
         result = self.fixture.research()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -614,12 +638,43 @@ os.replace = concurrent
             f.data["constraints"][f"{namespace}:{role}"]["allowed"] = [
                 {"model": "gpt-6.1-sol", "effort": "high", "context": "default"}]
         shutil.rmtree(self.run)
-        self.assertEqual(f.research().returncode, 0)
+        researched = f.research()
+        self.assertNotEqual(researched.returncode, 0)
+        self.assertIn("Static recipe", researched.stderr)
+        self.assertIn("not Dynamic reviewer access", researched.stderr)
+        self.assertEqual(json.loads((self.run / "decision.json").read_text())["status"], "blocked")
         before = self.snapshot()
         result = self.apply("--write")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Static recipe", result.stderr)
+        self.assertIn("blocked", result.stderr)
         self.assertEqual(self.snapshot(), before)
+
+    def test_sourced_amended_recipe_applies_and_repeats_without_historical_literals(self):
+        f = self.fixture
+        f.data["profiles"]["review"].update(model="gpt-6.1-sol", evidence=["terminal", "repair"])
+        for namespace, role in (("copilot", "code-review"), ("git_loopy", "review")):
+            f.data["constraints"][f"{namespace}:{role}"]["allowed"] = [
+                {"model": "gpt-6.1-sol", "effort": "high", "context": "default"}]
+        amendment = f.source / "docs/adr/fixture-static-amendment.md"
+        amendment.write_text("Recorded fixture amendment: same-vendor Static review is now permitted.\n")
+        path = str(amendment.relative_to(f.source))
+        digest = hashlib.sha256(amendment.read_bytes()).hexdigest()
+        f.data["runtime"]["source_files"][path] = digest
+        recipe = f.data["runtime"]["static_recipe"]
+        recipe["source_files"][path] = digest
+        recipe["source"] = "Source-default contract with fixture-static-amendment.md superseding vendor rules"
+        recipe["distinct_vendors"] = []
+        shutil.rmtree(self.run)
+        researched = f.research()
+        self.assertEqual(researched.returncode, 0, researched.stderr)
+        result = self.apply("--write")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        effective = json.loads(result.stdout)["effective"]
+        for surface in ("sessions", "global", "recipe", "canonical"):
+            self.assertEqual(effective[surface]["review"]["model"], "gpt-6.1-sol")
+        again = self.apply("--write")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(json.loads(again.stdout)["status"], "unchanged")
 
     def test_common_long_context_reaches_real_sessions_and_source_defaults_on_replay(self):
         f = self.fixture

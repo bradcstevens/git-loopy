@@ -429,6 +429,12 @@ class RoutingCommand(unittest.TestCase):
             "target_scope": "full", "review": {"status": "not-requested"},
             "runtime": {"observed_at": now, "source_files": dict(self.contracts),
                         "context_mode": "run-wide",
+                        "static_recipe": {
+                            "observed_at": now, "source": "Recorded synthetic source-default contract",
+                            "source_files": dict(self.contracts), "reserved_efforts": [],
+                            "excluded_models": {role: [] for role in self.data["git_loopy"]},
+                            "distinct_vendors": [],
+                        },
                         "notes": "Synthetic run-wide context and current role-access observations."},
             "actors": {},
             "constraints": {},
@@ -517,6 +523,41 @@ class RoutingCommand(unittest.TestCase):
             sys.executable, str(self.install / "scripts/validate_manifest.py"),
             str(self.run / "decision.json"),
         ], cwd=self.root, env=self.env, capture_output=True, text=True, timeout=10)
+
+    def test_missing_static_recipe_evidence_blocks_before_blind_review_spend(self):
+        fixture = self.blind_fixture()
+        self.data["runtime"].pop("static_recipe", None)
+        result = self.research("--blind")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Static recipe", result.stderr)
+        self.assertFalse(fixture.calls.exists())
+        self.assertFalse(self.run.exists())
+        self.assertEqual(self.snapshot(), self.before)
+
+    def test_static_recipe_restrictions_and_unbound_evidence_block_before_spend(self):
+        fixture = self.blind_fixture()
+        original = copy.deepcopy(self.data["runtime"]["static_recipe"])
+        cases = {
+            "reserved escalation": lambda row: row.update(reserved_efforts=["high"]),
+            "excluded model": lambda row: row["excluded_models"].update(review=["fixture-model"]),
+            "vendor separation": lambda row: row.update(distinct_vendors=[["review", "implementation"]]),
+            "stale evidence": lambda row: row.update(observed_at="2020-01-01T00:00:00Z"),
+            "unbound evidence": lambda row: row["source_files"].update(
+                {"git-loopy/python/git_loopy/config.py": "0" * 64}),
+            "missing citation": lambda row: row.update(source_files={}),
+            "implicit restriction": lambda row: row.pop("reserved_efforts"),
+            "omitted role": lambda row: row["excluded_models"].pop("review"),
+        }
+        for name, change in cases.items():
+            with self.subTest(name=name):
+                self.data["runtime"]["static_recipe"] = copy.deepcopy(original)
+                change(self.data["runtime"]["static_recipe"])
+                result = self.research("--blind")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Static recipe", result.stderr)
+                self.assertFalse(fixture.calls.exists())
+                self.assertFalse(self.run.exists())
+                self.assertEqual(self.snapshot(), self.before)
 
     def test_blind_single_profile_support_is_private_bound_and_requires_reconciliation(self):
         fixture = self.blind_fixture()

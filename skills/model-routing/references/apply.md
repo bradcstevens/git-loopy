@@ -51,10 +51,15 @@ already be complete and bound to the unchanged proposal and response.
 
 Source hashes must include the actual readers and bundled `git-loopy/config.toml`.
 Include active profiles, relevant contracts and amended ADRs when researching.
-For the retained **recommended Static recipe**, record a sourced `vendor` in
-each `model_families` entry used by review, implementation and test. That recipe
-still requires cross-vendor implementation/test review, excludes `gpt-5.6-sol`
-from its review row and reserves `max` for escalation. These are source-recipe
+Record the current **recommended Static recipe** restrictions in
+`runtime.static_recipe` using the [decision contract](decision.md). Cite the
+current source-default reader and applicable amendments with matching source
+hashes. Supply sourced `vendor` mappings for every role in `distinct_vendors`.
+Research checks reserved efforts, excluded models and vendor separations before
+any optional review spend; application uses the same guard, then rechecks actual
+source bytes. Missing or stale evidence cannot silently disable these gates.
+An amended contract must be inspected and recorded in a new run, not bypassed
+with historical literals or edited decision timestamps. These are source-recipe
 constraints, not blanket restrictions on the current read-only Reviewer or on
 Dynamic routing. Application does not retune the Dynamic engine.
 

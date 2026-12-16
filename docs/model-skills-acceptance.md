@@ -38,6 +38,10 @@ rmdir .model-acceptance-scratch
 ```
 
 Keep the configured corporate feeds in isolated HOME/XDG environments too.
+The suites create disposable targets under the repository root, not under
+`skills/`, and clean them after each test. `TMPDIR` also confines scratch made
+by the actual readers; it does not relocate explicitly placed fixture targets.
+Do not put scratch under `skills/`, where it can change skill discovery.
 These checks do not install packages or sync a lockfile. A missing dependency,
 reader, checkout or executable is a blocker; prepare it separately through the
 configured feeds rather than bypassing an index or changing pinned versions.

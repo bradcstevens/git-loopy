@@ -231,7 +231,7 @@ class ManifestTests(unittest.TestCase):
             json.loads('{"score": NaN}', parse_constant=guard.invalid_constant)
 
     def run_decision(self):
-        with tempfile.TemporaryDirectory(dir=SCRIPT.parents[2]) as directory:
+        with tempfile.TemporaryDirectory(prefix=".model-decision-", dir=SCRIPT.parents[3]) as directory:
             root = Path(directory)
             path = root / "decision.json"
             path.write_text(json.dumps(self.data), encoding="utf-8")
