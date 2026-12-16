@@ -9,11 +9,19 @@ disable-model-invocation: true
 
 # Model routing
 
-Run only when the user invokes this skill. `research-only` is the available
-operation. Ordinary research needs no reviewer account, setup, credentials or
-paid request. It does not configure anything. Creating or installing the skill
-does not authorize a run. Keep `/set-task-models` usable during migration; do not
-invoke it as a hidden second calibration workflow.
+Run only when the user invokes this skill. Select one available operation:
+
+| Operation | Action and stopping point |
+| --- | --- |
+| `setup` | Read only the [reviewer setup guide](references/reviewer-setup.md). Direct the user to their private interactive terminal for the bundled `scripts/reviewer.py setup` command. Report readiness and stop. |
+| `research-only` | Follow the research instructions below. Save a private decision without configuring or applying anything. |
+
+`scripts/reviewer.py status` checks local reviewer readiness without a service
+call or charge. Ordinary research needs no reviewer account, setup, credentials
+or paid request; do not load its setup guide or check its settings. Creating or
+installing the skill does not authorize a run. Other operations remain
+unavailable. Keep `/set-task-models` usable during migration; do not invoke it
+as a hidden second calibration workflow.
 
 ## 1. Resolve before research
 

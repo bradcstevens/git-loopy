@@ -6,9 +6,13 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import pty
+import select
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 from datetime import datetime, timezone
 
@@ -24,6 +28,328 @@ def module(name, path):
 
 inventory = module("routing_inventory_examples", ROOT / "scripts/test-model-scorecard.py")
 decisions = module("routing_decision_examples", ROOT / "scripts/test-set-task-models.py")
+
+
+class ReviewerSetupCommand(unittest.TestCase):
+    """Run the installed command in a terminal; replace only external HTTPS."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix=".reviewer-example-", dir=ROOT)
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.install = self.root / "installed/model-routing"
+        shutil.copytree(ROOT / "skills/model-routing", self.install)
+        self.installed_bytes = {str(p.relative_to(self.install)): p.read_bytes()
+                                for p in self.install.rglob("*") if p.is_file()}
+        self.home = self.root / "config"
+        self.home.mkdir(mode=0o700)
+        self.settings = self.home / "git-loopy/model-fit/.env"
+        self.calls = self.root / "transport.jsonl"
+        self.response = self.root / "response.json"
+        self.response.write_text(json.dumps({
+            "status": 200,
+            "body": {"model": "Microsoft-Decision-1.1",
+                     "answers": {"team": {"choice": "billing",
+                                          "probabilities": {"billing": 0.9, "shipping": 0.1}}}},
+        }))
+        self.env = {
+            **os.environ, "XDG_CONFIG_HOME": str(self.home),
+            "GIT_CEILING_DIRECTORIES": str(self.root),
+            "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(self.root),
+            "REVIEWER_EXAMPLE": str(self.root),
+        }
+        (self.root / "sitecustomize.py").write_text('''\
+import http.client
+import json
+import os
+from pathlib import Path
+
+root = Path(os.environ["REVIEWER_EXAMPLE"])
+
+class RecordedHTTPS:
+    def __init__(self, host, timeout):
+        self.host = host
+    def request(self, method, path, body, headers):
+        with (root / "transport.jsonl").open("a") as stream:
+            stream.write(json.dumps({"host": self.host, "method": method,
+                                     "path": path, "body": json.loads(body),
+                                     "headers": headers}) + "\\n")
+    def getresponse(self):
+        response = json.loads((root / "response.json").read_text())
+        settings = root / "config/git-loopy/model-fit/.env"
+        if "concurrent_mode" in response:
+            settings.chmod(response["concurrent_mode"])
+        if "concurrent_text" in response:
+            settings.write_text(response["concurrent_text"])
+        if "error" in response:
+            raise OSError("synthetic-offline-key: simulated transport failure")
+        return type("Response", (), {
+            "status": response["status"],
+            "read": lambda self, limit: (
+                response["raw"].encode() if "raw" in response else
+                json.dumps(response["body"]).encode()
+            ),
+        })()
+    def close(self):
+        pass
+
+http.client.HTTPSConnection = RecordedHTTPS
+''')
+
+    def tearDown(self):
+        self.assertEqual({str(p.relative_to(self.install)): p.read_bytes()
+                          for p in self.install.rglob("*") if p.is_file()},
+                         self.installed_bytes)
+
+    def command(self, operation, answers=None):
+        args = [sys.executable, str(self.install / "scripts/reviewer.py"), operation]
+        if answers is None:
+            result = subprocess.run(args, cwd=self.root, env=self.env, capture_output=True,
+                                    text=True, timeout=10)
+            return result.returncode, result.stdout + result.stderr
+        master, slave = pty.openpty()
+        process = subprocess.Popen(args, cwd=self.root, env=self.env, stdin=slave,
+                                   stdout=slave, stderr=slave)
+        os.close(slave)
+        output = b""
+        deadline = time.monotonic() + 10
+        try:
+            for prompt, answer in answers:
+                marker = prompt.encode()
+                while marker not in output:
+                    if time.monotonic() > deadline:
+                        self.fail(f"Terminal did not reach {prompt!r}: {output!r}")
+                    if select.select([master], [], [], 0.1)[0]:
+                        try:
+                            chunk = os.read(master, 65536)
+                        except OSError:
+                            chunk = b""
+                        if not chunk:
+                            self.fail(f"Terminal ended before {prompt!r}: {output!r}")
+                        output += chunk
+                os.write(master, answer if isinstance(answer, bytes) else (answer + "\n").encode())
+            while process.poll() is None:
+                if time.monotonic() > deadline:
+                    self.fail(f"Terminal did not exit: {output!r}")
+                if select.select([master], [], [], 0.1)[0]:
+                    try:
+                        output += os.read(master, 65536)
+                    except OSError:
+                        break
+            process.wait(timeout=2)
+            while select.select([master], [], [], 0)[0]:
+                try:
+                    chunk = os.read(master, 65536)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                output += chunk
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            os.close(master)
+        return process.returncode, output.decode()
+
+    def configure(self):
+        self.settings.parent.mkdir(mode=0o700, parents=True)
+        self.settings.touch(mode=0o600)
+        self.settings.write_text(
+            "# Existing local reviewer settings\nUNRELATED='preserve me'\n"
+            "MODEL_FIT_ENDPOINT='https://old-fixture.services.ai.azure.com/'\n"
+            "MODEL_FIT_DEPLOYMENT='old-fixture-deploy'\n"
+            "MODEL_FIT_API_KEY='old-synthetic-key'\n"
+        )
+        return self.settings.read_bytes()
+
+    def setup_answers(self, *, endpoint="https://fixture.services.ai.azure.com/",
+                      deployment="fixture-deploy", key="synthetic-offline-key", consent="yes"):
+        return [("Resource endpoint:", endpoint), ("Deployment name:", deployment),
+                ("API key:", key), ("[y/N]", consent)]
+
+    def test_setup_installed_alone_saves_only_after_confirmed_sample_and_status_costs_nothing(self):
+        code, output = self.command("status")
+        self.assertNotEqual(code, 0)
+        self.assertIn("setup", output)
+        self.assertFalse(self.calls.exists())
+        self.assertFalse(self.settings.exists())
+        code, output = self.command("setup", [
+            ("Resource endpoint:", "https://fixture.services.ai.azure.com/"),
+            ("Deployment name:", "fixture-deploy"),
+            ("API key:", "synthetic-offline-key"),
+            ("[y/N]", "yes"),
+        ])
+        self.assertEqual(code, 0, output)
+        self.assertIn("billable", output)
+        self.assertNotIn("synthetic-offline-key", output)
+        self.assertEqual(self.settings.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.settings.parent.stat().st_mode & 0o777, 0o700)
+        self.assertEqual([p.name for p in self.settings.parent.iterdir()], [".env"])
+        requests = self.calls.read_text()
+        sent = json.loads(requests)
+        self.assertEqual((sent["host"], sent["path"]),
+                         ("fixture.services.ai.azure.com", "/providers/microsoft/v1/systemone"))
+        self.assertEqual(sent["body"], {
+            "model": "fixture-deploy", "state": "The ticket is about a refund.",
+            "questions": {"team": {
+                "type": "choice", "instructions": "Which team handles this request?",
+                "criteria": {"billing": "Payments and refunds.", "shipping": "Deliveries."},
+            }},
+        })
+        self.assertEqual(sent["headers"]["api-key"], "synthetic-offline-key")
+        saved = self.settings.read_bytes()
+        code, output = self.command("status")
+        self.assertEqual(code, 0, output)
+        self.assertIn("local", output)
+        self.assertNotIn("fixture", output)
+        self.assertNotIn("synthetic-offline-key", output)
+        self.assertEqual(self.settings.read_bytes(), saved)
+        self.assertEqual(self.calls.read_text(), requests)
+
+    def test_concurrent_permission_edit_during_sample_is_not_overwritten(self):
+        previous = self.configure()
+        response = json.loads(self.response.read_text())
+        response["concurrent_mode"] = 0o400
+        self.response.write_text(json.dumps(response))
+        code, output = self.command("setup", self.setup_answers())
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("changed", output)
+        self.assertEqual(self.settings.read_bytes(), previous)
+        self.assertEqual(self.settings.stat().st_mode & 0o777, 0o400)
+        self.assertEqual([p.name for p in self.settings.parent.iterdir()], [".env"])
+
+    def test_failed_sample_keeps_legacy_settings_and_hides_service_data(self):
+        previous = self.configure()
+        failures = [
+            {"status": 401, "body": {"debug": "synthetic-offline-key"}},
+            {"status": 302, "body": {"redirect": "https://example.com/synthetic-offline-key"}},
+            {"status": 200, "body": {}, "raw": "synthetic-offline-key is not JSON"},
+            {"status": 200, "body": {}, "error": True},
+            {"status": 200, "body": {"model": "unexpected-model", "debug": "synthetic-offline-key"}},
+            {"status": 200, "body": {"model": "Microsoft-Decision-1.1", "answers": {}}},
+            {"status": 200, "body": {
+                "model": "Microsoft-Decision-1.1",
+                "answers": {"team": {"choice": "billing",
+                                     "probabilities": {"billing": 0.9, "shipping": 0.9}}},
+            }},
+            {"status": 200, "body": {
+                "model": "Microsoft-Decision-1.1",
+                "answers": {"team": {"choice": "shipping",
+                                     "probabilities": {"billing": 0.1, "shipping": 0.9}}},
+            }},
+        ]
+        for response in failures:
+            with self.subTest(response=response["status"], body=response["body"]):
+                self.response.write_text(json.dumps(response))
+                code, output = self.command("setup", self.setup_answers())
+                self.assertNotEqual(code, 0, output)
+                self.assertNotIn("synthetic-offline-key", output)
+                self.assertNotIn("old-synthetic-key", output)
+                self.assertEqual(self.settings.read_bytes(), previous)
+                self.assertEqual(self.settings.stat().st_mode & 0o777, 0o600)
+                self.assertEqual([p.name for p in self.settings.parent.iterdir()], [".env"])
+        self.assertEqual(len(self.calls.read_text().splitlines()), len(failures))
+
+    def test_rotation_retains_unrelated_settings_and_readiness_remains_local(self):
+        self.configure()
+        code, output = self.command("status")
+        self.assertEqual(code, 0, output)
+        self.assertFalse(self.calls.exists())
+        code, output = self.command("setup", self.setup_answers())
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("old-synthetic-key", output)
+        self.assertNotIn("synthetic-offline-key", output)
+        self.assertEqual(self.settings.read_text(),
+                         "# Existing local reviewer settings\nUNRELATED='preserve me'\n"
+                         "MODEL_FIT_ENDPOINT='https://fixture.services.ai.azure.com/'\n"
+                         "MODEL_FIT_DEPLOYMENT='fixture-deploy'\n"
+                         "MODEL_FIT_API_KEY='synthetic-offline-key'\n")
+        self.assertEqual(self.settings.stat().st_mode & 0o777, 0o600)
+        requests = self.calls.read_text()
+        code, output = self.command("status")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.calls.read_text(), requests)
+
+    def test_noninteractive_denied_consent_and_cancellation_never_spend_or_replace(self):
+        previous = self.configure()
+        code, output = self.command("setup")
+        self.assertNotEqual(code, 0)
+        self.assertIn("private interactive terminal", output)
+        for consent in ("no", "", b"\x04"):
+            code, output = self.command("setup", self.setup_answers(consent=consent))
+            self.assertNotEqual(code, 0, output)
+            self.assertNotIn("synthetic-offline-key", output)
+            self.assertEqual(self.settings.read_bytes(), previous)
+        self.assertFalse(self.calls.exists())
+        self.assertEqual([p.name for p in self.settings.parent.iterdir()], [".env"])
+
+    def test_invalid_terminal_values_and_local_settings_never_contact_reviewer(self):
+        previous = self.configure()
+        for values in (
+            {"endpoint": "https://fixture.services.ai.azure.com.example.org/"},
+            {"endpoint": "http://fixture.services.ai.azure.com/"},
+            {"deployment": "bad/name"},
+            {"key": ""},
+        ):
+            answers = self.setup_answers(**values)[:-1]
+            code, output = self.command("setup", answers)
+            self.assertNotEqual(code, 0, output)
+            self.assertNotIn("synthetic-offline-key", output)
+            self.assertEqual(self.settings.read_bytes(), previous)
+        for content in (
+            b"", previous.replace(b"https:", b"http:"),
+            previous + b"MODEL_FIT_API_KEY=duplicate\n", b"\xff",
+        ):
+            self.settings.write_bytes(content)
+            code, output = self.command("status")
+            self.assertNotEqual(code, 0, output)
+            self.assertNotIn("old-synthetic-key", output)
+            self.assertNotIn("old-fixture", output)
+            self.assertNotIn("Traceback", output)
+            self.assertEqual(self.settings.read_bytes(), content)
+        self.assertFalse(self.calls.exists())
+
+    def test_concurrent_content_edit_is_preserved_and_successful_probe_is_not_published(self):
+        self.configure()
+        concurrent = "# Someone else completed rotation\nMODEL_FIT_API_KEY=other-synthetic-key\n"
+        response = json.loads(self.response.read_text())
+        response["concurrent_text"] = concurrent
+        self.response.write_text(json.dumps(response))
+        code, output = self.command("setup", self.setup_answers())
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("changed", output)
+        self.assertEqual(self.settings.read_text(), concurrent)
+        self.assertEqual([p.name for p in self.settings.parent.iterdir()], [".env"])
+
+    def test_unavailable_private_storage_is_reported_without_repair_or_request(self):
+        previous = self.configure()
+        for path, mode in ((self.settings, 0o644), (self.settings.parent, 0o755)):
+            path.chmod(mode)
+            for operation in ("status", "setup"):
+                code, output = self.command(operation, [] if operation == "setup" else None)
+                self.assertNotEqual(code, 0, output)
+                self.assertIn("Restrict", output)
+                self.assertEqual(path.stat().st_mode & 0o777, mode)
+                self.assertEqual(self.settings.read_bytes(), previous)
+            path.chmod(0o600 if path == self.settings else 0o700)
+        other = self.home / "other.env"
+        self.settings.rename(other)
+        self.settings.symlink_to(other)
+        for operation in ("status", "setup"):
+            code, output = self.command(operation, [] if operation == "setup" else None)
+            self.assertNotEqual(code, 0, output)
+            self.assertIn("not symlinks", output)
+            self.assertEqual(other.read_bytes(), previous)
+        self.assertFalse(self.calls.exists())
+
+    def test_configuration_home_in_git_is_rejected_before_credentials_or_spending(self):
+        subprocess.run(["git", "init", "--quiet", str(self.home)], check=True)
+        code, output = self.command("setup", [])
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("outside source control", output)
+        self.assertFalse(self.calls.exists())
+        self.assertFalse(self.settings.parent.exists())
 
 
 class RoutingCommand(unittest.TestCase):
@@ -116,6 +442,7 @@ class RoutingCommand(unittest.TestCase):
         self.private.mkdir(mode=0o700)
         self.run = self.private / "run"
         self.env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1",
+                    "XDG_CONFIG_HOME": str(self.private),
                     "GIT_CEILING_DIRECTORIES": str(self.root)}
         self.before = self.snapshot()
 
