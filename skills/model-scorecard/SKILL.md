@@ -9,7 +9,17 @@ disable-model-invocation: true
 
 # Model scorecard
 
-Rebuild [`references/scorecard.md`](references/scorecard.md), the **scorecard**: one Copilot model id, reasoning effort and context size (`###K`) per role, scored 1–100 for fit. Roles are the seven Copilot built-in subagents and the seven git-loopy task types; the common SDLC tasks and every skill in this repository map onto them. Each successful build automatically applies the skill picks to `skills/**/SKILL.md` and matching `.github/agents/<skill>.agent.md` files. Built-in subagent and git-loopy settings remain recommendations; `/set-task-models` applies those settings.
+Build a **scorecard**: one selectable model ID, reasoning effort, context size
+and 1–100 fit score per role, with alternatives and proposed skill sizing.
+
+- `/model-scorecard report-only`: leave all managed targets unchanged. Write
+  the comparison and proposals only in a private directory outside the target
+  checkouts and installed skill.
+- `/model-scorecard`: publish the verified scorecard and effective skill picks,
+  then synchronize skill headers and matching agents in the identified checkout.
+  Built-in subagent and git-loopy settings remain recommendations.
+
+Neither mode changes runtime settings, the active session, or unrelated edits.
 
 [`profiles.json`](profiles.json) holds each role's Intelligence Index band, benchmarks, working-set estimate and constraints, the ranked fields whose order sets the score weights, and the `skills` map that assigns each skill the role whose work it is. Retune there; the scorecard and [`references/skill-headers.json`](references/skill-headers.json) are regenerated output.
 
@@ -19,39 +29,83 @@ Resolve the git-loopy checkout: `~/code/github/bradcstevens/git-loopy` by defaul
 ask for the path when it is absent. Its environment carries the Copilot SDK, and
 its Run logs and `config.toml` feed the scorecard.
 
-Resolve the git-loopy-skills checkout too. The build defaults to the repository containing this skill (following symlinks); when running an independently installed copy, pass `--skills-repo <checkout>`. It must contain `skills/set-task-models/sync_skill_headers.py`. Preserve unrelated edits and inspect the target skill headers and agents before running.
+Resolve the git-loopy-skills checkout too. The build defaults to the repository containing this skill (following symlinks); an independently installed copy must receive `--skills-repo <checkout>`. It must contain `skills/set-task-models/sync_skill_headers.py` and the scorecard profiles. Preserve unrelated edits and inspect the target skill headers and agents before running.
 The target checkout supplies the role profiles and the shared projection rule.
 
 Resolve the current main session's concrete model ID for the rubber-duck role's vendor-diversity constraint. Pass it with `--main-model`; a persisted setting can differ from this session, and `auto` is not a concrete model. If the ID is unavailable, ask before the live capture.
 
-**Done:** `<git-loopy>/git-loopy/python/.venv` and the synchronization script exist, and the main session's model ID is known.
+Choose an external private staging directory. Never stage under either target
+checkout or the installed skill, including through a symlink. Resolve both
+checkouts and the concrete main model before capture. Fresh capture also needs
+the prepared `<git-loopy>/git-loopy/python/.venv` and `uv`; do not download or
+change dependencies or the machine's configured package feeds.
 
 For reusable, independently bundled harness observations, see the
 [inventory command contract](references/inventory.md). It supports either
 harness or both, checks authenticated account and CLI provenance, and gates
 missing capabilities without downloading or changing the prepared environment.
 
-## 2. Build
+## 2. Build or compare
 
+For recorded inputs, no browser setup, inventory calls or measurement is needed:
 ```bash
-"<skill-dir>/scripts/build.sh" --git-loopy "<git-loopy>" --main-model "<main-session-model-id>"
+"<skill-dir>/scripts/build.sh" report-only \
+  --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
+  --main-model "<main-session-model-id>" --run-dir "<private-recorded-run>"
 ```
 
-Five stages run fail-fast. The capture script checks the embedded dataset against the server-rendered HTML table in the same response. It uses only the Python standard library. The SDK lists what your installed `copilot` (subagents) and git-loopy's pinned CLI (task types) offer this account. Local Copilot session logs and git-loopy Run logs give each role's p95 working set, and each skill's from the sessions a user started with `/<skill>`. The scorer ranks every selectable model@effort per role and fits each skill to its own p95 at five or more observations, otherwise its role's working set, identifying profile estimates. Scoring and projection share the target checkout's fitting rule. The final stage preflights and runs `sync_skill_headers.py --write`, saving non-sensitive effective picks in the target checkout's `references/skill-headers.json` along with the headers and agents. Only then does the build copy the scorecard into that checkout, not the installed skill.
+The run must contain `leaderboard.json`, `models-copilot.json`,
+`models-git-loopy.json` and `working-sets.json`. Every comparison rechecks the
+recorded browser rows against the dataset: completed verification, at least
+five **distinct** matching visible models, and **zero conflicts**. Saved success
+counts alone are insufficient. Replaying a run does not reauthenticate it or
+establish that its recorded account capabilities are still current.
 
-Add `--preview` to report replacements without changing active picks, headers, agents or the checkout's scorecard. The preview report stays in the printed run directory. To reuse recorded inputs without capture, inventory or measurement, pass `--run-dir <run>` containing `leaderboard.json`, `models-copilot.json`, `models-git-loopy.json` and `working-sets.json`; this does not authorize or perform a fresh capture. Direct `score.py` calls emit proposed picks, not the effective manifest.
+Only when fresh capture is needed, follow
+[browser verification](references/browser-verification.md). A same-response
+HTML comparison is not browser verification. Then run:
+
+```bash
+"<skill-dir>/scripts/build.sh" report-only \
+  --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
+  --main-model "<main-session-model-id>" \
+  --output-dir "<new-private-output>" --browser-evidence "<completed-browser.json>"
+```
+
+The build captures one authenticated observation for each harness: installed
+`copilot` for subagents and the SDK-pinned CLI for task types. It reuses each
+observation throughout the run. Local session and Run logs supply p95 working
+sets; below five observations, sizing uses the role's working set and identifies
+profile estimates. The scorer and projection use the target checkout's shared
+fitting rule.
+
+Omit `report-only` for an authorized refresh. `--preview` and `--report-only`
+remain helper aliases. `--output-dir` can separate new outputs from recorded
+inputs. Normal refresh runs the shared writer, checks effective saved picks and
+performs a second no-change comparison before publishing the scorecard. Direct
+`score.py` calls can write proposals only outside managed targets.
 
 Agents use the skill's exact name, `model` and `reasoning-effort`, plus context metadata and a generated CLI command with `--model`, `--reasoning-effort` and `--context`. Context metadata does not configure the runtime: use that command to guarantee the requested tier. Existing agent instructions and unrelated metadata survive; the `*-agent` chain carriers are not renamed or rewritten. New agents inherit the skill's invocation flags. Git-ignored local skills are excluded.
 
-**Done:** exit 0; the capture line shows at least 5 `rows_matched` and 0 `conflicts`; the final summary names a model, effort, context and score for every role, then counts the synchronized skill headers and agents. Report unmet prompt demand when even the chosen supported tier is too small. Invalid projection inputs leave managed files unchanged. A write failure lists completed writes and unapplied targets; report this partial state, not success. A preview is not an application.
+**Done:** exit 0; completed browser verification has at least 5 distinct
+`rows_matched` and 0 `conflicts`; every role has a model, effort, context and
+score. Report-only leaves tracked references, effective picks, headers, agents,
+settings and sessions unchanged. Refresh additionally passes both readbacks.
+Failed or incomplete capture cannot replace previous results. Invalid projection
+inputs leave managed files unchanged. Write failures report completed writes and
+unapplied targets; report partial state, not success. A preview is not an application.
 
 ## 3. Report
 
-Read the regenerated scorecard and `git diff` it against the previous one. Report:
+Read the report in the printed run directory (or the published scorecard after
+refresh). Compare current and proposed choices. Report:
 
 - the subagent, git-loopy and skill tables, with every change since the last scorecard;
 - each skill and agent changed by the projection (**Now** in the scorecard records the pre-application header);
 - each pick flagged `outside band` or `II estimated`, and every coverage gap;
 - each role whose working set came from a profile estimate rather than local runs.
+- unmet prompt demand and every unapplied change, including all runtime settings.
 
-**Done:** every role's and skill's recommendation and change is reported, the skill headers and agents match the generated picks, and the changes wait for the user to commit. Do not change global settings or the current session's model, effort or context.
+**Done:** recommendations, changes, provenance and limitations are reported.
+For refresh, headers, agents and saved effective picks agree and the second
+comparison has no changes. Leave commit decisions to the user.
