@@ -187,6 +187,7 @@
     "prototype": "git-loopy:implementation",
     "push": "git-loopy:chore",
     "research": "copilot:research",
+    "model-routing": "copilot:research",
     "retro": "git-loopy:planning",
     "setup-git-loopy-skills": "git-loopy:chore",
     "show-me": "git-loopy:docs",

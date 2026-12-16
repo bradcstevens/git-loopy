@@ -496,6 +496,15 @@
       "context": "200K",
       "tier": "default"
     },
+    "model-routing": {
+      "role": "copilot:research",
+      "need": 182869,
+      "need_source": "copilot:research p95 of 50 runs",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "context": "272K",
+      "tier": "default"
+    },
     "model-scorecard": {
       "role": "copilot:task",
       "model": "claude-sonnet-5.5",

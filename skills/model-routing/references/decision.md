@@ -1,0 +1,66 @@
+# Recorded research input and saved decision
+
+`scripts/research.py research-only` accepts one UTF-8 JSON object. Use
+`schema_version: 1` from the bundled evidence manifest and `routing_version: 1`.
+Keep its `sources`, `evidence`, `coverage_gaps`, `profiles`, `copilot`,
+`git_loopy` and `equivalence_groups`. The command derives `inventory`; do not
+construct a merged inventory as eligibility evidence.
+
+Additional input fields:
+
+| Field | Contract |
+| --- | --- |
+| `observations` | Map with exactly `copilot-cli` and `sdk`, each a complete single-harness inventory observation. Preserve raw rows, CLI identity/version, fingerprint, original timestamp and capabilities. Installed CLI built-ins require explicit recorded evidence. |
+| `target_scope` | `full` (runtime plus authorized catalog projection intent) or `runtime-only` (built-ins, global routing and source defaults only). Neither grants write permission. |
+| `review` | `{"status": "not-requested"}` for ordinary research. No reviewer configuration or credentials. |
+| `runtime` | `observed_at`, `notes`, `context_mode` (`run-wide` or verified `per-role`), and `source_files`: relative git-loopy source paths to SHA-256 digests. Include config.py, cli.py, session.py, agent_profiles.py and relevant active contracts. |
+| `constraints` | Every qualified role (`copilot:<name>` or `git_loopy:<type>`) to the role contract below. No extra roles. |
+| `current` | Every qualified role to effective `model`, `effort` (nullable), `context`, exact readback `source`, and `observed_at`. This can contain obsolete models; it describes current state, not recommendations. |
+| `actors` | Actual `parent` and/or `implementer` where diversity applies: exact `model`, `family`, `source`, `observed_at`. Not historical defaults. |
+| `model_families` | When family diversity applies, candidate ID to `family` and first-party mapping `source`. |
+| `findings` | Nonempty `conflicts`, `uncertainty`, `review_disposition`; additional named findings are permitted. Explain missing role metrics, conflicting snapshots and uncertainty here. |
+
+Every source additionally records `snapshot_date` as an ISO date or explicit
+null (unknown), independently of its access time. Every evaluation finding has
+a `measurement` object retaining `variant`, `effort`, `workload`, `metric`,
+`value`, `unit`, `sample_count`, `confidence_interval`, `harness`, `evaluator`,
+`estimated`, `url` and a bounded `excerpt`. Unknown effort, measurement values,
+sample counts, intervals and estimated status can be explicit null. Explain
+unknowns; do not manufacture certainty or drop disagreeing measurements.
+
+A role contract has:
+
+- `allowed`: explicit triples of `model`, `effort` and `context`, after applying
+  current restrictions. `[]` records an unsatisfied contract.
+- `work`, `access`, `escalation`, `context`: sourced descriptions of the actual
+  job, available tools, reserved escalation and the real context reader/path.
+- `need_tokens`: nonnegative prompt need including headroom;
+  `context_usage`: measurement source or explicitly labeled estimate.
+- `diversity`: null when not applicable, or
+  `{"against": "parent", "kind": "family"}`. `against` can also be `implementer`;
+  `kind` can also be `model`. Always supply `diversity_notes`.
+
+The guard verifies exact selectable IDs, effort control and tiers separately
+for each role's harness. The union inventory is only for candidate evidence
+coverage. Full-scope catalog profiles also require installed-CLI model/effort
+eligibility; SDK-only candidates do not become runnable skill choices.
+Empty effort controls use null, not an invented `"none"` value.
+Equivalent groups must share one profile and a nonempty permitted intersection.
+The selected tier must fit the recorded need in each harness. Run-wide
+git-loopy context cannot express different tiers for different task types.
+
+The output preserves the input and adds derived `inventory`, checkout paths,
+`created_at` and `status` (`research-complete` or `blocked` with `blockers`).
+It also records catalog role bindings for full-scope proposals. Both the
+decision and its generated current/proposed report stay private. A complete
+decision is reviewable research, not verified application or write authority.
+Freshness is 24 hours. Saved observations are checked for consistency, not
+re-authenticated by this offline command; application must revalidate current
+account/runtime identity and all applicable target contracts.
+
+The authoritative decision guard remains
+`skills/set-task-models/validate_manifest.py` during migration. The authoritative
+inventory remains `skills/model-scorecard/scripts/list_models.py`.
+`scripts/sync-model-inventory.py --write` bundles exact copies and their shared
+guides into this independent install; `--check` rejects drift. Do not hand-edit
+generated copies or import a sibling skill at runtime.
