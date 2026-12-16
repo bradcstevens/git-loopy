@@ -1,0 +1,5 @@
+interface:
+  display_name: "Model Routing"
+  short_description: "Research supported profiles or apply a saved authorized decision"
+policy:
+  allow_implicit_invocation: false

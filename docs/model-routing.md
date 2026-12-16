@@ -50,8 +50,8 @@ unsatisfied constraint leaves private blocked findings when inputs are
 structurally readable. An unverified inventory or missing checkout stops before
 creating outputs. Existing run directories are never overwritten.
 
-The legacy [set-task-models](./set-task-models.md) entry remains usable during
-migration. Do not run it automatically after research. Optional reviewer setup
+See [selection, migration, scope and costs](./model-skills.md) for the retired
+names. No old skill is required. Optional reviewer setup
 and saved-decision application are separate follow-on operations,
 not hidden prerequisites or permissions granted by this command.
 
@@ -61,7 +61,8 @@ not hidden prerequisites or permissions granted by this command.
 /model-routing research-only --blind
 ```
 
-Only this explicit option requests paid review: **one billable request per
+Only explicit `--blind` in ordinary routing or research-only requests paid review:
+**one billable request per
 distinct profile**, including research-only. Check local readiness before
 research; unavailable requested review stops rather than being skipped.
 Scope remains independent: full or runtime-only research still changes no

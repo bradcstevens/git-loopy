@@ -247,7 +247,7 @@ class RuntimeReplay(unittest.TestCase):
         self.assertEqual((f.catalog / ".github/agents/independent-agent.agent.md").read_text(),
                          "Independent carrier; preserve exactly.\n")
         compared = subprocess.run([
-            sys.executable, str(ROOT / "skills/set-task-models/sync_skill_headers.py"),
+            sys.executable, str(ROOT / "skills/model-scorecard/scripts/sync_skill_headers.py"),
             "--skills-repo", str(f.catalog), "--check",
         ], cwd=self.root, env=f.env, capture_output=True, text=True)
         self.assertEqual(compared.returncode, 0, compared.stderr + compared.stdout)

@@ -25,7 +25,7 @@ from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
 
-PROJECTION_PATH = Path(__file__).resolve().parents[2] / "set-task-models/sync_skill_headers.py"
+PROJECTION_PATH = Path(__file__).resolve().parent / "sync_skill_headers.py"
 
 
 @cache
@@ -778,7 +778,7 @@ def main() -> int:
     parser.add_argument("--headers-out", type=Path, help="candidate picks; defaults to proposed-skill-headers.json beside --out")
     parser.add_argument("--report-only", action="store_true", help="label all catalog proposals as unapplied")
     args = parser.parse_args()
-    PROJECTION_PATH = args.skills_root / "set-task-models/sync_skill_headers.py"
+    PROJECTION_PATH = args.skills_root / "model-scorecard/scripts/sync_skill_headers.py"
     headers_out = args.headers_out or args.out.with_name("proposed-skill-headers.json")
     active = args.skills_root / "model-scorecard/references/skill-headers.json"
     if active.resolve() in (headers_out.resolve(), args.out.resolve()):

@@ -430,9 +430,7 @@ class BuildCommand(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
         for name in ("build.sh", "build.py", "score.py", "capture_leaderboard.py", "list_models.py"):
             shutil.copy2(SKILL / "scripts" / name, scripts / name)
-        sync_dir = self.repo / "skills/set-task-models"
-        sync_dir.mkdir()
-        shutil.copy2(REPO / "skills/set-task-models/sync_skill_headers.py", sync_dir)
+        shutil.copy2(SKILL / "scripts/sync_skill_headers.py", scripts)
         self.plan = self.repo / "skills/plan/SKILL.md"
         self.plan.parent.mkdir()
         self.plan.write_text("---\nname: plan\ndescription: Plan.\n---\n")
@@ -515,7 +513,7 @@ class BuildCommand(unittest.TestCase):
         self.assertIn("model: alpha-1\neffort: high\n", self.plan.read_text())
         self.assertIn("model: alpha-1\nreasoning-effort: high\n", agent.read_text())
         check = subprocess.run(
-            [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+            [sys.executable, str(self.repo / "skills/model-scorecard/scripts/sync_skill_headers.py"),
              "--skills-repo", str(self.repo), "--check"], capture_output=True, text=True,
         )
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
@@ -607,7 +605,7 @@ class BuildCommand(unittest.TestCase):
         decision.write_text(json.dumps({"profiles": {"p": {"model": "beta-2", "effort": "high"}},
                                         "git_loopy": {"planning": "p"}}))
         projected = subprocess.run(
-            [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+            [sys.executable, str(self.repo / "skills/model-scorecard/scripts/sync_skill_headers.py"),
              "--skills-repo", str(self.repo), "--decision", str(decision), "--write"],
             capture_output=True, text=True)
         self.assertEqual(projected.returncode, 0, projected.stderr)
@@ -744,7 +742,7 @@ class BuildCommand(unittest.TestCase):
             "git_loopy": {"planning": "alternate"},
             "account": "PRIVATE-ACCOUNT", "evidence": "PRIVATE-RAW-LOG",
         }))
-        command = [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+        command = [sys.executable, str(self.repo / "skills/model-scorecard/scripts/sync_skill_headers.py"),
                    "--skills-repo", str(self.repo)]
         result = subprocess.run([*command, "--decision", str(decision), "--write"],
                                 capture_output=True, text=True)
@@ -903,6 +901,11 @@ class BuildCommand(unittest.TestCase):
         self.assertIn("outside", unsafe.stderr)
 
     def test_standalone_fresh_capture_reuses_each_authenticated_harness_once(self):
+        constraints_path = self.recorded / "role-constraints.json"
+        constraints = json.loads(constraints_path.read_text())
+        constraints["roles"]["git-loopy:planning"]["allowed"] = [
+            {"model": "beta-2", "effort": "high", "context": "default"}]
+        constraints_path.write_text(json.dumps(constraints))
         installed = Path(self.directory.name) / "standalone-scorecard"
         shutil.copytree(self.skill, installed)
         leaderboard = json.loads((self.recorded / "leaderboard.json").read_text())
@@ -932,6 +935,9 @@ class BuildCommand(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(calls.read_text().splitlines(), ["copilot-cli", "sdk"])
+        self.assertEqual((output / "role-constraints.json").read_bytes(), constraints_path.read_bytes())
+        fresh_picks = json.loads((output / "skill-headers.json").read_text())["skills"]
+        self.assertEqual(fresh_picks["plan"]["model"], "beta-2")
         report = (output / "scorecard.md").read_text()
         self.assertIn("1.2.3", report)
         self.assertIn("4.5.6", report)
@@ -940,7 +946,9 @@ class BuildCommand(unittest.TestCase):
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(replay.returncode, 0, replay.stdout + replay.stderr)
         self.assertEqual(calls.read_text().splitlines(), ["copilot-cli", "sdk"])
-        self.assertIn("model: alpha-1", self.plan.read_text())
+        self.assertIn("model: beta-2", self.plan.read_text())
+        self.assertEqual(json.loads((self.skill / "references/skill-headers.json").read_text())["skills"],
+                         fresh_picks)
 
     def test_context_fit_uses_observations_threshold_and_the_decided_model(self):
         profiles_path = self.skill / "profiles.json"
@@ -973,7 +981,7 @@ class BuildCommand(unittest.TestCase):
         decision = self.recorded / "decision.json"
         decision.write_text(json.dumps({"profiles": {"p": {"model": "beta-2", "effort": "high"}},
                                         "git_loopy": {"planning": "p"}}))
-        project = [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+        project = [sys.executable, str(self.repo / "skills/model-scorecard/scripts/sync_skill_headers.py"),
                    "--skills-repo", str(self.repo), "--decision", str(decision), "--write"]
         result = subprocess.run(project, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -990,7 +998,7 @@ class BuildCommand(unittest.TestCase):
         self.assertEqual(self.build().returncode, 0)
         manifest_path = self.skill / "references/skill-headers.json"
         original = json.loads(manifest_path.read_text())
-        command = [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+        command = [sys.executable, str(self.repo / "skills/model-scorecard/scripts/sync_skill_headers.py"),
                    "--skills-repo", str(self.repo), "--write"]
         for field, value in (("need", -1), ("need", float("nan")), ("role", [])):
             with self.subTest(field=field, value=value):
@@ -1024,7 +1032,7 @@ class BuildCommand(unittest.TestCase):
             "os.replace = recorded_failure\n"
         )
         result = subprocess.run(
-            [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+            [sys.executable, str(self.repo / "skills/model-scorecard/scripts/sync_skill_headers.py"),
              "--skills-repo", str(self.repo), "--decision", str(decision), "--write"],
             capture_output=True, text=True,
             env={**self.env, "PYTHONPATH": str(faults), "PYTHONDONTWRITEBYTECODE": "1"},
@@ -1119,7 +1127,7 @@ class BuildCommand(unittest.TestCase):
                                         "git_loopy": {"planning": "p"}}))
         before = self.plan.read_bytes(), manifest_path.read_bytes()
         rejected = subprocess.run(
-            [sys.executable, str(self.repo / "skills/set-task-models/sync_skill_headers.py"),
+            [sys.executable, str(self.repo / "skills/model-scorecard/scripts/sync_skill_headers.py"),
              "--skills-repo", str(self.repo), "--decision", str(decision), "--write"],
             capture_output=True, text=True,
         )

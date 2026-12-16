@@ -1,7 +1,7 @@
 # Current role constraints
 
 Resolve contracts before ranking; historical model names are not runtime rules.
-Record exact relative source paths and SHA-256 digests in `runtime.source_files`,
+For routing, record exact relative source paths and SHA-256 digests in `runtime.source_files`,
 the observation time, and the interpreted constraints for every role. Hashes
 detect concurrent source changes; they do not prove the interpretation is true.
 
@@ -42,13 +42,35 @@ Keep unrelated Config, measured routes, project overrides and escalation intact.
 
 ## Role distinctions
 
-Use the role matrix in the evidence guide as the research objective, not proof
+Use the target scorecard profiles or routing evidence role matrix as the work objective, not proof
 of current tools. `task` executes bounded commands; git-loopy `test` authors
 tests. Planning is not rubber-duck; docs is not research; chore is not task.
 For new shipped built-ins record their actual work and access rather than
 silently assigning the nearest familiar name.
 
-Each role records explicit allowed triples after applying current access,
+## Fresh and recorded scorecards
+
+The scorecard uses the same current-contract investigation for fresh capture
+and recorded replay. Supply `role-constraints.json`: `schema_version: 1`,
+`source` identifying the reader/revision, timezone-qualified `captured_at`
+within 24 hours, and `roles.<role-id>.allowed` for every target profile role.
+Allowed entries have exactly `model`, `effort`, `context`; scorecard role IDs
+use `git-loopy:<type>`, efforts use `none` for no control, and tiers use
+`default` or `long_context`. An empty list blocks that role.
+
+Do not derive access merely from a harness model listing. Apply current tools,
+amended ADRs, escalation policy, actual context readers and applicable
+diversity before recording permissions. A saved record is not a new inspection:
+replay validates its age and contents without changing timestamps. Fresh
+capture copies the supplied record unchanged and uses the same scorer guard.
+The target profiles' quality/effort/diversity scoring policy also applies;
+it is not proof of a historical runtime restriction or permission to retune
+Dynamic routing. Report conflicts instead of silently rewriting policy.
+
+## Routing decisions
+
+Routing uses qualified `git_loopy:<type>` IDs and JSON null when no effort
+control exists. Each role records explicit allowed triples after applying current access,
 escalation, policy and context-reader restrictions. The guard intersects these
 with that role's harness observation; equivalent roles must have a common
 triple and reference one profile. An empty intersection is a blocker, not

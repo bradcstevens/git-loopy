@@ -93,16 +93,16 @@ Links point to the installed procedure's source. Read only the row for the route
 | [`ghcp-handoff`](../skills/ghcp-handoff/SKILL.md) | Conversation summary, a suitable working directory, Copilot CLI and authorized detachment. | Verified new session name and resume instructions; no watcher or implicit chain spawn. |
 | [`handoff`](../skills/handoff/SKILL.md) | Conversation and durable context pointers. | Timestamped portable document; no launch or tracker mutation. |
 | [`mermaid-diagrams`](../skills/mermaid-diagrams/SKILL.md) | Source data and a Mermaid renderer only if rendering is necessary. | Mermaid source for a document, diagram or PR. |
-| [`model-scorecard`](../skills/model-scorecard/SKILL.md) | Live leaderboard HTML, licensed harness listings, logs and the scorecard's role map. | Role picks, generated skill headers and personas; built-in settings are advice until `/set-task-models` applies them. |
+| [`model-scorecard`](../skills/model-scorecard/SKILL.md) | Verified leaderboard, harness listings, logs and current role constraints. | Role picks, generated skill headers and personas; report-only writes no managed target; runtime settings remain advice. |
 | [`model-roster`](../skills/model-roster/SKILL.md) | Explicit git-loopy source checkout, its prepared SDK environment and authenticated pinned listing; bundled inventory, no sibling skill. | Read-only drift report; no source or Config changes. |
 | [`perfect-docs`](../skills/perfect-docs/SKILL.md) | Library exports, concepts, examples and existing URLs; reads its own references by docs section. | Source-checked documentation and redirects. |
 | [`playwright-cli`](../skills/playwright-cli/SKILL.md) | The `playwright-cli` executable from `@playwright/cli`, a browser and permission to interact. | Targeted snapshots and web checks. |
 | [`research`](../skills/research/SKILL.md) | Primary sources and a fresh research agent; Microsoft reference skills for Microsoft questions. | Cited findings for `/grill-with-docs`, `/wayfinder` or the current work. |
 | [`retro`](../skills/retro/SKILL.md) | A session record and `/writing-for-agents`. | Approved environment and process improvements, rather than product work. |
-| [`set-task-models`](../skills/set-task-models/SKILL.md) | Current licensed model listings, research, and `/model-scorecard` role and context data for projecting skills. | Reviewed decision and scoped Copilot/git-loopy configuration; `research-only` does not apply it. |
+| [`model-routing`](../skills/model-routing/SKILL.md) | Separate harness observations, independent evaluations and current role constraints. | Private reusable decision and authorized runtime/catalog application; research-only writes no managed target; review is opt-in. |
 | [`show-me`](../skills/show-me/SKILL.md) | Current question and domain vocabulary when available. | A focused visual explanation, not a delivery transition. |
 | [`software-factory`](../skills/software-factory/SKILL.md) | Desired tasks, triggers and service boundaries; bundled service references. | Factory design vocabulary. |
-| [`sync-model-roster`](../skills/sync-model-roster/SKILL.md) | Authenticated SDK/CLI evidence and one approved git-loopy config scope. | Pinned roster and compatible config; not a scorecard refresh. |
+| [`model-roster`](../skills/model-roster/SKILL.md) | Authenticated SDK-pinned evidence and one approved git-loopy Config scope. | Audit or verified roster repair and requested Config; not model ranking. |
 | [`teach`](../skills/teach/SKILL.md) | User learning goal and workspace records. | Persistent lessons, resources and learning records. |
 | [`wait-what`](../skills/wait-what/SKILL.md) | The message that did not land and the applicable glossary. | A clearer explanation in the current conversation. |
 | [`wizard`](../skills/wizard/SKILL.md) | A genuinely human-only step, verified instructions and agreed inputs. | Interactive script and its evidence; the user performs the step. |

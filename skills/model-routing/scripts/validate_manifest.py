@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a set-task-models decision manifest without modifying its targets."""
+"""Validate a model-routing decision manifest without modifying its targets."""
 
 import argparse
 import copy
@@ -491,11 +491,11 @@ def main():
                                  parse_constant=invalid_constant)
         result = validate(manifest, now, args.manifest.resolve().parent)
     except (KeyError, TypeError, AttributeError, RecursionError):
-        print("set-task-models: malformed manifest or requested review bundle; restore the recorded artifacts",
+        print("model-routing: malformed manifest or requested review bundle; restore the recorded artifacts",
               file=sys.stderr)
         return 1
     except (OSError, UnicodeError, ValueError) as error:
-        print(f"set-task-models: {error}", file=sys.stderr)
+        print(f"model-routing: {error}", file=sys.stderr)
         return 1
     print(json.dumps(result, sort_keys=True))
     return 0

@@ -28,7 +28,7 @@ def module(name, path):
 
 
 inventory = module("routing_inventory_examples", ROOT / "scripts/test-model-scorecard.py")
-decisions = module("routing_decision_examples", ROOT / "scripts/test-set-task-models.py")
+decisions = module("routing_decision_examples", ROOT / "scripts/test-model-decisions.py")
 
 
 class ReviewerSetupCommand(unittest.TestCase):

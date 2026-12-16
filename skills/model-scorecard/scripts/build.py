@@ -30,7 +30,7 @@ def main() -> int:
     scripts = Path(__file__).resolve().parent
     skills_repo = (args.skills_repo or scripts.parents[2]).expanduser().resolve()
     git_loopy = args.git_loopy.expanduser().resolve()
-    sync_script = skills_repo / "skills/set-task-models/sync_skill_headers.py"
+    sync_script = skills_repo / "skills/model-scorecard/scripts/sync_skill_headers.py"
     profiles = skills_repo / "skills/model-scorecard/profiles.json"
     sdk_project = git_loopy / "git-loopy/python"
     preview = args.preview or args.mode == "report-only"
