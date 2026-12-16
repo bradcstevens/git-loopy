@@ -8321,8 +8321,11 @@ class _ParallelLoop:
         The only place base advances under Parallel mode, and it advances by
         merging the Integration branch the gate just passed on — never the raw
         Lane branch (#219 §4.8). **Integration** is serialized by
-        ``self._integration_lock``, so base cannot have moved since the stage
-        was cut and this merge is the verified result exactly.
+        ``self._integration_lock``, so this Run cannot have moved base since
+        the stage was cut. An operator's pull or commit on the shared checkout
+        still can, as can a stage rewritten during Recovery, and a ``--no-ff``
+        merge can then publish a tree no gate ran on. Publication therefore
+        refuses unless the verified stage contains base.
         """
         ref = contribution.ref
         if self._serial._account_base_issues:
@@ -8353,7 +8356,18 @@ class _ParallelLoop:
             return False
         try:
             pre_base = self._git.head_sha()
-            stage_commits = stage.git.commits_between(pre_base, stage.git.head_sha())
+            stage_head = stage.git.head_sha()
+            # Require ancestry, not merely unchanged base: Recovery can
+            # rewrite the stage without moving base.
+            missing = stage.git.commits_between(stage_head, pre_base)
+            if missing:
+                self._diag.warning(
+                    "integration #%s: base %s has %d commit(s) the verified stage "
+                    "lacks, such as an outside pull; not publishing an unverified merge",
+                    ref, pre_base[:12], len(missing),
+                )
+                return False
+            stage_commits = stage.git.commits_between(pre_base, stage_head)
         except git_module.GitError as exc:
             self._diag.warning(
                 "integration #%s: publication history read failed: %s; not publishing",
@@ -8378,8 +8392,9 @@ class _ParallelLoop:
                 "is unreadable; not mutating base or starting fresh work"
             ) from exc
         try:
+            record = None
             if stage.issue_clone:
-                self._git.fetch_sha(str(stage.path), f"refs/heads/{stage.branch}", stage.branch)
+                self._git.fetch_sha(str(stage.path), stage_head, stage.branch)
             if (
                 self._config.issue_source == "github"
                 and lane_work.item.kind == "issue" and isinstance(ref, int)
@@ -8390,18 +8405,29 @@ class _ParallelLoop:
                 branch = self._git.current_branch()
                 if branch is None:
                     raise PublicationError("publication needs a named base branch")
-                PublicationJournal(self._git).begin(PendingPublication(
+                record = PendingPublication(
                     version=1, run_id=self._run_id, issue=ref,
                     close_requested=any(ref in extract_close_refs(c.message)
                                         for c in stage_commits),
                     repository=tracker.repo_view().nwo, branch=branch,
-                    before=pre_base, stage=stage.git.head_sha(),
+                    before=pre_base, stage=stage_head,
                     release_required=any(re.fullmatch(r"v\d+\.\d+\.\d+", label)
                                          for label in lane_work.item.labels),
                     leased=self._lease is not None,
                     upstream=publication_upstream,
-                ))
-            self._git.merge(stage.branch)
+                )
+            # Upstream/tracker reads and clone import can outlive our history
+            # snapshot. Refuse observed changes before recording or merging it.
+            if self._git.head_sha() != pre_base or stage.git.head_sha() != stage_head:
+                self._diag.warning(
+                    "integration #%s: base or verified stage changed during "
+                    "publication preparation; not publishing an unverified merge",
+                    ref,
+                )
+                return False
+            if record is not None:
+                PublicationJournal(self._git).begin(record)
+            self._git.merge(stage_head)
         except (PublicationError, OSError) as exc:
             raise PublicationError(
                 f"Publication reconciliation required for #{ref}: {exc}; "

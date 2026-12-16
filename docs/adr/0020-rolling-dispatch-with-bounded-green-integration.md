@@ -54,6 +54,14 @@ guessing. A clean pre-upgrade checkout with no record remains supported, but
 unrecorded historical publications are not inferred from commit messages and
 automatically closed.
 
+The Parallel publication guard requires the verified stage to contain current
+base before recording or merging it. This refuses an outside base advance or a
+Recovery rewrite that dropped base, rather than creating a combination no gate
+verified. Publication rechecks both tips after preparing its upstream/tracker
+identity and uses the captured stage SHA for the record and merge. These checks
+do not coordinate concurrent external writers; operators must leave base and
+the Integration stage unchanged while a Run is live.
+
 **Amended by [ADR-0070](0070-a-strike-is-charged-to-the-issue.md):**
 for the Python Runner, a Lane's **Strike** is charged by its session's ending, not by its
 contribution's disposition: a terminal unpublished contribution is no longer a Strike in itself,
