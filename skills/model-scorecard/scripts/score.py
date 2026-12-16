@@ -104,7 +104,8 @@ def _benchmark(row: dict, name: str) -> float | None:
 
 def build_candidates(rows: list[dict], listing: dict) -> list[dict]:
     """Leaderboard variants the harness can select, one per (model id, effort)."""
-    models = {model["id"]: model for model in listing["models"] if model.get("policy") != "disabled"}
+    models = {model["id"]: model for model in listing["models"]
+              if model.get("policy") != "disabled" and model.get("selectable", True)}
     chosen: dict[tuple[str, str | None], dict] = {}
     for row in rows:
         if row.get("deprecated") or row.get("intelligenceIndex") is None:
