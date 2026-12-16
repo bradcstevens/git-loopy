@@ -100,7 +100,7 @@ situation matches. The rest you invoke by name.
 | microsoft-docs | automatic | Understand Microsoft technologies by querying official documentation. |
 | microsoft-foundry | automatic | Deploy, evaluate, and manage Foundry agents end-to-end: Docker build, ACR push, hosted/prompt agent create, container start, batch eval, continuous eval, prompt optimizer workflows, agent.yaml, dataset curation from traces. |
 | [model-roster](docs/model-roster.md) | `/model-roster` | Audit git-loopy's pinned model roster against authenticated harness evidence without changing source or Config. |
-| [model-routing](docs/model-routing.md) | `/model-routing` | Research supported shared model profiles and save a private routing decision without changing managed targets. |
+| [model-routing](docs/model-routing.md) | `/model-routing` | Research supported shared model profiles, or apply a saved runtime-only routing decision with scope checks and effective readback. |
 | [model-scorecard](docs/model-scorecard.md) | `/model-scorecard` | Score Copilot models 1–100 for every SDLC task type, Copilot built-in subagent and git-loopy task type from the live Artificial Analysis leaderboard, and rewrite the scorecard reference. |
 | perfect-docs | automatic | The target state for a library's documentation site: quick starts, Learn, Guides and Reference, one home per fact, concepts taught in learning-graph order, every code example checked against the source, every export covered, rigorous cross-links, redirects for every moved URL. |
 | playwright-cli | automatic | Automates browser interactions for web testing, form filling, screenshots, and data extraction. |

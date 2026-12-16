@@ -114,6 +114,41 @@ late invalid public fields with zero requests, disagreement, abstention,
 insufficient support, failed transport, changed proposals and offline guard
 replay. They use the same fake transport, never live service calls.
 
+## Apply a saved runtime-only decision
+
+```text
+/model-routing apply <private-run>
+```
+
+Follow the [runtime application guide](../skills/model-routing/references/apply.md).
+Preview with the bundled `scripts/apply.py`, explicit targets and
+`--scope runtime-only`; add `--write` only after authorizing the plan.
+The command checks the shared guard and frozen review bundle, revalidates both
+accounts/harnesses and unchanged source contracts, then preflights the real
+configuration readers and substituted session requests. It does not research,
+rerank, request review or edit the skills catalog.
+
+All seven routes must fit the current run-wide context reader and retained
+Static source-recipe constraints. Overrides, unsupported choices and stale or
+changed prerequisites block every target write. Application preserves main
+settings, custom agents, comments, modes, symlinks, project overrides, measured
+routing and escalation. It verifies effective readback and a no-change second
+comparison, including separate installed-runtime reader/session checks and
+reported source/default differences. Its private journal supports safe replay after its own source edits
+and recovery without overwriting newer content. Edited source is not an
+installed or rebuilt runtime.
+
+`python3 scripts/test-model-routing-apply.py` adds offline replay examples.
+Portable guards run without SDK dependencies. To exercise the actual prepared
+readers, explicitly set `MODEL_ROUTING_RUNTIME_SOURCE`,
+`MODEL_ROUTING_RUNTIME_PYTHON` and `MODEL_ROUTING_COPILOT` before running the
+suite. It copies source into disposable targets and uses recorded external
+inventory responses. It runs the real Copilot settings reader, git-loopy
+precedence readers and `IterationSession`, replacing only external creation.
+Cases cover context, expiry, account changes, overrides, concurrent edits,
+partial failures, interruption, preservation and no-change replay. Missing
+prepared readers are reported as skipped, never simulated success or downloads.
+
 ## Optional reviewer setup
 
 ```text
