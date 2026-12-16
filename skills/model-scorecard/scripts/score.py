@@ -4,8 +4,9 @@
 Reads a run directory holding ``leaderboard.json`` (capture_leaderboard.py),
 ``models-copilot.json`` and ``models-git-loopy.json`` (list_models.py) and
 ``working-sets.json`` (measure_context.py), plus the skill's ``profiles.json``.
-Beside the scorecard it writes ``skill-headers.json``: each skill's role pick and
-fitted context, which build.sh projects into that skill's header and matching agent.
+Beside the scorecard it writes ``proposed-skill-headers.json``: candidate picks.
+build.sh uses the projection writer to persist effective picks and synchronize
+each skill's header and matching agent.
 """
 
 from __future__ import annotations
@@ -15,11 +16,22 @@ import json
 import math
 import os
 import re
+import runpy
 import statistics
 import sys
 import tomllib
 from datetime import datetime, timezone
+from functools import cache
 from pathlib import Path
+from types import SimpleNamespace
+
+PROJECTION_PATH = Path(__file__).resolve().parents[2] / "set-task-models/sync_skill_headers.py"
+
+
+@cache
+def projection(path: Path):
+    return SimpleNamespace(**runpy.run_path(str(path)))
+
 
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 _EFFORT_ALIASES = {"non-reasoning": "none"}
@@ -230,16 +242,13 @@ def rank(role: dict, pool: list[dict], scales, fields, blocked_vendor: str | Non
 
 
 def fit_tier(need: int, default_cap: int | None, long_cap: int | None, ratio: float | None) -> tuple[str, int | None]:
-    """The default tier, unless ``need`` passes its compaction trigger and the model has a long tier."""
-    if default_cap and long_cap and need > (ratio or DEFAULT_COMPACTION_RATIO) * default_cap:
-        return "long_context", long_cap
-    return "default", default_cap
+    """Use the projection writer's context rule."""
+    return projection(PROJECTION_PATH).fit_tier(need, default_cap, long_cap, ratio)
 
 
 def context_size(tokens: int) -> str:
     """A prompt cap as a skill header writes it: whole millions as ``1M``, otherwise thousands as ``272K``."""
-    thousands = round(tokens / 1000)
-    return f"{thousands // 1000}M" if thousands >= 1000 and thousands % 1000 == 0 else f"{thousands}K"
+    return projection(PROJECTION_PATH).context_size(tokens)
 
 
 def context_choice(role: dict, pick: dict, working_set: dict | None, ratio: float | None) -> dict:
@@ -315,7 +324,8 @@ def recommend_skills(profiles: dict, picks: dict, working_sets: dict, listing: d
     the fit rule whatever its role's context policy.
     """
     ratio = (working_sets.get("compaction") or {}).get("ratio")
-    models = {model["id"]: model for model in listing["models"] if model.get("policy") != "disabled"}
+    models = {model["id"]: model for model in listing["models"]
+              if model.get("policy") != "disabled" and model.get("selectable", True)}
     measured = working_sets.get("skills") or {}
     headers = {}
     for name, role_id in profiles.get("skills", {}).items():
@@ -374,7 +384,8 @@ def headers_document(skills: dict, listing: dict, meta: dict) -> dict:
         "compaction_ratio": meta["ratio"],
         "models": {
             model["id"]: {key: model[key] for key in ("efforts", "default_cap", "long_cap")}
-            for model in listing["models"] if model.get("policy") != "disabled"
+            for model in listing["models"]
+            if model.get("policy") != "disabled" and model.get("selectable", True)
         },
         "skills": {
             name: {key: entry[key] for key in ("role", "model", "effort", "context", "tier", "need", "need_source")}
@@ -598,6 +609,7 @@ def coverage(listings: list[dict], pools: list[list[dict]], rows: list[dict]) ->
 
 
 def main() -> int:
+    global PROJECTION_PATH
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
@@ -615,8 +627,13 @@ def main() -> int:
         default=Path(__file__).resolve().parents[2],
         help="directory of skills whose SKILL.md headers the Skills table's Now column reads",
     )
-    parser.add_argument("--headers-out", type=Path, help="skill header picks as JSON; defaults to skill-headers.json beside --out")
+    parser.add_argument("--headers-out", type=Path, help="candidate picks; defaults to proposed-skill-headers.json beside --out")
     args = parser.parse_args()
+    PROJECTION_PATH = args.skills_root / "set-task-models/sync_skill_headers.py"
+    headers_out = args.headers_out or args.out.with_name("proposed-skill-headers.json")
+    active = args.skills_root / "model-scorecard/references/skill-headers.json"
+    if active.resolve() in (headers_out.resolve(), args.out.resolve()):
+        parser.error("active picks belong to sync_skill_headers.py; use build.sh to apply the scorecard")
 
     load = lambda name: json.loads((args.run_dir / name).read_text())
     profiles, leaderboard = json.loads(args.profiles.read_text()), load("leaderboard.json")
@@ -652,7 +669,6 @@ def main() -> int:
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render(profiles, picks, meta, now, skills, current_headers(args.skills_root)), encoding="utf-8")
-    headers_out = args.headers_out or args.out.with_name("skill-headers.json")
     headers_out.write_text(
         json.dumps(headers_document(skills, listings["copilot-cli"], meta), indent=2) + "\n", encoding="utf-8"
     )
