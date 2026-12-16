@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,6 +82,7 @@ class ModelInfo:
     def write_fallback(self):
         self.fixture.write_text(json.dumps(self.baseline))
         self.config.write_text(
+            'REASONING_EFFORT_ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max")\n'
             f'MODEL_ROSTER_CLI_VERSION = {self.baseline["cli_version"]!r}\n'
             f'MODEL_REASONING_EFFORTS: dict[str, frozenset[str]] = '
             f'{ {k: frozenset(v) for k, v in self.baseline["roster"].items()}!r}\n'
@@ -252,6 +254,237 @@ class ModelInfo:
                 self.assertIn("sign in" if case == "authentication" else "authenticated pinned CLI", result.stderr)
                 self.assertEqual(result.stdout, "")
                 self.assertNotIn("credential-canary", result.stderr)
+
+    def repair(self, *args):
+        self.capture.fixture.write_text(json.dumps(self.capture.responses))
+        return subprocess.run(
+            [sys.executable, str(self.install / "scripts/audit.py"),
+             "repair", "--source", str(self.source), *args],
+            env={**self.capture.env, "PYTHONDONTWRITEBYTECODE": "1"},
+            cwd=self.root, capture_output=True, text=True, timeout=15,
+        )
+
+    def test_roster_only_plan_apply_and_repeat_preserve_unrelated_source_and_config(self):
+        self.baseline["roster"]["saved-1"] = ["low"]
+        self.baseline["unrelated"] = {"keep": True}
+        self.write_fallback()
+        self.adr.write_text(self.adr.read_text() +
+                            "\nRetain compatibility rows for saved Config, not entitlement.\n")
+        self.config.write_text(self.config.read_text() +
+                               '\n# existing local edit\nLOCAL_SETTING = "preserved"\n')
+        self.config.write_text(self.config.read_text().replace(
+            "'saved-1':", "\n    # saved local explanation\n    'saved-1':"))
+        self.capture.responses["sdk"]["models"][0]["supportedReasoningEfforts"] = ["low", "high"]
+        before = self.snapshot()
+        plan = self.repair()
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(json.loads(plan.stdout)["status"], "planned")
+        result = self.repair("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["status"], "repaired")
+        self.assertIsNone(report["config"])
+        self.assertEqual(report["retained_rows"], ["saved-1"])
+        changed = {path for path, data in self.snapshot().items() if before.get(path) != data}
+        self.assertEqual(changed, {
+            "git-loopy/conformance/model-roster.json",
+            "git-loopy/python/git_loopy/config.py",
+            "docs/adr/0019-roster-derived-from-the-pinned-harness.md",
+        })
+        fixture = json.loads(self.fixture.read_text())
+        self.assertEqual(fixture["roster"], {"beta-2": ["low", "high"], "saved-1": ["low"]})
+        self.assertEqual(fixture["unrelated"], {"keep": True})
+        self.assertIn('"unrelated": {"keep": true}', self.fixture.read_text())
+        self.assertEqual((fixture["schema_version"], fixture["contract_version"]), (5, "1.18"))
+        self.assertIn('# existing local edit\nLOCAL_SETTING = "preserved"', self.config.read_text())
+        self.assertIn("# saved local explanation", self.config.read_text())
+        audit = self.audit()
+        self.assertEqual(json.loads(audit.stdout)["status"], "clean", audit.stderr)
+        after = self.snapshot()
+        repeated = self.repair("--apply")
+        self.assertEqual(repeated.returncode, 0, repeated.stderr)
+        self.assertEqual(json.loads(repeated.stdout)["changes"], [])
+        self.assertEqual(self.snapshot(), after)
+        self.assertEqual(self.capture.capture_counts(), {"copilot-cli": 0, "sdk": 4})
+
+    def config_reader(self):
+        # Recorded public configcmd.run_get contract. A separate opt-in example
+        # below exercises the same command with the actual adjacent source.
+        (self.config.parent / "configcmd.py").write_text(
+            """import os, tomllib
+from pathlib import Path
+def run_get(key, *, repo_root, env, out, err):
+    if env.get('FIXTURE_READER_FAIL') and 'new-3' in (Path(__file__).parent / 'config.py').read_text():
+        return 1
+    global_ = Path(env['XDG_CONFIG_HOME']) / 'git-loopy/config.toml'
+    project = repo_root / 'git-loopy/config.toml' if repo_root else None
+    tables = [tomllib.loads(p.read_text()) if p and p.exists() else {} for p in (global_, project)]
+    if env.get('FIXTURE_AFTER_WRITE') and tables[1].get('model') == 'new-3':
+        with project.open('a') as target:
+            target.write('# concurrent Config edit\\n')
+    if key.startswith('task-type:'):
+        kind = key.split(':')[1]
+        pair, tier = {'model': 'beta-2', 'effort': 'none'}, 'built-in default'
+        for table, scope in zip(tables, ('global', 'project')):
+            if kind in table.get('routing', {}):
+                pair, tier = table['routing'][kind], scope
+        out(f"{pair['model']} @ {pair['effort']} ({tier})")
+    else:
+        value = env.get('GIT_LOOPY_' + key.upper())
+        if value is None:
+            value = next((t[key] for t in reversed(tables) if key in t), 'default')
+        out(str(value))
+    return 0
+"""
+        )
+        self.capture.env.update(
+            XDG_CONFIG_HOME=str(self.root / "xdg"),
+            NPM_CONFIG_REGISTRY="https://packagefeedproxy.microsoft.io/npm/",
+            UV_DEFAULT_INDEX="https://packagefeedproxy.microsoft.io/pypi/simple/",
+            PIP_INDEX_URL="https://packagefeedproxy.microsoft.io/pypi/simple/",
+        )
+        global_ = self.root / "xdg/git-loopy/config.toml"
+        global_.parent.mkdir(parents=True)
+        return global_
+
+    def test_one_config_scope_preserves_comments_policy_routes_and_explains_effective_override(self):
+        global_ = self.config_reader()
+        project = self.source / "git-loopy/config.toml"
+        initial = ('# local note\nmodel = "beta-2" # keep comment\nreasoning_effort = "none"\n'
+                   'context_tier = "default"\nroute_policy = "static"\n'
+                   '\n[routing]\nreview = { model = "beta-2", effort = "none" }\n'
+                   '\n[unrelated]\nkeep = true\ndate = 2026-01-02\n')
+        for scope in ("project", "global"):
+            with self.subTest(scope=scope):
+                project.write_text(initial)
+                global_.write_text(initial)
+                target, other = (project, global_) if scope == "project" else (global_, project)
+                target.chmod(0o640)
+                self.capture.env["GIT_LOOPY_REASONING_EFFORT"] = "none"
+                result = self.repair("--apply", "--scope", scope, "--project", str(self.source),
+                                     "--set", "reasoning_effort=high",
+                                     "--route", "implementation=beta-2,high")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["config"]["path"], str(target))
+                self.assertEqual(report["config"]["persisted"]["reasoning_effort"], "high")
+                self.assertEqual(report["config"]["effective"]["reasoning_effort"], "none")
+                self.assertIn("GIT_LOOPY_REASONING_EFFORT", report["config"]["overrides"])
+                self.assertEqual(other.read_text(), initial)
+                self.assertEqual(target.stat().st_mode & 0o777, 0o640)
+                self.assertIn('# local note\nmodel = "beta-2" # keep comment', target.read_text())
+                data = tomllib.loads(target.read_text())
+                self.assertEqual(data["route_policy"], "static")
+                self.assertEqual(data["routing"]["review"], {"model": "beta-2", "effort": "none"})
+                self.assertEqual(data["routing"]["implementation"], {"model": "beta-2", "effort": "high"})
+                self.assertTrue(data["unrelated"]["keep"])
+                self.assertEqual(str(data["unrelated"]["date"]), "2026-01-02")
+                before = target.read_bytes()
+                repeat = self.repair("--apply", "--scope", scope, "--project", str(self.source),
+                                     "--set", "reasoning_effort=high",
+                                     "--route", "implementation=beta-2,high")
+                self.assertEqual(repeat.returncode, 0, repeat.stderr)
+                self.assertEqual(json.loads(repeat.stdout)["changes"], [])
+                self.assertEqual(target.read_bytes(), before)
+
+    def test_scope_and_unsupported_values_gate_without_any_source_or_config_write(self):
+        global_ = self.config_reader()
+        global_.write_text('model = "beta-2"\nreasoning_effort = "none"\ncontext_tier = "default"\n')
+        (self.source / "git-loopy/config.toml").write_text(global_.read_text())
+        before, global_before = self.snapshot(), global_.read_bytes()
+        for arguments, reason in (
+            (("--set", "model=beta-2"), "scope"),
+            (("--scope", "project", "--project", str(self.source), "--set", "model=unknown"), "model"),
+            (("--scope", "project", "--project", str(self.source), "--set", "reasoning_effort=low"), "effort"),
+        ):
+            with self.subTest(arguments=arguments):
+                result = self.repair("--apply", *arguments)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(reason, result.stderr)
+                self.assertEqual(self.snapshot(), before)
+                self.assertEqual(global_.read_bytes(), global_before)
+
+    def test_failed_repair_verification_rolls_back_without_config_write(self):
+        global_ = self.config_reader()
+        global_.write_text('model = "beta-2"\nreasoning_effort = "none"\ncontext_tier = "default"\n')
+        (self.source / "git-loopy/config.toml").write_text(global_.read_text())
+        self.capture.responses["sdk"]["models"].append(inventory.InventoryCommand.model("new-3"))
+        self.capture.env["FIXTURE_READER_FAIL"] = "1"
+        before = self.snapshot()
+        result = self.repair("--apply", "--scope", "project", "--project", str(self.source),
+                             "--set", "model=new-3")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("restored this run", result.stderr)
+        self.assertIn("Config not written", result.stderr)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_concurrent_source_edit_during_capture_is_preserved_and_prevents_all_writes(self):
+        client = self.root / "copilot/__init__.py"
+        client.write_text(client.read_text().replace(
+            "data = self.record(method)",
+            "data = self.record(method)\n"
+            "        if method == 'models.list':\n"
+            f"            with Path({str(self.config)!r}).open('a') as target:\n"
+            "                target.write('\\n# concurrent human edit\\n')"))
+        before = self.snapshot()
+        result = self.repair("--apply")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("concurrent edit", result.stderr)
+        after = self.snapshot()
+        self.assertEqual(after.pop("git-loopy/python/git_loopy/config.py"),
+                         before.pop("git-loopy/python/git_loopy/config.py") +
+                         b"\n# concurrent human edit\n")
+        self.assertEqual(after, before)
+
+    def test_concurrent_config_edit_during_final_readback_is_reported_as_partial_not_overwritten(self):
+        global_ = self.config_reader()
+        global_.write_text('model = "beta-2"\nreasoning_effort = "none"\ncontext_tier = "default"\n')
+        project = self.source / "git-loopy/config.toml"
+        project.write_text(global_.read_text())
+        self.capture.responses["sdk"]["models"].append(inventory.InventoryCommand.model("new-3"))
+        self.capture.env["FIXTURE_AFTER_WRITE"] = "1"
+        source_before = self.fixture.read_bytes()
+        result = self.repair("--apply", "--scope", "project", "--project", str(self.source),
+                             "--set", "model=new-3")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("remaining partial state", result.stderr)
+        self.assertIn(str(project), result.stderr)
+        self.assertIn("# concurrent Config edit", project.read_text())
+        self.assertEqual(self.fixture.read_bytes(), source_before)
+
+    @unittest.skipUnless(os.environ.get("MODEL_ROSTER_REAL_SOURCE"), "optional read-only adjacent-source contract")
+    def test_actual_source_reader_observes_repaired_roster_and_scope_override(self):
+        actual = Path(os.environ["MODEL_ROSTER_REAL_SOURCE"])
+        shutil.copytree(actual / "git-loopy/python/git_loopy", self.config.parent,
+                        dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy2(actual / "git-loopy/conformance/model-roster.json", self.fixture)
+        shutil.copy2(actual / "docs/adr/0019-roster-derived-from-the-pinned-harness.md", self.adr)
+        self.capture.env["XDG_CONFIG_HOME"] = str(self.root / "xdg")
+        self.capture.env["GIT_LOOPY_REASONING_EFFORT"] = "none"
+        project = self.source / "git-loopy/config.toml"
+        global_ = self.root / "xdg/git-loopy/config.toml"
+        global_.parent.mkdir(parents=True)
+        initial = ('model = "beta-2"\nreasoning_effort = "none"\n'
+                   'context_tier = "default"\nroute_policy = "static"\n')
+        for scope in ("project", "global"):
+            with self.subTest(scope=scope):
+                project.write_text(initial)
+                global_.write_text(initial)
+                arguments = ("--apply", "--scope", scope, "--project", str(self.source),
+                             "--set", "reasoning_effort=high", "--route", "implementation=beta-2,high")
+                result = self.repair(*arguments)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["config"]["persisted"]["reasoning_effort"], "high")
+                self.assertEqual(report["config"]["effective"]["reasoning_effort"], "none")
+                self.assertIn("routing suppressed run-wide",
+                              report["config"]["effective"]["task-type:implementation"])
+                other = global_ if scope == "project" else project
+                self.assertEqual(other.read_text(), initial)
+                repeated = self.repair(*arguments)
+                self.assertEqual(repeated.returncode, 0, repeated.stderr)
+                self.assertEqual(json.loads(repeated.stdout)["changes"], [])
 
 
 if __name__ == "__main__":
