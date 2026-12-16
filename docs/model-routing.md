@@ -62,7 +62,42 @@ suite in `scripts/validate-skills.sh`. It installs the skill alone, uses recorde
 external observations in disposable targets, and asserts private artifacts,
 actionable failures and exact unchanged managed bytes.
 
-Add reviewer-setup examples to this same script when that operation is added;
-its validation registration already exists. Shared copies are checked by
+Reviewer setup examples use a private terminal, isolated configuration and a
+fake HTTPS transport. They exercise first use, legacy settings, rotation,
+consent, cancellation, invalid inputs, failed samples, concurrent edits and
+zero-cost status. Shared copies are checked by
 `python3 scripts/sync-model-inventory.py --check`. No live account, paid request
 or package download belongs in these examples.
+
+## Optional reviewer setup
+
+```text
+/model-routing setup
+```
+
+Setup ends after configuring the optional Microsoft-Decision-1.1 reviewer.
+It performs no inventory, ranking, profile review, routing or projection.
+The agent directs you to your own private interactive terminal:
+
+```sh
+python3 "<installed-model-routing>/scripts/reviewer.py" setup
+python3 "<installed-model-routing>/scripts/reviewer.py" status
+```
+
+Enter the resource endpoint, deployment and hidden API key only at the terminal
+prompts, never in chat or command arguments. Setup explains one **billable
+synthetic sample** and requires explicit confirmation before sending it.
+Cancellation, invalid input, a failed sample or a detected concurrent edit
+does not replace prior working settings. Successful rotation preserves
+unrelated entries.
+
+For compatibility, settings remain in
+`${XDG_CONFIG_HOME:-~/.config}/git-loopy/model-fit/.env` outside Git, with
+directory mode `0700` and file mode `0600`. Existing local settings work without
+the old skill; a clean install bundles all required setup code. Status validates
+only local readiness: it makes no network call, displays no settings values,
+changes nothing and costs nothing. Ordinary research is still independent of
+reviewer setup.
+
+Only the reviewer branch loads the [private setup guide](../skills/model-routing/references/reviewer-setup.md).
+Setup authorizes neither a later paid review nor calibration or application.
