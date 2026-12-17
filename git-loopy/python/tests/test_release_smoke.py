@@ -12,13 +12,16 @@ refusals, limits and readback without being the live proof itself.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 from typing import Any
 
@@ -768,6 +771,142 @@ def test_installation_and_wizard_cancellation_need_no_smoke_inputs(
     assert reached and code == 1
     assert "git-loopy init cancelled" in output
     assert not (Path(installed.env["XDG_CONFIG_HOME"]) / "git-loopy" / "config.toml").exists()
+
+
+@pytest.mark.parametrize("group_state", [
+    "absent", "zombie", "live", "unknown", "present", "probe-error",
+    "bad-snapshot", "invalid-state", "empty-snapshot", "failed-snapshot", "stderr-snapshot",
+    "timed-out-snapshot", "unavailable-snapshot", "non-darwin", "other-error", "other-permission",
+])
+def test_cancel_in_pty_verifies_a_denied_cleanup_and_closes_the_terminal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, group_state: str,
+) -> None:
+    import pty
+
+    real_fork, real_waitpid = pty.fork, os.waitpid
+    real_sleep = time.sleep
+    owned: list[tuple[int, int]] = []
+    signals: list[int] = []
+    snapshots: list[list[str]] = []
+    descriptor_closed = False
+    failure = OSError(
+        errno.EINVAL if group_state == "other-error"
+        else errno.EACCES if group_state == "other-permission" else errno.EPERM,
+        "recorded cleanup failure",
+    )
+
+    def fork() -> tuple[int, int]:
+        pid, descriptor = real_fork()
+        if pid:
+            owned.append((pid, descriptor))
+        return pid, descriptor
+
+    def killpg(group: int, sig: int) -> None:
+        assert group == owned[0][0]
+        signals.append(sig)
+        if sig == signal.SIGKILL:
+            with pytest.raises(OSError) as closed:
+                os.fstat(owned[0][1])
+            assert closed.value.errno == errno.EBADF
+            # Replay Darwin's cleanup errno after the real wizard was reaped.
+            with pytest.raises(ChildProcessError):
+                real_waitpid(group, os.WNOHANG)
+            raise failure
+        assert sig == 0
+        if group_state == "present":
+            return
+        if group_state == "unknown":
+            raise PermissionError(errno.EPERM, "group state still unknown")
+        if group_state == "probe-error":
+            raise OSError(errno.EINVAL, "group inspection failed")
+        raise ProcessLookupError(errno.ESRCH, "group no longer exists")
+
+    def snapshot(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        snapshots.append(command)
+        assert command == ["/bin/ps", "-A", "-o", "pgid=,state="]
+        assert kwargs["env"] == {"LC_ALL": "C"}
+        assert kwargs["capture_output"] and kwargs["text"]
+        assert 0 < kwargs["timeout"] <= 1
+        if group_state == "timed-out-snapshot":
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        if group_state == "unavailable-snapshot":
+            raise FileNotFoundError(errno.ENOENT, "/bin/ps unavailable")
+        output = "1 S\n"
+        if group_state in ("zombie", "live"):
+            output += f"{owned[0][0]} {'Z' if group_state == 'zombie' else 'S'}\n"
+        elif group_state == "bad-snapshot":
+            output = "unparseable\n"
+        elif group_state == "invalid-state":
+            output = f"{owned[0][0]} Zbogus\n"
+        elif group_state == "empty-snapshot":
+            output = ""
+        return subprocess.CompletedProcess(
+            command, 1 if group_state == "failed-snapshot" else 0,
+            output, "inspection warning" if group_state == "stderr-snapshot" else "",
+        )
+
+    def sleep(seconds: float) -> None:
+        assert not signals, "PTY group cleanup must not sleep"
+        real_sleep(seconds)
+
+    monkeypatch.setattr(pty, "fork", fork)
+    monkeypatch.setattr(os, "killpg", killpg)
+    monkeypatch.setattr(time, "sleep", sleep)
+    monkeypatch.setattr(subprocess, "run", snapshot)
+    monkeypatch.setattr(sys, "platform", "linux" if group_state == "non-darwin" else "darwin")
+    wizard = (
+        "import sys\n"
+        "try:\n"
+        " sys.stdout.write('\\x1b[?1049h');sys.stdout.flush()\n"
+        " sys.stdin.read(1)\n"
+        "except KeyboardInterrupt:pass\n"
+    )
+    try:
+        if group_state in ("absent", "zombie"):
+            code, _, reached = release_smoke.cancel_in_pty(
+                Path(sys.executable), ["-B", "-c", wizard],
+                cwd=tmp_path, env=dict(os.environ), timeout=2, settle=0,
+            )
+            assert code == 0 and reached
+        else:
+            with pytest.raises(OSError) as caught:
+                release_smoke.cancel_in_pty(
+                    Path(sys.executable), ["-B", "-c", wizard],
+                    cwd=tmp_path, env=dict(os.environ), timeout=2, settle=0,
+                )
+            assert caught.value is failure
+        with pytest.raises(OSError) as closed:
+            os.fstat(owned[0][1])
+        assert closed.value.errno == errno.EBADF
+        descriptor_closed = True
+        probed = group_state in ("absent", "zombie", "unknown", "present", "probe-error")
+        assert signals == [signal.SIGKILL, *([0] if probed else [])]
+        assert len(snapshots) == (
+            0 if group_state in ("non-darwin", "other-error", "other-permission") else 1
+        )
+    finally:
+        if owned and not descriptor_closed:
+            try:
+                os.close(owned[0][1])
+            except OSError:
+                pass
+
+
+@pytest.mark.parametrize(("platform", "reaped", "remaining"), [
+    ("linux", True, 1), ("darwin", False, 1), ("darwin", True, 0),
+])
+def test_pty_group_inspection_requires_darwin_a_reaped_leader_and_remaining_time(
+    monkeypatch: pytest.MonkeyPatch, platform: str, reaped: bool, remaining: float,
+) -> None:
+    def forbidden(*args: Any, **kwargs: Any) -> None:
+        pytest.fail("unverified cleanup must not inspect or signal a group")
+
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(subprocess, "run", forbidden)
+    monkeypatch.setattr(os, "killpg", forbidden)
+    assert not release_smoke._pty_group_disappeared(
+        123, leader_reaped=reaped, deadline=time.monotonic() + remaining,
+    )
 
 
 def test_the_smoke_is_a_module_entry_point() -> None:

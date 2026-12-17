@@ -392,6 +392,14 @@ index rather than selecting a public fallback. The observations have fixed
 timeouts (installation 900 seconds, version and inventory 60 each, terminal
 setup 180, saved setup 300); no smoke limits are needed.
 
+On macOS, a cancelled terminal's exiting process group can briefly report
+`EPERM`. After reaping the terminal leader, cleanup inspects group IDs and
+states once through `/bin/ps`, within one second and the existing terminal
+deadline. It rejects live group members or uncertain inspection, and still
+requires one non-signalling check to confirm `ESRCH`. The snapshot reads no
+process arguments or environment. There is no polling or repeated `SIGKILL`;
+the terminal descriptor closes before group cleanup, even when cleanup fails.
+
 The verdict vocabulary and exit codes match the Release smoke: `passed` (0),
 `failed` (1), `blocked` (2), `inconclusive` (3). A candidate defect fails;
 unavailable services, including an unreachable pinned Skill catalog during
