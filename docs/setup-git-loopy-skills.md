@@ -170,6 +170,9 @@ using `CHAIN_PYTHON` (Python 3.9 or newer, standard library only). They share th
 ledger lock and pending-transaction rollback with the remaining Bash commands.
 Cleanup failures retain the worktree without preventing slot release; an
 interrupted owner-record write releases its newly created ledger lock.
+Both commands handle SIGINT and SIGTERM from repository discovery through result
+output with exit status 130. Ownership updates and cleanup defer these signals
+until marker restoration, temporary-file cleanup and lock release can finish.
 
 After recovery, the sweep lists worktrees again. An open ledger row or a pending
 transaction record makes a worktree `ledger-owned`, including another spelling

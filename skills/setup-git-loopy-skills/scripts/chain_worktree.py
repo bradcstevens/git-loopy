@@ -7,7 +7,7 @@ import subprocess
 import sys
 from typing import Optional, Tuple
 
-from chain_ledger import repository_root
+from chain_ledger import defer_interrupts, repository_root
 
 
 def remove_worktree(worktree: str, force: bool = False, branch: Optional[str] = None) -> bool:
@@ -56,8 +56,9 @@ def remove_worktree(worktree: str, force: bool = False, branch: Optional[str] = 
             command.append("--force")
         removed = subprocess.run([*command, worktree]).returncode == 0
     finally:
-        if not removed and marker_removed and backup is not None and os.path.isdir(worktree):
-            restore_marker(marker, backup)
+        with defer_interrupts():
+            if not removed and marker_removed and backup is not None and os.path.isdir(worktree):
+                restore_marker(marker, backup)
     return removed
 
 

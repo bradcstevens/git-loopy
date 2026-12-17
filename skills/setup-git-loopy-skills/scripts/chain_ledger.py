@@ -191,21 +191,27 @@ def try_acquire_lock(lock_dir: str) -> bool:
         stale_after = -1
     if not recovery_guard("recovery-acquire", lock_dir, os.getpid(), start, stale_after):
         return False
+    created = False
     try:
         try:
-            os.mkdir(lock_dir)
-        except FileExistsError:
-            if lock_is_stale(lock_dir):
-                reclaim(lock_dir)
-            return False
-        try:
+            try:
+                with defer_interrupts():
+                    os.mkdir(lock_dir)
+                    created = True
+            except FileExistsError:
+                if lock_is_stale(lock_dir):
+                    reclaim(lock_dir)
+                return False
             write_owner(lock_dir)
-        except (OSError, subprocess.CalledProcessError, SystemExit, KeyboardInterrupt):
-            release_lock(lock_dir)
-            raise
-        return True
-    finally:
-        recovery_guard("recovery-release", lock_dir, os.getpid(), start, stale_after)
+            return True
+        finally:
+            with defer_interrupts():
+                recovery_guard("recovery-release", lock_dir, os.getpid(), start, stale_after)
+    except (OSError, subprocess.CalledProcessError, SystemExit, KeyboardInterrupt):
+        if created:
+            with defer_interrupts():
+                release_lock(lock_dir)
+        raise
 
 
 def acquire_lock(lock_dir: str, timeout: Optional[float] = 1) -> bool:
@@ -243,23 +249,27 @@ def load_ledger(ledger_path: str, missing_ok: bool = True) -> list:
 
 
 @contextmanager
+def defer_interrupts():
+    """Deliver graceful interrupts after ownership updates or cleanup finish."""
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
+@contextmanager
 def locked_ledger(ledger_path: str):
     lock_dir = ledger_path + ".lock"
     os.makedirs(os.path.dirname(ledger_path) or ".", exist_ok=True)
     acquired = False
-
-    def interrupted(signum, frame):
-        raise SystemExit(130)
-
-    handlers = {sig: signal.signal(sig, interrupted) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
         acquired = acquire_lock(lock_dir, timeout=None)
         yield
     finally:
-        if acquired:
-            release_lock(lock_dir)
-        for sig, handler in handlers.items():
-            signal.signal(sig, handler)
+        with defer_interrupts():
+            if acquired:
+                release_lock(lock_dir)
 
 
 @contextmanager
@@ -277,11 +287,12 @@ def ledger_rewrite(ledger_path: str, rows: list):
         yield
         os.replace(replacement, ledger_path)
     finally:
-        if replacement is not None:
-            try:
-                os.unlink(replacement)
-            except FileNotFoundError:
-                pass
+        with defer_interrupts():
+            if replacement is not None:
+                try:
+                    os.unlink(replacement)
+                except FileNotFoundError:
+                    pass
 
 
 def write_ledger(ledger_path: str, rows: list) -> bool:

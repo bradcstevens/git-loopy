@@ -119,6 +119,13 @@ def main():
     if sys.argv[1:] == ["--usage"]:
         return usage()
     if sys.argv[1:2] in (["complete"], ["recover"]):
+        import signal
+
+        def interrupted(signum, frame):
+            raise SystemExit(130)
+
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, interrupted)
         return completion_command(sys.argv[1], sys.argv[2:])
     if sys.argv[1:] == ["reenter"]:
         from chain_reenter import main as reenter

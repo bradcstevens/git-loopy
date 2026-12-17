@@ -632,6 +632,93 @@ elif ready.exists() and not retry_ready.exists():
                     self.assertFalse(Path(str(self.ledger) + ".lock.recovery").exists())
         self.assertEqual(self.chain("complete", payload=payload).returncode, 0)
 
+    def interrupt_at_checkpoint(self, child, ready, release, interrupt):
+        self.addCleanup(release.touch)
+        self.wait_for(ready.exists, child)
+        child.send_signal(interrupt)
+        try:
+            child.wait(timeout=0.25)
+        except subprocess.TimeoutExpired:
+            pass
+        finally:
+            release.touch()
+        output, error = child.communicate(timeout=10)
+        status = child.returncode
+        if status < 0:
+            status = 128 - status
+        self.assertEqual(status, 130, output + error)
+        self.assertNotIn("Traceback", error)
+
+    def test_command_signals_cover_default_ledger_discovery(self):
+        payload = self.completion_fixture()
+        before = self.ledger.read_bytes()
+        commands = self.root / "discovery-bin"
+        commands.mkdir()
+        ready, release = self.root / "discovery-ready", self.root / "discovery-release"
+        wrapper = commands / "git"
+        wrapper.write_text(
+            "#!" + sys.executable + "\n"
+            "import os\nfrom pathlib import Path\nimport sys\nimport time\n"
+            "args = sys.argv[1:]\n"
+            "if any(args[i:i+2] == ['worktree', 'list'] for i in range(len(args))):\n"
+            f"    Path({str(ready)!r}).touch()\n"
+            f"    while not Path({str(release)!r}).exists():\n"
+            "        time.sleep(0.01)\n"
+            f"os.execv({shutil.which('git')!r}, ['git', *args])\n"
+        )
+        wrapper.chmod(0o755)
+        for args in (("complete",), ("recover", "--stale-after-seconds", "300")):
+            for interrupt in (signal.SIGINT, signal.SIGTERM):
+                with self.subTest(command=args[0], signal=interrupt):
+                    ready.unlink(missing_ok=True)
+                    release.unlink(missing_ok=True)
+                    child = self.start_chain(
+                        *args, payload=payload, CHAIN_LEDGER="",
+                        PATH=str(commands) + os.pathsep + self.env["PATH"],
+                    )
+                    self.interrupt_at_checkpoint(child, ready, release, interrupt)
+                    self.assertEqual(self.ledger.read_bytes(), before)
+                    self.assertFalse(Path(str(self.ledger) + ".lock").exists())
+                    self.assertFalse(list(self.ledger.parent.glob(".subagents.*")))
+
+    def test_command_signals_finish_ledger_lock_cleanup(self):
+        payload = self.completion_fixture()
+        schedule = self.root / "cleanup-schedule"
+        schedule.mkdir()
+        ready, release = self.root / "cleanup-ready", self.root / "cleanup-release"
+        lock = Path(str(self.ledger) + ".lock")
+        (schedule / "sitecustomize.py").write_text(
+            "import os\nfrom pathlib import Path\nimport time\n"
+            "original_rmdir = os.rmdir\n"
+            "def scheduled_rmdir(path, *args, **kwargs):\n"
+            f"    if os.fspath(path) == {str(lock)!r}:\n"
+            f"        Path({str(ready)!r}).touch()\n"
+            f"        while not Path({str(release)!r}).exists():\n"
+            "            time.sleep(0.01)\n"
+            "    return original_rmdir(path, *args, **kwargs)\n"
+            "os.rmdir = scheduled_rmdir\n"
+        )
+        for args in (("complete",), ("recover", "--stale-after-seconds", "300")):
+            for interrupt in (signal.SIGINT, signal.SIGTERM):
+                with self.subTest(command=args[0], signal=interrupt):
+                    ready.unlink(missing_ok=True)
+                    release.unlink(missing_ok=True)
+                    child = self.start_chain(
+                        *args, payload=payload, PYTHONPATH=str(schedule),
+                    )
+                    try:
+                        self.interrupt_at_checkpoint(child, ready, release, interrupt)
+                        self.assertFalse(lock.exists())
+                        self.assertFalse(Path(str(lock) + ".recovery").exists())
+                        self.assertFalse(list(self.ledger.parent.glob(".subagents.*")))
+                    finally:
+                        release.touch()
+                        if child.poll() is None:
+                            child.terminate()
+                        child.communicate(timeout=10)
+                        if lock.exists():
+                            shutil.rmtree(lock)
+
 
 if __name__ == "__main__":
     unittest.main()
