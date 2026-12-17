@@ -204,6 +204,12 @@ This prevents a stale reader from removing a successor's recovery lock.
 This additional on-disk bookkeeping is an ADR-0010 safety amendment; existing
 ledger and owner formats remain unchanged. Both Bash and Python writers use the
 guard, with nonblocking acquisition preserving the hook's `ledger-busy` deadline.
+Release is also nonblocking: a busy guard leaves the recovery owner marker intact
+rather than waiting or deleting without serialization. The same owner can reuse
+that marker on a retry when its PID and valid start timestamp match exactly;
+other writers retain the normal liveness and stale-owner checks.
+Concurrent callers must reap exited children: a zombie still appears live to
+those checks and can keep its deferred recovery marker until reaped.
 Do not mix older runtime copies that lack this guard with updated writers on one
 ledger. The guard requires local POSIX advisory-lock semantics.
 

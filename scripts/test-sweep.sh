@@ -1209,28 +1209,23 @@ class SweepCLI(unittest.TestCase):
         lock.mkdir()
         (lock / "pid").write_text(f"{os.getpid()}\t{self.process_start(os.getpid())}\n")
         waiting = self.root / "waiting-for-ledger"
-        runner = self.root / "contended-sweep.py"
-        runner.write_text(
-            "from pathlib import Path\nimport sys\n"
-            f"sys.path.insert(0, {str(Path(os.environ['SWEEP']).parent)!r})\n"
-            "import chain_ledger\nimport sweep\n"
-            "original = chain_ledger.try_acquire_lock\n"
-            "def scheduled(directory):\n"
-            "    acquired = original(directory)\n"
-            "    if not acquired:\n"
-            f"        Path({str(waiting)!r}).touch()\n"
-            "    return acquired\n"
-            "chain_ledger.try_acquire_lock = scheduled\n"
-            "sys.exit(sweep.main())\n"
-        )
+        ps = self.stub_command("ps", f"""
+import os
+from pathlib import Path
+import sys
+if sys.argv[1:] == ["-o", "lstart=", "-p", {str(os.getpid())!r}]:
+    Path({str(waiting)!r}).touch()
+os.execv({shutil.which("ps")!r}, ["ps", *sys.argv[1:]])
+""", shebang=sys.executable)
         failed = self.root / "fail-final-lsof"
         lsof = self.stub_command("lsof", (
             f'if [ -e "{failed}" ]; then echo "scheduled inspection failure" >&2; exit 1; fi\n'
             f'exec "{shutil.which("lsof")}" "$@"'
         ))
         process = subprocess.Popen(
-            [sys.executable, str(runner), "--repo", str(self.repo), "--remove",
-             "--ledger", str(ledger)], cwd=self.root, env=self.stub_github(path=[str(lsof)]),
+            ["bash", os.environ["SWEEP"], "--repo", str(self.repo), "--remove",
+             "--ledger", str(ledger)], cwd=self.root,
+            env=self.stub_github(path=[str(ps), str(lsof)]),
             text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
         )
         try:
@@ -1346,22 +1341,24 @@ class SweepCLI(unittest.TestCase):
         ledger.write_text("")
         writer, environment = self.in_place_writer(worktree, ledger)
         checkpoint, proceed = self.root / "checked", self.root / "remove"
-        runner = self.root / "scheduled-sweep.py"
-        runner.write_text(
-            "from pathlib import Path\nimport sys\nimport time\n"
-            f"sys.path.insert(0, {str(Path(os.environ['SWEEP']).parent)!r})\n"
-            "import sweep\n"
-            "original = sweep.changes_since_judged\n"
-            "def scheduled(*args):\n"
-            "    result = original(*args)\n"
-            f"    if args[1]['path'] == {str(worktree)!r}:\n"
-            f"        Path({str(checkpoint)!r}).touch()\n"
-            f"        while not Path({str(proceed)!r}).exists():\n"
-            "            time.sleep(0.01)\n"
-            "    return result\n"
-            "sweep.changes_since_judged = scheduled\n"
-            "sys.exit(sweep.main())\n"
-        )
+        lookups = self.root / "safety-ref-lookups"
+        git = self.stub_command("git", f"""
+import os
+from pathlib import Path
+import sys
+import time
+arguments = sys.argv[1:]
+if arguments[-5:] == [
+        "for-each-ref", "--count=1", "refs/worktree/", "refs/bisect/", "refs/rewritten/"]:
+    count_file = Path({str(lookups)!r})
+    count = int(count_file.read_text()) + 1 if count_file.exists() else 1
+    count_file.write_text(str(count))
+    if count == 2:
+        Path({str(checkpoint)!r}).touch()
+        while not Path({str(proceed)!r}).exists():
+            time.sleep(0.01)
+os.execv({shutil.which("git")!r}, ["git", *arguments])
+""", shebang=sys.executable)
         blocked = self.root / "writer-blocked"
         mkdir = self.stub_command("mkdir", f"""
 import subprocess
@@ -1390,8 +1387,9 @@ sys.exit(result.returncode)
 
         try:
             sweep = subprocess.Popen(
-                [sys.executable, str(runner), "--repo", str(self.repo), "--remove",
-                 "--ledger", str(ledger)], cwd=self.root, env=self.stub_github(),
+                ["bash", os.environ["SWEEP"], "--repo", str(self.repo), "--remove",
+                 "--ledger", str(ledger)], cwd=self.root,
+                env=self.stub_github(path=[str(git)]),
                 text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 start_new_session=True,
             )

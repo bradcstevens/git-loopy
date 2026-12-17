@@ -2,6 +2,7 @@
 """Schedule concurrent recoverers across a ledger-lock ownership handoff."""
 
 import fcntl
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -257,9 +258,15 @@ os.kill = scheduled_kill
                 if not (fixture / "contender-writing").exists():
                     (fixture / "finish-contender").touch()
                 (fixture / "check-owner").touch()
-                reclaimer_output, reclaimer_error = reclaimer.communicate(timeout=10)
-                (fixture / "finish-contender").touch()
-                contender_output, contender_error = contender.communicate(timeout=10)
+                # Reap either exited owner even while the other waits on its marker.
+                with ThreadPoolExecutor(max_workers=2) as waiters:
+                    reclaimer_done = waiters.submit(reclaimer.communicate, timeout=10)
+                    contender_done = waiters.submit(contender.communicate, timeout=10)
+                    try:
+                        reclaimer_output, reclaimer_error = reclaimer_done.result()
+                    finally:
+                        (fixture / "finish-contender").touch()
+                    contender_output, contender_error = contender_done.result()
                 self.assertEqual(reclaimer.returncode, 0, reclaimer_error)
                 self.assertEqual(contender.returncode, 0, contender_error)
                 results = [json.loads(reclaimer_output), json.loads(contender_output)]

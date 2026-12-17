@@ -149,11 +149,8 @@ def recovery_guard(command, directory, pid, start, stale_after_seconds):
     owner = f"{pid}\t{start}\n"
     # Never unlink the guard: every contender must lock the same inode.
     with open(str(recovery) + ".guard", "a") as guard:
-        operation = fcntl.LOCK_EX
-        if command == "recovery-acquire":
-            operation |= fcntl.LOCK_NB
         try:
-            fcntl.flock(guard, operation)
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return False
         if command == "recovery-release":
@@ -163,6 +160,15 @@ def recovery_guard(command, directory, pid, start, stale_after_seconds):
             except FileNotFoundError:
                 return not recovery.exists()
         elif recovery.exists():
+            try:
+                # A busy release can leave this same live owner's marker behind.
+                if (
+                    (recovery / "pid").read_text() == owner
+                    and parse_process_start(start) is not None
+                ):
+                    return True
+            except FileNotFoundError:
+                pass
             if not claim_is_stale(str(recovery), stale_after_seconds):
                 return False
         if recovery.exists():

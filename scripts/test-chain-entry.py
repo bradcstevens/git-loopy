@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -226,6 +227,117 @@ class ChainEntryTests(unittest.TestCase):
             fcntl.flock(descriptor, fcntl.LOCK_EX)
             self.assertEqual(self.reenter()["reason"], "ledger-busy")
         self.assertNotIn("route_attempts", self.rows()[0])
+
+    def wait_for_checkpoint(self, checkpoint, process):
+        deadline = time.monotonic() + 5
+        while not checkpoint.exists():
+            if process.poll() is not None:
+                output, error = process.communicate()
+                self.fail("hook exited before checkpoint: " + error + output)
+            if time.monotonic() >= deadline:
+                self.fail("hook did not reach " + checkpoint.name)
+            time.sleep(0.01)
+
+    def scheduled_hook(self, script):
+        commands = self.root / "scheduled-bin"
+        commands.mkdir()
+        ps = commands / "ps"
+        ps.write_text(
+            "#!" + sys.executable + "\n"
+            "import os\nfrom pathlib import Path\nimport sys\nimport time\n"
+            + script + "\n"
+            + f"os.execv({shutil.which('ps')!r}, ['ps', *sys.argv[1:]])\n"
+        )
+        ps.chmod(0o755)
+        payload = self.root / "payload.json"
+        payload.write_text(json.dumps({"cwd": str(self.root)}))
+        with payload.open() as source:
+            process = subprocess.Popen(
+                [str(CHAIN), "reenter"], cwd=self.root, stdin=source,
+                env={**self.env, "PATH": str(commands) + os.pathsep + self.env["PATH"]},
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+
+        def stop():
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGTERM)
+            process.communicate(timeout=10)
+
+        self.addCleanup(stop)
+        return process
+
+    def test_recovery_release_is_bounded_while_a_contender_holds_the_guard(self):
+        self.write_rows([{"target": "issue-done", "finish_time": "2026-10-12T00:00:00Z"}])
+        lock = Path(str(self.ledger) + ".lock")
+        recovery = Path(str(lock) + ".recovery")
+        ready, proceed = self.root / "owner-ready", self.root / "publish-owner"
+        process = self.scheduled_hook(f"""
+lock = Path({str(lock)!r})
+if lock.is_dir() and not (lock / "pid").exists():
+    Path({str(ready)!r}).touch()
+    while not Path({str(proceed)!r}).exists():
+        time.sleep(0.01)
+""")
+        self.wait_for_checkpoint(ready, process)
+        owner = (recovery / "pid").read_bytes()
+        guard = Path(str(recovery) + ".guard")
+        with guard.open("a") as descriptor:
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            proceed.touch()
+            try:
+                output, error = process.communicate(timeout=4)
+            except subprocess.TimeoutExpired:
+                self.fail("reenter blocked while releasing recovery ownership")
+            self.assertEqual(process.returncode, 0, error)
+            self.assertEqual(json.loads(output)["targets"], ["issue-done"])
+            self.assertFalse(lock.exists())
+            self.assertEqual((recovery / "pid").read_bytes(), owner)
+        self.assertEqual(self.rows()[0]["route_attempts"], 1)
+        self.assertEqual(self.reenter()["targets"], ["issue-done"])
+        self.assertFalse(recovery.exists())
+        self.assertFalse(lock.exists())
+
+    def test_reenter_can_reuse_its_deferred_recovery_ownership(self):
+        self.write_rows([{"target": "issue-done", "finish_time": "2026-10-12T00:00:00Z"}])
+        lock = Path(str(self.ledger) + ".lock")
+        recovery = Path(str(lock) + ".recovery")
+        lock.mkdir()
+        start = subprocess.check_output(
+            ["ps", "-o", "lstart=", "-p", str(os.getpid())],
+            text=True, env={**self.env, "TZ": "UTC"},
+        ).strip()
+        (lock / "pid").write_text(f"{os.getpid()}\t{start}\n")
+        ready, proceed = self.root / "owner-ready", self.root / "retry"
+        retry_ready, resume = self.root / "retry-ready", self.root / "resume"
+        process = self.scheduled_hook(f"""
+ready, proceed = Path({str(ready)!r}), Path({str(proceed)!r})
+retry_ready, resume = Path({str(retry_ready)!r}), Path({str(resume)!r})
+if sys.argv[1:] == ["-o", "lstart=", "-p", {str(os.getpid())!r}]:
+    ready.touch()
+    while not proceed.exists():
+        time.sleep(0.01)
+elif ready.exists() and not retry_ready.exists():
+    retry_ready.touch()
+    while not resume.exists():
+        time.sleep(0.01)
+""")
+        self.wait_for_checkpoint(ready, process)
+        owner = (recovery / "pid").read_bytes()
+        with Path(str(recovery) + ".guard").open("a") as descriptor:
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            proceed.touch()
+            self.wait_for_checkpoint(retry_ready, process)
+            self.assertEqual((recovery / "pid").read_bytes(), owner)
+            (lock / "pid").unlink()
+            lock.rmdir()
+        resume.touch()
+        output, error = process.communicate(timeout=4)
+        self.assertEqual(process.returncode, 0, error)
+        self.assertEqual(json.loads(output).get("targets"), ["issue-done"], output)
+        self.assertEqual(self.rows()[0]["route_attempts"], 1)
+        self.assertFalse(recovery.exists())
+        self.assertFalse(lock.exists())
 
     def test_bash_reservation_and_reenter_share_the_non_utc_ledger_lock(self):
         self.write_rows([{"target": "issue-done", "finish_time": "2026-10-12T00:00:00Z"}])
