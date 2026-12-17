@@ -571,9 +571,27 @@ def judge(repo, path):
         kernel_paths[row["path"]] = kernel_spelling(pwd, row)
     if row["errors"]:
         raise RuntimeError("; ".join(row["errors"]))
-    row["_record_refusals"] = record_refusals(root, row, worktree_records(common), main_path, common)
-    reasons = unique_work(row, rows, main_path, common)
-    if holders([row], kernel_paths)[row["path"]]:
+    holder_pids = holders([row], kernel_paths)[row["path"]]
+    # Recovery already holds the ledger lock. Refresh after the slow listing,
+    # without relocking or mistaking its own open reservation for a refusal.
+    listing = registrations(root)
+    fresh = next((other for other in listing if other["_registered"] == row["_registered"]), None)
+    if (
+        fresh is None or fresh["path"] != row["path"]
+        or as_registered(listing)(os.path.realpath(path)) != row["path"]
+    ):
+        return ["registration-changed"]
+    inspect_checkout(fresh, common)
+    if fresh["exists"] is not None and fresh["exists"] != row["exists"]:
+        return ["reappeared" if fresh["exists"] else "registration-changed"]
+    if fresh["errors"]:
+        raise RuntimeError("; ".join(fresh["errors"]))
+    fresh["_record_refusals"] = record_refusals(
+        root, fresh, worktree_records(common), main_path, common)
+    reasons = unique_work(fresh, listing, main_path, common)
+    if (fresh["_head"], fresh["branch"]) != (row["_head"], row["branch"]):
+        reasons.append("head-moved")
+    if holder_pids:
         reasons.append("held")
     return reasons
 

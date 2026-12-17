@@ -1533,6 +1533,107 @@ sys.exit(result.returncode)
         self.assertEqual(os.fsdecode(self.git("rev-parse", "HEAD", cwd=detached)).strip(), head)
         self.assertIn(str(vanished), self.registered())
 
+    def test_delegated_recover_keeps_a_detached_commit_made_during_holder_inspection(self):
+        orphan, row = self.reservation("orphan", *self.ended_process())
+        self.git("checkout", "--quiet", "--detach", cwd=orphan)
+        ledger = self.write_ledger(row)
+        marker = orphan / ".git-loopy/worktree-owner"
+        before = marker.read_bytes()
+        committed = self.root / "late-head"
+        lsof = self.before_look(1, (
+            f"git -C '{orphan}' -c user.name=test -c user.email=test@example.com "
+            f"commit --quiet --allow-empty -m late-detached && "
+            f"git -C '{orphan}' rev-parse HEAD > '{committed}'"
+        ))
+        report = self.sweep("--remove", "--ledger", str(ledger),
+                            env=self.stub_github(path=[lsof]))
+        self.assertTrue(orphan.is_dir(),
+                        "delegated recovery removed newly committed detached work")
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=orphan).strip(),
+                         committed.read_bytes().strip())
+        self.assertEqual(marker.read_bytes(), before)
+        self.assertIn(str(orphan), self.registered())
+        self.assertEqual(report["recovered"]["retained_worktrees"], [str(orphan)])
+        self.assertEqual(self.row(report, orphan)["reasons"], ["unreferenced-head"])
+        self.assertEqual(json.loads(ledger.read_text())["outcome"], "reclaimed")
+
+    def test_judge_refreshes_safety_records_status_and_containment_after_holder_inspection(self):
+        for kind in ("operation", "worktree-ref", "dirty", "nested"):
+            with self.subTest(kind=kind):
+                path = self.linked(kind)
+                record = os.fsdecode(self.git("rev-parse", "--absolute-git-dir", cwd=path)).strip()
+                script, reason = {
+                    "operation": (f"git -C '{path}' rev-parse HEAD > '{record}/MERGE_HEAD'",
+                                  "operation-in-progress"),
+                    "worktree-ref": (f"git -C '{path}' update-ref refs/worktree/keep HEAD",
+                                     "worktree-refs"),
+                    "dirty": (f"echo unsaved > '{path}/notes'", "uncommitted-changes"),
+                    "nested": (f"git -C '{self.repo}' worktree add --quiet --detach '{path}/inner'",
+                               "contains-worktree"),
+                }[kind]
+                (self.root / "lsof-calls").unlink(missing_ok=True)
+                lsof = self.before_look(1, script)
+                self.assertIn(reason, self.sweep("--judge", str(path),
+                                               env=self.stub_github(path=[lsof])))
+
+    def test_delegated_recover_keeps_a_vanished_index_staged_during_holder_inspection(self):
+        orphan, row = self.reservation("orphan", *self.ended_process())
+        record = os.fsdecode(self.git("rev-parse", "--absolute-git-dir", cwd=orphan)).strip()
+        content = self.root / "staged-content"
+        content.write_text("only staged copy\n")
+        blob = os.fsdecode(self.git("hash-object", "-w", str(content))).strip()
+        shutil.rmtree(orphan)
+        ledger = self.write_ledger(row)
+        lsof = self.before_look(1, (
+            f"git -C '{self.repo}' --git-dir '{record}' "
+            f"update-index --add --cacheinfo 100644,{blob},notes"
+        ))
+        report = self.sweep("--remove", "--ledger", str(ledger),
+                            env=self.stub_github(path=[lsof]))
+        self.assertIn(str(orphan), self.registered(),
+                      "delegated recovery deleted a newly staged vanished index")
+        self.assertIn(blob.encode(), self.git("--git-dir", record, "ls-files", "--stage"))
+        self.assertEqual(report["recovered"]["retained_worktrees"], [str(orphan)])
+        self.assertEqual(self.row(report, orphan)["reasons"], ["uncommitted-changes"])
+
+    def test_judge_rejects_checkout_identity_replaced_during_holder_inspection(self):
+        path = self.linked("replaced")
+        lsof = self.before_look(1, (
+            f"mv '{path}/.git' '{self.root}/original-git-file' && "
+            f"git -C '{path}' init --quiet"
+        ))
+        result = self.sweep_result("--judge", str(path), env=self.stub_github(path=[lsof]))
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn("directory belongs to another repository", result.stderr)
+        self.assertTrue(path.is_dir())
+
+    def test_judge_rejects_a_registration_moved_during_holder_inspection(self):
+        path = self.linked("moved")
+        moved = self.root / "new-place"
+        lsof = self.before_look(1, f"git -C '{self.repo}' worktree move '{path}' '{moved}'")
+        self.assertEqual(self.sweep("--judge", str(path), env=self.stub_github(path=[lsof])),
+                         ["registration-changed"])
+        self.assertIn(str(moved), self.registered())
+
+    def test_judge_fails_closed_when_the_post_holder_status_inspection_fails(self):
+        path = self.linked("uninspectable")
+        inspected = self.root / "holders-inspected"
+        lsof = self.before_look(1, f"touch '{inspected}'")
+        git = self.stub_command("git", f"""
+import os
+from pathlib import Path
+import sys
+if Path({str(inspected)!r}).exists() and "status" in sys.argv[1:]:
+    sys.stderr.write("scheduled post-holder status failure\\n")
+    sys.exit(1)
+os.execv({shutil.which("git")!r}, ["git", *sys.argv[1:]])
+""", shebang=sys.executable)
+        result = self.sweep_result("--judge", str(path),
+                                   env=self.stub_github(path=[lsof, str(git)]))
+        self.assertEqual((result.returncode, result.stdout), (1, ""))
+        self.assertIn("scheduled post-holder status failure", result.stderr)
+        self.assertTrue(path.is_dir())
+
     def test_judge_names_what_removal_would_destroy(self):
         clean, dirty = self.linked("clean"), self.linked("dirty")
         (dirty / "notes").write_text("work\n")

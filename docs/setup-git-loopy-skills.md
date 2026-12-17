@@ -157,7 +157,13 @@ The shared judge protects detached commits outside every ref, staged changes in
 vanished registrations, unfinished operations, submodule repositories,
 per-worktree refs and nested worktrees. It checks holders before recovery can
 remove anything, not only after delegation returns. Failed inspections retain
-the worktree. A completed reservation remains `chain.sh complete`'s responsibility,
+the worktree. After the holder listing, the judge re-reads registration, checkout
+identity/status, HEAD, safety records and containment before returning a verdict.
+A changed registration, moved HEAD or reappeared directory refuses removal;
+uncertain inspections fail closed. This includes a vanished worktree's staged
+index. The judge does not re-acquire recovery's ledger lock or count its own open
+reservation as a competing owner.
+A completed reservation remains `chain.sh complete`'s responsibility,
 inside its ledger lock; completion keeps its existing clean-only removal rule.
 
 After recovery, the sweep lists worktrees again. An open ledger row or a pending
