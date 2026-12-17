@@ -32,6 +32,37 @@ scaffold hooks, launch git-loopy, or establish that a Planner supports your trac
 Its bundled scripts support existing hooks, worktree ownership checks, and
 exact-head review records.
 
+## Live session scan
+
+Run the bundled scanner to report live Copilot CLI sessions:
+
+```bash
+python3 skills/setup-git-loopy-skills/scripts/sessions.py scan
+```
+
+A session is live when its `inuse.<pid>.lock` names a running `copilot`
+process. Its `workspace.yaml` places it at its launch worktree. It also
+appears in every worktree whose `.git-loopy/worktree-owner` marker matches
+that pid and its UTC process start time. The current `inuse` lock identifies
+the session when one process has hosted successive sessions.
+
+Each `worktrees[]` entry lists session ids in `sessions`. Look them up by
+`session_id` in the top-level `sessions` list for `name`, `pid`, `branch`,
+`self`, `chain_targets`, and `status`. A session's `owned_worktrees` lists
+its marker-confirmed worktrees. Its existing `worktree` and `branch` fields
+still describe its launch placement, or are null if it launched outside
+this repository. Dead, reused, or malformed owner identities add no
+placement.
+
+By default, each scan appends to `.git-loopy/next/sessions.jsonl` at the
+primary repository root, shared by its worktrees. This retained runtime
+path does not require the retired `/next` skill. Each log line contains
+`sessions`, `new`, and `ended`, but no `worktrees`. The next scan compares
+against the previous line: reported sessions have `status` set to `new`
+or `continuing`, and sessions gone since then appear in `ended`.
+`self: true` identifies the invoking `COPILOT_AGENT_SESSION_ID`.
+Pass `--no-record` to report without appending to the log.
+
 ## Decisions and confirmations
 
 | Decision | Proposal | Human checkpoint |
