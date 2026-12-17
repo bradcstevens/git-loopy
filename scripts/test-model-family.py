@@ -40,7 +40,7 @@ class ModelFamilyCommands(unittest.TestCase):
         commands = {
             "model-roster": ("audit.py",),
             "model-scorecard": ("build.py", "score.py", "list_models.py", "sync_skill_headers.py"),
-            "model-routing": ("research.py", "route.py", "apply.py",
+            "model-routing": ("research.py", "route.py", "apply.py", "prepare_refresh.py",
                               "reviewer.py", "validate_manifest.py", "sync_skill_headers.py"),
         }
         with tempfile.TemporaryDirectory(prefix=".model-install-", dir=ROOT) as directory:

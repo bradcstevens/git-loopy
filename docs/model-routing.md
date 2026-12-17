@@ -10,6 +10,25 @@ npx skills add bradcstevens/git-loopy-skills --skill=model-routing
 
 [Skill source](../skills/model-routing/SKILL.md)
 
+## Refresh the roster, scorecard and runtime together
+
+```text
+/model-routing refresh
+```
+
+Use this mode when you want **all three writes** in one invocation. Identify
+the git-loopy source and skills catalog checkouts and authorize the targets.
+After a shared preflight, routing repairs the roster without changing Config,
+publishes the scorecard and its skill/agent picks, then researches and applies
+runtime-only choices. The last step cannot replace the scorecard's catalog
+picks. For runtime changes alone use `/model-routing --runtime-only` instead.
+
+The [refresh procedure](../skills/model-routing/references/refresh.md) uses
+one discovery per harness and revalidates the decision before application.
+It stops at the first failure and reports what changed, what did not run and
+where to resume. Completed stages are not automatically rolled back. No paid
+review runs unless you explicitly request `/model-routing refresh --blind`.
+
 ## Research without configuration changes
 
 This independently installable skill bundles the authenticated inventory and
@@ -61,7 +80,7 @@ not hidden prerequisites or permissions granted by this command.
 /model-routing research-only --blind
 ```
 
-Only explicit `--blind` in ordinary routing or research-only requests paid review:
+Only explicit `--blind` in ordinary routing, research-only or refresh requests paid review:
 **one billable request per
 distinct profile**, including research-only. Check local readiness before
 research; unavailable requested review stops rather than being skipped.

@@ -1,6 +1,6 @@
 ---
 name: model-routing
-description: Research and apply supported model profiles to runtime settings and an authorized skills catalog, or replay a saved decision with effective readback.
+description: Research and apply model profiles, replay a saved decision, or refresh the roster, scorecard and runtime settings together.
 model: gpt-6.2-sol
 effort: medium
 context: 272K
@@ -9,22 +9,21 @@ disable-model-invocation: true
 
 # Model routing
 
-Run only when explicitly invoked. Installation and reading start nothing.
-All required helpers, including the optional reviewer, are bundled; no sibling
-skill or prior operation is required. See [selection, migration and
-costs](references/modes.md).
+Run only when explicitly invoked. No sibling installation or prior operation
+is required. See [selection, migration and costs](references/modes.md).
 
 ## Mode and authority
 
 | Mode | Authority and stopping point |
 | --- | --- |
 | No mode argument | Research, decide, optionally review only with `--blind`, then apply the explicitly authorized plan. |
+| `refresh` | Repair the roster, publish the scorecard, then apply runtime-only routing. Return one change report. |
 | `research-only` | Save private research and a decision; change no managed target. |
 | `apply <run>` | Revalidate and apply a saved decision; do not research, rerank or buy review. |
 | `setup` | Follow only [terminal reviewer setup](references/reviewer-setup.md), report readiness and stop. No research or application. |
 
-`--runtime-only` narrows target scope independently of `--blind`. Default scope
-is full (runtime plus authorized catalog projection). To reproduce the former
+For ordinary routing and `research-only`, `--runtime-only` narrows the default
+full scope (runtime plus authorized catalog projection). To reproduce the former
 runtime-only reviewed workflow use `/model-routing --runtime-only --blind`,
 or `/model-routing research-only --runtime-only --blind` then `apply <run>`.
 Ordinary non-blind work needs no reviewer account or credentials.
@@ -36,6 +35,10 @@ Requested but unavailable/failed review stops application. Setup's separately
 confirmed billable sample does not authorize later review.
 
 ## Ordered actions
+
+For `/model-routing refresh` or `refresh --blind`, follow only
+[coordinated refresh](references/refresh.md) and stop. Reject combinations
+with other modes or scope flags before doing any work.
 
 1. Resolve explicit absolute git-loopy source and skills catalog paths, the
    intended runtime/configuration targets and exact scope. Never infer sibling

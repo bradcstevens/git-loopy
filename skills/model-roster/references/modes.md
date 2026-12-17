@@ -13,18 +13,25 @@ runtime dependencies on sibling skill installations.
 | `/model-roster` | Repair roster, mirrors and provenance; change only requested Config values in one explicit project or global scope. Helper spelling: `audit.py repair`, preview first, then authorized `--apply`. | None |
 | `/model-scorecard report-only` | External private comparison and proposed sizing; no managed target writes. | None |
 | `/model-scorecard` | Refresh tracked scorecard, effective skill picks, skill headers and matching generated agents in the identified catalog; runtime settings remain advice. | None |
+| `/model-routing refresh` | Repair the roster without Config edits, publish the scorecard and skill/agent picks, then apply runtime-only routing. Stop on failure and report all three stages. | None without `--blind`; one billable review request per distinct profile with it |
 | `/model-routing research-only` | Private reusable decision and findings; no managed target writes. | None |
 | `/model-routing research-only --blind` | Freeze independent proposal, review and reconcile; private artifacts only. | One billable review request per distinct profile |
 | `/model-routing apply <run>` | Revalidate and apply saved authorized scope; no new ranking, research or review. | None |
 | `/model-routing setup` | Terminal-only optional reviewer configuration/rotation; no ranking or target application. Free local readiness; credentials saved only after separately confirmed sample. | One synthetic setup sample only with explicit terminal confirmation |
 | `/model-routing` | Research, decide and apply the authorized plan. `--blind` is never implicit. | None without `--blind`; one billable review request per distinct profile with it |
 
-Routing defaults to **full** scope: Copilot built-ins, git-loopy global routing
+Ordinary routing defaults to **full** scope: Copilot built-ins, git-loopy global routing
 and actual source defaults, plus authorized catalog picks/headers/agents.
 `--runtime-only` narrows it to the runtime targets and leaves the catalog
 untouched. Scope and reviewer selection are independent; combine
 `--runtime-only --blind` for either ordinary or research-only routing.
 Saved application honors the decision's scope and never buys another review.
+
+`refresh` is an explicit write request for all three stages, not the default.
+Only its last stage is runtime-only, so routing cannot overwrite the scorecard's
+catalog picks. Do not combine `refresh` with `--runtime-only` or another mode.
+It uses the roster and scorecard commands in the authorized catalog checkout;
+no other skill installation is required.
 
 All managed-target writes require explicit target authorization and complete
 preflight. Routing application and roster repair helpers preview until their

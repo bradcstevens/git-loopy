@@ -29,6 +29,126 @@ def module(name, path):
 
 inventory = module("routing_inventory_examples", ROOT / "scripts/test-model-scorecard.py")
 decisions = module("routing_decision_examples", ROOT / "scripts/test-model-decisions.py")
+roster = module("routing_roster_examples", ROOT / "scripts/test-model-roster.py")
+
+
+class RefreshCommand(unittest.TestCase):
+    def setUp(self):
+        self.roster = roster.AuditCommand()
+        self.card = inventory.BuildCommand()
+        for fixture in (self.roster, self.card):
+            fixture.setUp()
+            self.addCleanup(fixture.doCleanups)
+        r, card = self.roster, self.card
+        self.run = r.root / "private/refresh"
+        self.run.parent.mkdir(mode=0o700)
+        self.install = r.root / "routing-alone"
+        shutil.copytree(ROOT / "skills/model-routing", self.install)
+        shutil.copytree(r.install / "scripts", card.repo / "skills/model-roster/scripts")
+        subprocess.run(["git", "init", "-q", str(r.source)], check=True)
+        shutil.copy2(card.loopy / "git-loopy/python/pyproject.toml", r.python)
+        for name in ("cli", "session", "agent_profiles", "settings", "configcmd"):
+            (r.python / f"git_loopy/{name}.py").touch()
+        # Substitute the external readers, not the roster, scorer or projection.
+        self.runtime = r.root / "runtime-python"
+        sessions = {name: {"model": "beta-2", "effort": "high", "context": "default"}
+                    for name in decisions.guard.TASK_TYPES}
+        self.runtime.write_text(f"#!/bin/sh\necho '{json.dumps({'sessions': sessions})}'\n")
+        self.runtime.chmod(0o755)
+        capture = r.capture
+        capture.cli.write_text(
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'Copilot CLI 1.2.3'; else\n"
+            "echo '{\"explore\":{\"model\":\"alpha-1\",\"contextTier\":\"default\"}}'; fi\n")
+        builtins = r.root / "builtins.json"
+        builtins.write_text(json.dumps({
+            "harness": "copilot-cli", "cli_version": "1.2.3", "names": ["explore"],
+            "cli_sha256": hashlib.sha256(capture.cli.read_bytes()).hexdigest(),
+            "source": "Recorded shipped agents",
+        }))
+        for response in capture.responses.values():
+            response["models"] = [capture.model(m["id"], supportedReasoningEfforts=m["efforts"])
+                                  for m in card.models["models"]]
+        capture.fixture.write_text(json.dumps(capture.responses))
+        leaderboard = json.loads((card.recorded / "leaderboard.json").read_text())
+        page = r.root / "leaderboard.html"
+        page.write_text(inventory.Capture().page(leaderboard["models"]))
+        self.browser = r.root / "browser.json"
+        self.browser.write_text(json.dumps({**leaderboard["browser"], "page": page.as_uri()}))
+        self.env = {**capture.env, "PATH": str(card.repo / "bin") + os.pathsep + capture.env["PATH"],
+                    "HOME": str(self.run.parent), "GIT_CEILING_DIRECTORIES": str(r.root)}
+        self.command = [
+            sys.executable, self.install / "scripts/prepare_refresh.py", "--run-dir", self.run,
+            "--source", r.source, "--skills-repo", card.repo, "--main-model", "alpha-1",
+            "--copilot-home", card.repo / ".copilot", "--config-home", self.run.parent,
+            "--runtime-python", self.runtime, "--builtin-agents", builtins, "--browser-evidence", self.browser,
+            "--leaderboard-url", page.as_uri(), "--role-constraints", card.recorded / "role-constraints.json",
+        ]
+
+    def prepare(self, *args):
+        def managed():
+            return {p: p.read_bytes() for root in (self.roster.source, self.card.repo, self.install)
+                    for p in root.rglob("*") if p.is_file()}
+        before = managed()
+        result = subprocess.run([*self.command, *args], cwd=self.roster.root, env=self.env,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(managed(), before)
+        return result
+
+    def test_refresh_plans_feed_both_writers_without_relisting_or_changing_runtime(self):
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        plan = json.loads((self.run / "roster-plan.json").read_text())
+        self.assertIsNone(plan["config"])
+        self.assertIn(str(self.roster.fixture), plan["changes"])
+        card = self.run / "scorecard"
+        proposed = json.loads((card / "skill-headers.json").read_text())["skills"]
+        current = json.loads((self.run / "runtime-before.json").read_text())
+        self.assertEqual(current["copilot"]["explore"]["model"], "alpha-1")
+        for original, replay in (("sdk", "git-loopy"), ("copilot-cli", "copilot")):
+            self.assertEqual(json.loads((self.run / f"{original}.json").read_text()),
+                             json.loads((card / f"models-{replay}.json").read_text()))
+        settings = self.card.repo / ".copilot/settings.json"
+        recipe = self.roster.source / "git-loopy/config.toml"
+        before = settings.read_bytes(), recipe.read_bytes()
+        repaired = self.roster.repair("--reuse", str(self.run / "sdk.json"), "--apply")
+        self.assertEqual(repaired.returncode, 0, repaired.stderr)
+        self.assertEqual(json.loads(repaired.stdout)["changes"], plan["changes"])
+        published = subprocess.run([
+            "bash", self.card.skill / "scripts/build.sh", "--git-loopy", self.roster.source,
+            "--skills-repo", self.card.repo, "--main-model", "alpha-1",
+            "--run-dir", card, "--output-dir", self.run / "published",
+        ], cwd=self.roster.root, env={**self.env, "COPILOT_HOME": str(settings.parent)},
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(published.returncode, 0, published.stderr)
+        actual = json.loads((self.card.skill / "references/skill-headers.json").read_text())
+        self.assertEqual(actual["skills"], proposed)
+        self.assertEqual((settings.read_bytes(), recipe.read_bytes()), before)
+        self.assertEqual(self.roster.capture.capture_counts(), {"copilot-cli": 1, "sdk": 1})
+
+    def test_incomplete_runtime_reader_stops_before_roster_or_scorecard(self):
+        self.runtime.write_text("#!/bin/sh\necho '{\"sessions\": {}}'\n")
+        result = self.prepare()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("reader must resolve", result.stderr)
+        self.assertFalse((self.run / "roster-plan.json").exists())
+        self.assertFalse((self.run / "scorecard").exists())
+
+    def test_unavailable_blind_review_stops_before_discovery(self):
+        result = self.prepare("--blind")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("not configured", result.stderr)
+        self.assertFalse(self.roster.capture.calls.exists())
+        self.assertFalse(self.run.exists())
+
+    def test_invalid_browser_evidence_leaves_a_roster_change_unapplied(self):
+        browser = json.loads(self.browser.read_text())
+        browser["rows"].pop()
+        self.browser.write_text(json.dumps(browser))
+        result = self.prepare()
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue((self.run / "roster-plan.json").is_file(), result.stderr)
+        self.assertIn("do not apply", result.stderr)
+        self.assertFalse((self.run / "scorecard/skill-headers.json").exists())
 
 
 class ReviewerSetupCommand(unittest.TestCase):

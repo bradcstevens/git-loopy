@@ -5,6 +5,7 @@ Run only when the user invokes this skill. Select one available operation:
 | Operation | Action and stopping point |
 | --- | --- |
 | No operation argument | Research and decide as below, optionally review only with `--blind`, then follow the [application guide](apply.md) for the authorized scope. Completion requires verified application, not just research. |
+| `refresh` | Enter here only from [refresh stage 3](refresh.md#3-apply-runtime-only-routing). Use the shared observations, inspect the repaired source and select `runtime-only`. Return to refresh for the combined report. |
 | `setup` | Read only the [reviewer setup guide](reviewer-setup.md). Direct the user to their private interactive terminal for the bundled `scripts/reviewer.py setup` command. Report readiness and stop. |
 | `research-only` | Follow the research instructions below. Save a private decision without configuring or applying anything. |
 | `research-only --blind` | Check reviewer readiness before research, disclose one billable request per distinct profile, and follow the [blind-review guide](blind-review.md) as well as research below. Freeze, review and reconcile; change no managed target. |
