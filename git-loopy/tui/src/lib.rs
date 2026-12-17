@@ -18,6 +18,7 @@ mod event;
 mod input;
 mod navigation;
 mod notice;
+mod python_printable;
 mod render;
 mod session;
 mod state;

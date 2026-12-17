@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -1780,6 +1781,42 @@ def _smoke_base(source_root: Path, destination: Path, smoke_id: str) -> Path:
     return destination
 
 
+def _pty_group_disappeared(pid: int, *, leader_reaped: bool, deadline: float) -> bool:
+    if sys.platform != "darwin" or not leader_reaped:
+        return False
+    remaining = min(1.0, deadline - time.monotonic())
+    if remaining <= 0:
+        return False
+    try:
+        snapshot = subprocess.run(
+            ["/bin/ps", "-A", "-o", "pgid=,state="],
+            capture_output=True, text=True, check=False,
+            env={"LC_ALL": "C"}, timeout=remaining,
+        )
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        return False
+    if snapshot.returncode or snapshot.stderr or not snapshot.stdout.strip():
+        return False
+    for line in snapshot.stdout.splitlines():
+        fields = line.split()
+        if (
+            len(fields) != 2 or not fields[0].isascii() or not fields[0].isdecimal()
+            or re.fullmatch(r"[IRSTUZ][+<>AELNSsVWX]*", fields[1]) is None
+        ):
+            return False
+        if int(fields[0]) == pid and not fields[1].startswith("Z"):
+            return False
+    if time.monotonic() >= deadline:
+        return False
+    try:
+        os.killpg(pid, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def cancel_in_pty(
     executable: Path,
     args: Sequence[str],
@@ -1864,15 +1901,24 @@ def cancel_in_pty(
                 os.waitpid(pid, 0)
     finally:
         try:
-            os.killpg(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        if status is None:
+            # Close the terminal even if group cleanup fails.
+            os.close(descriptor)
+        finally:
             try:
-                os.waitpid(pid, 0)
-            except ChildProcessError:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
                 pass
-        os.close(descriptor)
+            except PermissionError as cleanup_error:
+                # The snapshot is a live-member guard, not a disappearance proof.
+                if cleanup_error.errno != errno.EPERM or not _pty_group_disappeared(
+                    pid, leader_reaped=status is not None, deadline=deadline,
+                ):
+                    raise
+            if status is None:
+                try:
+                    os.waitpid(pid, 0)
+                except ChildProcessError:
+                    pass
     text = captured.decode("utf-8", errors="replace")
     code = None if status is None else os.waitstatus_to_exitcode(status)
     return code, text, reached and sent
