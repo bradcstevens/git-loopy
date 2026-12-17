@@ -6,6 +6,11 @@ Choose by the result you need:
 - [model-scorecard](./model-scorecard.md): what verified evidence recommends.
 - [model-routing](./model-routing.md): what settings to enforce.
 
+For all three writes in one invocation, use
+[`/model-routing refresh`](./model-routing.md#refresh-the-roster-scorecard-and-runtime-together).
+It repairs the roster, publishes the scorecard and applies runtime-only routing,
+in that order. The individual commands stay independent.
+
 See the maintained [selection, migration, scope and cost
 tables](../skills/model-scorecard/references/modes.md) for all modes and the
 replacements for the retired names. Each skill bundles this guide and its

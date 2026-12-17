@@ -272,8 +272,12 @@ def isolated_env(home, config_home, copilot):
 
 
 def effective(decision, source, copilot, config_home, python, project, home):
-    env = isolated_env(home, config_home, copilot)
     cli = decision["observations"]["copilot-cli"]["cli_identity"]["path"]
+    return read_runtime(cli, decision["copilot"], source, copilot, config_home, python, project, home)
+
+
+def read_runtime(cli, roles, source, copilot, config_home, python, project, home):
+    env = isolated_env(home, config_home, copilot)
     result = subprocess.run([cli, "--log-level", "none", "--log-dir", str(home / "reader-logs"),
                              "--disable-client-telemetry", "config", "subagents.agents"], env=env, cwd=home,
                             capture_output=True, text=True, timeout=30)
@@ -281,7 +285,7 @@ def effective(decision, source, copilot, config_home, python, project, home):
             "installed Copilot settings reader failed; prepare a CLI supporting config subagents.agents")
     agents = json.loads(result.stdout)
     builtins = {}
-    for role in decision["copilot"]:
+    for role in roles:
         entry = agents.get(role, {})
         require(entry.get("model") not in (None, "inherit") and entry.get("contextTier") not in (None, "inherit"),
                 f"copilot:{role}: inherited current choice cannot be verified offline; record explicit settings first")
