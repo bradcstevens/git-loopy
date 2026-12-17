@@ -519,7 +519,9 @@ function Start-LoopbackReleaseServer {
     [void]$Shell.AddScript({
             while ($true) {
                 try {
-                    $Client = $Listener.AcceptTcpClient()
+                    # Stop must cancel the pending accept without waiting on a
+                    # synchronous socket operation's lock on macOS.
+                    $Client = $Listener.AcceptTcpClientAsync().GetAwaiter().GetResult()
                 }
                 catch {
                     break
