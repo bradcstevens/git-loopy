@@ -480,18 +480,22 @@ def occupied_submodule(path):
     return False
 
 
-def changes_since_judged(root, row, records, main_path, common, ledger):
+def changes_since_judged(root, row, main_path, common, ledger, holder_pids):
     """Re-read a candidate just before removal, naming anything that changed since it was judged."""
     listing = registrations(root)
     current = next((other for other in listing if other["_registered"] == row["_registered"]), None)
-    if current is None:
+    if current is None or current["path"] != row["path"]:
         return ["registration-changed"]
-    # Ownership, holders and errors are looked at separately, so only what can change is re-read.
-    fresh = {**current, "exists": row["exists"], "holder_pids": [], "errors": [],
+    fresh = {**current, "holder_pids": sorted(holder_pids),
              "_marked": row["_marked"], "owner_alive": row["owner_alive"],
-             "dirty": uncommitted(row["path"]) if row["exists"] else None,
              "_ledger_owned": row["path"] in ledger_owned(ledger, listing)}
-    fresh["_record_refusals"] = record_refusals(root, fresh, records, main_path, common)
+    inspect_checkout(fresh, common)
+    if fresh["exists"] is not None and fresh["exists"] != row["exists"]:
+        return ["reappeared" if fresh["exists"] else "registration-changed"]
+    if fresh["errors"]:
+        raise RuntimeError("; ".join(fresh["errors"]))
+    fresh["_record_refusals"] = record_refusals(
+        root, fresh, worktree_records(common), main_path, common)
     reasons = []
     if (current["_head"], current["branch"]) != (row["_head"], row["branch"]):
         reasons.append("head-moved")
@@ -750,7 +754,7 @@ def reclaim_branch(root, row, rows, common):
         pass
 
 
-def reclaim(root, rows, kernel_paths, main_path, common, ledger):
+def reclaim(root, rows, main_path, common, ledger, pwd):
     """Remove every vouched worktree and prune every vanished one, then decide freed branches."""
     records = worktree_records(common)
     owned = ledger_owned(ledger, rows)
@@ -768,20 +772,6 @@ def reclaim(root, rows, kernel_paths, main_path, common, ledger):
     candidates = [row for row in rows if not row["reasons"]]
     for row in candidates:
         try:
-            # Another look just before each removal narrows the window in which a process can
-            # enter a worktree it is about to lose. The record is re-read after it, because a
-            # commit made in between has no other check, while git's own refuses late files.
-            holder_pids = holders(rows, kernel_paths)[row["path"]]
-        except EXPECTED_FAILURES as error:
-            row["errors"].append(error_message(error))
-            row["reasons"].append("inspection-errors")
-            continue
-        if holder_pids:
-            row["holder_pids"] = sorted(set(row["holder_pids"]) | holder_pids)
-            row["classification"] = "held"
-            row["reasons"].append("held")
-            continue
-        try:
             os.makedirs(os.path.dirname(ledger), exist_ok=True)
             lock_dir = ledger + ".lock"
             acquire_lock(lock_dir, timeout=None)
@@ -793,7 +783,19 @@ def reclaim(root, rows, kernel_paths, main_path, common, ledger):
             # In-place reserve/bind need not change the marker. Keep their ledger
             # writes outside the entire final ownership-check/removal interval.
             try:
-                changed = changes_since_judged(root, row, records, main_path, common, ledger)
+                # Waiting invalidates kernel spelling and holders; metadata must
+                # then be re-read after the holder listing, which can itself take time.
+                holder_row = {**row, "errors": []}
+                kernel_path = kernel_spelling(pwd, holder_row)
+                if holder_row["errors"]:
+                    raise RuntimeError("; ".join(holder_row["errors"]))
+                holder_pids = holders([holder_row], {row["path"]: kernel_path})[row["path"]]
+                if holder_pids:
+                    row["holder_pids"] = sorted(set(row["holder_pids"]) | holder_pids)
+                    row["classification"] = "held"
+                    row["reasons"].append("held")
+                    continue
+                changed = changes_since_judged(root, row, main_path, common, ledger, holder_pids)
             except EXPECTED_FAILURES as error:
                 row["errors"].append(error_message(error))
                 row["reasons"].append("inspection-errors")
@@ -885,7 +887,7 @@ def main():
         for row in rows:
             classify(row, pids_by_worktree[row["path"]], ledger_rows.get(row["path"], 0))
         if args.remove and rows:
-            reclaim(root, rows, kernel_paths, main_path, common, ledger)
+            reclaim(root, rows, main_path, common, ledger, pwd)
     except EXPECTED_FAILURES as error:
         print(f"error: {error_message(error)}", file=sys.stderr)
         if recovered is not None:

@@ -1200,6 +1200,98 @@ class SweepCLI(unittest.TestCase):
         self.assertEqual((row["outcome"], row["branch_outcome"], row["errors"]), ("removed", None, []))
         self.assertEqual(self.asked_github_about(), [])
 
+    def contended_sweep(self, change):
+        worktree = self.linked("contended")
+        self.dead_owner(worktree)
+        marker = (worktree / ".git-loopy/worktree-owner").read_bytes()
+        ledger = self.root / "contended.jsonl"
+        lock = Path(str(ledger) + ".lock")
+        lock.mkdir()
+        (lock / "pid").write_text(f"{os.getpid()}\t{self.process_start(os.getpid())}\n")
+        waiting = self.root / "waiting-for-ledger"
+        runner = self.root / "contended-sweep.py"
+        runner.write_text(
+            "from pathlib import Path\nimport sys\n"
+            f"sys.path.insert(0, {str(Path(os.environ['SWEEP']).parent)!r})\n"
+            "import chain_ledger\nimport sweep\n"
+            "original = chain_ledger.try_acquire_lock\n"
+            "def scheduled(directory):\n"
+            "    acquired = original(directory)\n"
+            "    if not acquired:\n"
+            f"        Path({str(waiting)!r}).touch()\n"
+            "    return acquired\n"
+            "chain_ledger.try_acquire_lock = scheduled\n"
+            "sys.exit(sweep.main())\n"
+        )
+        failed = self.root / "fail-final-lsof"
+        lsof = self.stub_command("lsof", (
+            f'if [ -e "{failed}" ]; then echo "scheduled inspection failure" >&2; exit 1; fi\n'
+            f'exec "{shutil.which("lsof")}" "$@"'
+        ))
+        process = subprocess.Popen(
+            [sys.executable, str(runner), "--repo", str(self.repo), "--remove",
+             "--ledger", str(ledger)], cwd=self.root, env=self.stub_github(path=[str(lsof)]),
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+        )
+        try:
+            deadline = time.monotonic() + 30
+            while not waiting.exists():
+                if process.poll() is not None:
+                    output, error = process.communicate()
+                    self.fail("sweep did not contend on the ledger: " + error + output)
+                if time.monotonic() >= deadline:
+                    self.fail("timed out waiting for ledger contention")
+                time.sleep(0.01)
+            change(worktree)
+            (lock / "pid").unlink()
+            lock.rmdir()
+            output, error = process.communicate(timeout=30)
+            return worktree, marker, subprocess.CompletedProcess(
+                process.args, process.returncode, output, error)
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGTERM)
+            process.communicate(timeout=10)
+
+    def test_a_holder_entering_during_ledger_contention_is_retained(self):
+        observed = {}
+
+        def enter(worktree):
+            observed["holder"] = self.hold(worktree)
+
+        worktree, marker, result = self.contended_sweep(enter)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = self.row(json.loads(result.stdout), worktree)
+        self.assertEqual((row["outcome"], row["classification"]), ("declined", "held"))
+        self.assertIn(observed["holder"].pid, row["holder_pids"])
+        self.assertEqual(row["reasons"], ["held"])
+        self.assertEqual((worktree / ".git-loopy/worktree-owner").read_bytes(), marker)
+        self.assertIn(str(worktree), self.registered())
+        self.assertTrue(self.has_branch("contended"))
+
+    def test_failed_holder_inspection_after_ledger_contention_retains_the_worktree(self):
+        worktree, marker, result = self.contended_sweep(
+            lambda path: (self.root / "fail-final-lsof").touch())
+        self.assertEqual(result.returncode, 1, result.stderr)
+        row = self.row(json.loads(result.stdout), worktree)
+        self.assertEqual((row["outcome"], row["reasons"]), ("declined", ["inspection-errors"]))
+        self.assertIn("scheduled inspection failure", row["errors"][0])
+        self.assertEqual((worktree / ".git-loopy/worktree-owner").read_bytes(), marker)
+        self.assertIn(str(worktree), self.registered())
+
+    def test_checkout_identity_is_rechecked_after_ledger_contention(self):
+        def replace(worktree):
+            replacement = self.root / "replacement"
+            self.git("init", "--quiet", str(replacement))
+            (worktree / ".git").write_text(f"gitdir: {replacement / '.git'}\n")
+
+        worktree, marker, result = self.contended_sweep(replace)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        row = self.row(json.loads(result.stdout), worktree)
+        self.assertEqual((row["outcome"], row["reasons"]), ("declined", ["inspection-errors"]))
+        self.assertEqual((worktree / ".git-loopy/worktree-owner").read_bytes(), marker)
+        self.assertIn(str(worktree), self.registered())
+
     def in_place_writer(self, worktree, ledger):
         chain = str(Path(os.environ["SWEEP"]).with_name("chain.sh"))
         spawned = datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -1234,7 +1326,7 @@ class SweepCLI(unittest.TestCase):
         before = marker.read_bytes()
         ledger = self.root / "subagents.jsonl"
         writer, environment = self.in_place_writer(worktree, ledger)
-        lsof = self.before_look(2, f"'{sys.executable}' '{writer}'")
+        lsof = self.before_look(1, f"'{sys.executable}' '{writer}'")
         result = self.sweep_result("--remove", "--ledger", str(ledger),
                                    env={**self.stub_github(path=[lsof]), **environment})
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)

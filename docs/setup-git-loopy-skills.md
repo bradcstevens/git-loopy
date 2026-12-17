@@ -173,6 +173,10 @@ Branch removal requires remote merge evidence at the exact local tip, not ancest
 For each removal or vanished-registration cleanup, the sweep holds the shared
 ledger lock from its final ownership check through Git's removal and any marker
 restoration. An in-place reserve/bind cannot publish ownership in that interval.
+The final holder listing runs after lock acquisition, not before a potentially
+unbounded wait. Checkout identity, status, registrations and safety records are
+then re-read under the lock after that listing. A holder found there is retained;
+an uncertain inspection retains the worktree with `inspection-errors`.
 Recovery runs before these critical sections; `--judge` does not acquire the
 ledger lock, so recovery's judge call cannot recursively lock the same ledger.
 Branch lookups run after release. With no ledger, removal creates only the lock's
