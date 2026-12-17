@@ -28,7 +28,7 @@ class RetroTests(unittest.TestCase):
             "~/.copilot/copilot-instructions.md",
             "~/.copilot/instructions/",
             ".github/copilot-instructions.md",
-            "[next](./next.md)",
+            "[/ask](../skills/ask/SKILL.md)",
             "[writing-for-agents](./writing-for-agents.md)",
             "Nothing changes until you pick a candidate.",
         ):
@@ -47,46 +47,34 @@ class RetroTests(unittest.TestCase):
         text = (ROOT / "skills/retro/SKILL.md").read_text(encoding="utf-8")
         adaptations = (
             (
-                "2. Read the primary sources for the session the user specifies. "
-                "Use Copilot CLI's `~/.copilot/session-state/<id>/events.jsonl` "
-                "and `/chronicle` session history. If the user doesn't specify a "
-                "session, default to the current one, using its session ID from "
-                "the runtime context rather than guessing from the newest log. "
-                "If `COPILOT_HOME` is set, use it instead of `~/.copilot`. "
-                "If the session cannot be identified or its log cannot be read, "
-                "report the gap and ask for the session ID or log; do not "
-                "substitute another session.",
+                "for the style guide to steering files.",
+                "for the writing style guide.",
+            ),
+            (
+                "2. Read the selected session's primary sources: Copilot's `events.jsonl` under\n"
+                "   `${COPILOT_HOME:-$HOME/.copilot}/session-state/<id>/` and `/chronicle`.\n"
+                "   Default to the current session's runtime ID, not the newest log. Ask for the\n"
+                "   ID or log if you cannot resolve or read it; do not substitute another session.",
                 "2. Read the primary sources for the session the user specifies. "
                 "This may mean searching through session logs on this machine. "
                 "If the user doesn't specify a session, default to the current one.",
             ),
             (
-                "- **Steering files**: are there any steering instructions that "
-                "should be moved to coding standards (or automated checks) "
-                "instead? _Use when_ `AGENTS.md` / `.github/copilot-instructions.md` "
-                "in the repo, or `~/.copilot/copilot-instructions.md` and "
-                "`~/.copilot/instructions/` (`*.instructions.md`) in the user's "
-                "global scope, are particularly large.",
+                "- **Steering files**: move mechanical rules to checks and judgment to standards.\n"
+                "  Check large repo `AGENTS.md` or `.github/copilot-instructions.md` files, or global\n"
+                "  `~/.copilot/copilot-instructions.md` and `~/.copilot/instructions/`.",
                 "- **Global AGENTS.md**: are there any steering instructions that "
                 "should be moved to coding standards (or automated checks) "
                 "instead? _Use when_ the AGENTS.md file is particularly large - "
                 "in the repo OR the user's global scope.",
             ),
             (
-                "Inspect these files where they exist; steering and standards "
-                "files are user-created, not guaranteed by a stock Copilot CLI install:",
+                "Inspect the files that exist in the repo; not every project has all of them:",
                 "You have access to several files in the repo:",
             ),
             (
                 "- `AGENTS.md` / `.github/copilot-instructions.md`:",
                 "- `CLAUDE.md`/`AGENTS.md`:",
-            ),
-            (
-                '\nAfter presenting the candidates, ask which the user accepts. '
-                'Propose only; do not edit files or install checks. Then call the '
-                'Skill tool with "next", passing the accepted candidates (or none) '
-                'so they can become tickets.\n',
-                "",
             ),
         )
         for local, upstream in adaptations:
@@ -94,6 +82,7 @@ class RetroTests(unittest.TestCase):
                 self.assertEqual(text.count(local), 1)
                 text = text.replace(local, upstream, 1)
         text = re.sub(r"^(model|effort|context):[^\n]*\n", "", text, flags=re.M)
+        text = text.rstrip("\n") + "\n"
         # bradcstevens/mattpocock-skills@49dd158d1076134a641b33efb035946536778336.
         self.assertEqual(
             hashlib.sha256(text.encode()).hexdigest(),
@@ -108,6 +97,11 @@ class RetroTests(unittest.TestCase):
         self.assertNotIn("disable-model-invocation: true", writing)
         policy = (ROOT / "skills/writing-for-agents/agents/openai.yaml").read_text(encoding="utf-8")
         self.assertNotIn("allow_implicit_invocation: false", policy)
+
+    def test_retrospective_ends_with_candidates_without_routing(self):
+        text = (ROOT / "skills/retro/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("Present these candidates to the user, in order of severity.", text)
+        self.assertNotIn('Skill tool with "next"', text)
 
 
 if __name__ == "__main__":

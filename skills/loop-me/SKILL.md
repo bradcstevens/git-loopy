@@ -1,7 +1,7 @@
 ---
 name: loop-me
 description: Grill me about specs for the workflows I want to build, within this workspace.
-model: gpt-6-astra
+model: gpt-6.2-sol
 effort: medium
 context: 272K
 disable-model-invocation: true

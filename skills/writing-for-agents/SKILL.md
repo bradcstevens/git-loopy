@@ -1,7 +1,7 @@
 ---
 name: writing-for-agents
 description: Writing documents for agents. Use when creating or editing skills, or modifying AGENTS.md, .github/copilot-instructions.md or CLAUDE.md.
-model: gpt-6-astra
+model: gpt-6.2-sol
 effort: low
 context: 272K
 ---

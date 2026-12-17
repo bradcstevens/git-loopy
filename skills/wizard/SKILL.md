@@ -1,9 +1,9 @@
 ---
 name: wizard
 description: Generate an interactive bash wizard that walks a human through steps only they can perform. Use when provisioning infrastructure, setting up credentials or CI secrets, walking an unfamiliar third-party dashboard, or running a one-off migration or cutover. Don't invoke this for steps the agent can perform itself.
-model: gpt-6.1-sol
-effort: medium
-context: 272K
+model: gemini-4-hydrogen
+effort: high
+context: 983K
 ---
 
 # Wizard

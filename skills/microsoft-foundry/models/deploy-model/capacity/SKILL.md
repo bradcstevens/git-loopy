@@ -1,9 +1,9 @@
 ---
 name: capacity
 description: "Discovers available Azure OpenAI model capacity across regions and projects. Analyzes quota limits, compares availability, and recommends optimal deployment locations based on capacity requirements. USE FOR: find capacity, check quota, where can I deploy, capacity discovery, best region for capacity, multi-project capacity search, quota analysis, model availability, region comparison, check TPM availability. DO NOT USE FOR: actual deployment (hand off to preset or customize after discovery), quota increase requests (direct user to Azure Portal), listing existing deployments."
-model: gpt-6.1-sol
-effort: low
-context: 272K
+model: claude-sonnet-5.5
+effort: medium
+context: 200K
 license: MIT
 metadata:
   author: Microsoft

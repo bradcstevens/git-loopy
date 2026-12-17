@@ -18,7 +18,10 @@ Every ticket is a **tracer bullet**: a narrow but complete path through every la
 
 ## When to reach for it
 
-You can invoke the Skill with `/to-tickets`, or the workflow can call it through the Skill tool. Its former interactive persona and shell wrapper are retired. [to-spec](./to-spec.md) and [next](./next.md) instead hand configured repositories with `git-loopy` on `PATH` to `git-loopy plan <spec>`: a fresh interactive Planner session that uses this Skill and the published spec. The same-conversation Skill remains the non-git-loopy fallback.
+Invoke `/to-tickets` yourself. Its former interactive persona and shell wrapper
+are retired. [to-spec](./to-spec.md) hands a configured repository to
+`git-loopy plan <spec>`: an interactive Planner session that uses this Skill and
+the published spec. A user invocation in the same conversation is the fallback.
 
 | Where you are | What to run |
 | --- | --- |
@@ -48,7 +51,7 @@ The edges are the point of the artifact. They work in two ways, depending on the
 
 | Tracker | Where the edges live | How you work them |
 | --- | --- | --- |
-| Local markdown | Text in one file per ticket under `.scratch/<feature>/issues/<NN>-<slug>.md`, numbered blockers-first | Top to bottom, by hand |
+| Local markdown | Repository-relative blocker paths in one file per ticket under `.scratch/<feature>/issues/<NN>-<slug>.md`, numbered blockers-first | Any ticket whose blockers are done, by hand |
 | A real tracker (GitHub, Linear) | Native blocking links; a sub-issue link separately records parentage | Any ticket whose blockers are done is on the **frontier** and can be grabbed |
 
 The edges live in the ticket either way. The tracker only decides whether anything can act on them in parallel. `to-tickets` produces the artifact; running it (one session at a time, or a fleet) is your job, not the skill's.
@@ -64,6 +67,21 @@ Every acceptance criterion demanding deliberate host load must state the bounds 
 ## Record the decomposition
 
 Finish publishing and labeling the whole approved graph, then verify that its saved tickets and edges match the approved breakdown. Only then post one evidence comment on the spec parent naming the tickets, or record that evidence alongside the tickets if there is no source issue. A partial graph is not a completed decomposition. Do not close or edit the parent during this session; the evidence comment is the only exception. Closing a delivered parent is later bookkeeping.
+
+Return a draft-number-to-real-URL/path table, blocker-to-dependent edges, and
+initial frontier. On partial failure, report existing IDs and missing edges so a
+retry resumes instead of duplicating tickets.
+Tickets are staged without executable roles until the graph's saved edges have
+been verified, preventing pickup of an incompletely wired dependent.
+
+## Tracker limits
+
+Parallel safety requires explicit human approval per ticket. Native parentage
+and blocking are separate relationships. A known unsupported capability uses an
+approved tracker-specific body fallback; an API permission or network failure is
+a blocker, not proof of no support. GitLab Free blocking and local markdown do
+not establish native-edge support. Custom tracker instructions do not establish
+git-loopy Planner or runner support.
 
 ## The wide-refactor exception
 
@@ -101,7 +119,7 @@ A very large spec may need several tracker reads. The fresh Planner must read th
 The template asks for criteria and says nothing about whether they can fail, so this happens. Three shapes recur: a criterion already true at the base commit, a criterion that only work in another ticket can satisfy, and one that restates the request rather than deriving from the artifact. Vertical slicing prevents most of it, because a slice that delivers new behaviour fails at the base commit by construction. The check is still worth doing by hand. For each criterion, name the observation that would show it false, and confirm it fails at the commit the implementer starts from.
 
 **The tickets are published. How do I actually run them?**
-This repo's Skill records the graph, then calls [next](./next.md) to choose the next route. Decomposition itself does not implement tickets. The git-loopy runner can pick up executable tickets, or you can give [implement](./implement.md) one ticket per fresh session. Eligibility still depends on the saved blocking edges, not just a body label.
+This repo's Skill ends after recording the graph. Decomposition itself does not implement tickets. The git-loopy runner can pick up executable tickets, or you can give [implement](./implement.md) one ticket per fresh session. Eligibility still depends on the saved blocking edges, not just a body label.
 
 ## It's working if
 
@@ -120,4 +138,4 @@ This repo's Skill records the graph, then calls [next](./next.md) to choose the 
 grill-with-docs → to-spec → to-tickets → implement → code-review → retro
 ```
 
-Upstream is [to-spec](./to-spec.md), which hands it a settled spec to slice against through the fresh Planner or the same-conversation fallback. Downstream is [implement](./implement.md), which builds one ticket per fresh session, driving [tdd](./tdd.md) for the tests and closing with [code-review](./code-review.md). [implement-spec](../skills/implement-spec/SKILL.md) is the other way down. It reads the same blocking edges as a task graph and builds every ready ticket in parallel on one integration branch. When you're unsure which skill or flow fits, [next](./next.md) routes you.
+Upstream is [to-spec](./to-spec.md), which hands it a settled spec to slice against through the fresh Planner or the same-conversation fallback. Downstream is [implement](./implement.md), which builds one ticket per fresh session, driving [tdd](./tdd.md) for the tests and closing with [code-review](./code-review.md). [implement-spec](../skills/implement-spec/SKILL.md) is the other way down. It reads the same blocking edges as a task graph and builds every ready ticket in parallel on one integration branch. When you're unsure which skill or flow fits, [/ask](../skills/ask/SKILL.md) can help.

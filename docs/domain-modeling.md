@@ -33,6 +33,11 @@ Reach for it when the *words* are the problem:
 
 ## Prerequisites
 
+Read `docs/agents/domain.md` when present for the authoritative paths. If setup
+retained legacy names or a custom layout, update those files rather than creating
+a second glossary at the default path. Read a glossary map before choosing the
+context; the paths below are defaults.
+
 None up front. The skill writes into two places and creates both lazily:
 
 - **`GLOSSARY.md`** at the repo root. The skill creates it when you settle the first term. In a repo with a `GLOSSARY-MAP.md` at the root, terms go into the per-context `GLOSSARY.md` the map points at instead.
@@ -66,8 +71,11 @@ It cross-references **code** and the committed `GLOSSARY.md` and ADRs, and nothi
 **My `GLOSSARY.md` is 500 lines. 1,000. 3,000. What do I do?**
 The size is a symptom. The cause is that the file has taken in implementation detail and decisions that never belonged in a glossary. The fix is a direct instruction: `/grill-with-docs make my GLOSSARY.md more concise and remove any implementation details from it`. Run it against a bloated file and most of it goes. Only split it with a `GLOSSARY-MAP.md` once the file is lean and still covers two domains that a reader would not want to hold at once. Splitting a bloated file gives you several bloated files. The skill's guidance here is not yet strong enough to prevent the growth in the first place, and the issue tracking that is still open.
 
-**Why is it `GLOSSARY.md` and not `GLOSSARY.md`?**
-This is the most-argued naming question in the whole skill set and it has no settled answer. The case against the current name is good: if it is "a glossary and nothing else", `GLOSSARY.md` says so, and, as one reader put it, "with ai agents everything is [context](https://www.aihero.dev/ai-coding-dictionary/context)". The case for it is the map: `GLOSSARY-MAP.md` pointing at several `GLOSSARY.md` files reads naturally in a way `GLOSSARY-MAP.md` does not, and `context` is the standing DDD word for a bounded area of the model. At least one person maintains a local fork purely to rename the file. You can do the same, but every other skill in the set looks for `GLOSSARY.md`, so a rename means patching all of them.
+**Why is it `GLOSSARY.md` and not `CONTEXT.md`?**
+`GLOSSARY.md` names the artifact's purpose: vocabulary, not a spec or scratch pad.
+Setup can migrate legacy `CONTEXT.md` / `CONTEXT-MAP.md` files after approval.
+When migration is declined, `docs/agents/domain.md` records their actual paths,
+and this skill follows that configuration.
 
 **Where did `/ubiquitous-language` go?**
 It was removed, and it was not deprecated. Its job moved into `domain-modeling`, which maintains the whole model continuously rather than dumping a glossary out of one conversation. Vocabulary enforcement now matters more, not less. It runs underneath grilling, triage and mapping rather than as a separate pass you have to remember.
@@ -95,4 +103,4 @@ No, and there is no plan for a skill that does. A domain language you do not und
 
 ## Where it fits
 
-`domain-modeling` is a **model-invoked reference** that runs *underneath* other skills more often than it runs on its own. [grill-with-docs](./grill-with-docs.md) drives it through a grilling session, [wayfinder](./wayfinder.md) loads it while charting a map, [triage](./triage.md) uses it to keep [tickets](https://www.aihero.dev/ai-coding-dictionary/ticket) in the project's own words, and [improve-codebase-architecture](./improve-codebase-architecture.md) calls it as decisions settle. Its closest sibling is [codebase-design](./codebase-design.md). Together they are the vocabulary layer under everything else, this one for the *domain*, that one for the module's *shape*. It is also reachable directly, when you want the discipline without committing to the steps of whatever skill would normally load it. When you are unsure which skill fits, [next](./next.md) routes you.
+`domain-modeling` is a **model-invoked reference** that runs *underneath* other skills more often than it runs on its own. [grill-with-docs](./grill-with-docs.md) drives it through a grilling session, [wayfinder](./wayfinder.md) loads it while charting a map, [triage](./triage.md) uses it to keep [tickets](https://www.aihero.dev/ai-coding-dictionary/ticket) in the project's own words, and [improve-codebase-architecture](./improve-codebase-architecture.md) calls it as decisions settle. Its closest sibling is [codebase-design](./codebase-design.md). Together they are the vocabulary layer under everything else, this one for the *domain*, that one for the module's *shape*. It is also reachable directly, when you want the discipline without committing to the steps of whatever skill would normally load it. When you are unsure which skill fits, [/ask](../skills/ask/SKILL.md) can help.

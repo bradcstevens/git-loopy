@@ -1,23 +1,22 @@
 ---
 name: wayfinder
 description: Chart and work a wayfinder map of decision tickets on the repo's issue tracker.
-model: gpt-6-astra
+model: gpt-6.2-sol
 reasoning-effort: medium
 user-invocable: true
 disable-model-invocation: true
 metadata:
-  scorecard-context: "1050K"
-  scorecard-context-tier: "long_context"
+  scorecard-context: "272K"
+  scorecard-context-tier: "default"
 ---
 
 <!-- model-scorecard: start -->
-Call the Skill tool with "wayfinder" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/wayfinder/SKILL.md) instead.
+Read and follow [SKILL.md](../../skills/wayfinder/SKILL.md). Outside this repository, read the installed `wayfinder/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent wayfinder --model gpt-6-astra --reasoning-effort medium --context long_context -i 'Invoke the /wayfinder skill.'
+copilot --agent wayfinder --model gpt-6.2-sol --reasoning-effort medium --context default -i 'Invoke the /wayfinder skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.
@@ -69,5 +68,5 @@ Leave the tracker state durable before you stop, as the skill's *Record progress
 map* asks: the map issue updated, any ticket you resolved closed with its resolution
 comment, and one short comment on the map saying what this session changed and what the
 map still needs. If nothing is left to decide, also close the map with its summary comment
-and hand off as *Reaching the destination* says for the map's destination. Otherwise, end
-by calling the Skill tool with "next".
+and hand off as *Reaching the destination* says for the map's destination. Otherwise,
+report the frontier and what still blocks it, then stop.
