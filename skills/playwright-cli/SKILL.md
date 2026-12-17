@@ -2,7 +2,7 @@
 name: playwright-cli
 description: Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with web pages, fill forms, take screenshots, test web applications, or extract information from web pages.
 model: claude-sonnet-5.5
-effort: low
+effort: medium
 context: 200K
 allowed-tools: Bash(playwright-cli:*)
 ---
@@ -219,12 +219,15 @@ playwright-cli kill-all
 
 ## Local installation
 
-In some cases user might want to install playwright-cli locally. If running globally available `playwright-cli` binary fails, use `npx playwright-cli` to run the commands. For example:
+Use the existing `playwright-cli` executable if available. Otherwise, use the
+official `@playwright/cli` package through the machine's configured npm feed:
 
 ```bash
-npx playwright-cli open https://example.com
-npx playwright-cli click e1
+npx --package @playwright/cli playwright-cli open https://example.com
+npx --package @playwright/cli playwright-cli click e1
 ```
+
+If the package is unavailable from that feed, report the missing prerequisite.
 
 ## Example: Form submission
 

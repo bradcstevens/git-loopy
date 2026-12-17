@@ -203,7 +203,7 @@ class TrustTests(unittest.TestCase):
 
 class ScopeTests(unittest.TestCase):
     def setUp(self):
-        self.local = ["implement", "next", "loop-me", "handoff", "retired-skill", "tdd"]
+        self.local = ["implement", "loop-me", "handoff", "ghcp-handoff", "retired-skill", "tdd"]
         self.base = {
             "implement": {"bucket": "engineering", "tree": "t1"},
             "tdd": {"bucket": "engineering", "tree": "t2"},
@@ -228,10 +228,13 @@ class ScopeTests(unittest.TestCase):
         head["scaffold-exercises"]["tree"] = "t6b"
         head["writing-beats"]["tree"] = "t8b"
         head["loop-me"]["tree"] = "t7b"
+        head["handoff"] = {"bucket": "productivity", "tree": "t10"}
+        head["claude-handoff"] = {"bucket": "misc", "tree": "t11"}
         rows = self.classify(head)
         self.assertNotIn("implement", rows)
         self.assertEqual(rows["tdd"]["change"], "modified")
-        self.assertEqual(rows["ask-matt"]["local"], "next")
+        self.assertIsNone(rows["ask-matt"]["local"])
+        self.assertFalse(rows["ask-matt"]["in_scope"])
         self.assertEqual(rows["retired-skill"]["change"], "removed")
         self.assertTrue(rows["retired-skill"]["in_scope"])
         self.assertEqual((rows["implement-spec"]["change"], rows["implement-spec"]["from_bucket"]), ("moved", "in-progress"))
@@ -241,6 +244,8 @@ class ScopeTests(unittest.TestCase):
         self.assertFalse(rows["scaffold-exercises"]["in_scope"])
         self.assertFalse(rows["writing-beats"]["in_scope"])
         self.assertTrue(rows["loop-me"]["in_scope"])
+        self.assertEqual(rows["handoff"]["local"], "handoff")
+        self.assertEqual(rows["claude-handoff"]["local"], "ghcp-handoff")
 
     def test_moving_into_deprecated_reads_as_deprecated(self):
         head = copy.deepcopy(self.base)

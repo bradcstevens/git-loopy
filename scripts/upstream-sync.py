@@ -134,9 +134,9 @@ _REVIEW_RECORD: list = []
 
 
 def review_record():
-    """scripts/review-clean-record.py, the single source of the record's shape."""
+    """Use the same exact-head receipt helper as the installed chain."""
     if not _REVIEW_RECORD:
-        path = REPO_ROOT / "scripts" / "review-clean-record.py"
+        path = REPO_ROOT / "skills/setup-git-loopy-skills/scripts/review-clean-record.py"
         spec = importlib.util.spec_from_file_location("review_clean_record", path)
         module = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
@@ -312,6 +312,7 @@ def classify_skills(base: dict, head: dict, cfg: dict, local: list) -> list:
     renames = upstream.get("renames", {})
     buckets = set(upstream.get("in_scope_buckets", []))
     also = set(upstream.get("also_in_scope", []))
+    excluded = set(upstream.get("excluded_skills", []))
     rows = []
     for name in sorted(set(base) | set(head)):
         before, after = base.get(name), head.get(name)
@@ -337,7 +338,8 @@ def classify_skills(base: dict, head: dict, cfg: dict, local: list) -> list:
                 "from_bucket": from_bucket,
                 "local": counterpart if has_local else None,
                 "in_scope": bool(
-                    bucket in buckets or from_bucket in buckets or name in also or has_local
+                    name not in excluded
+                    and (bucket in buckets or from_bucket in buckets or name in also or has_local)
                 ),
             }
         )
@@ -360,7 +362,7 @@ def wait_for_mergeable(repo: str, number: int, tries: int = 5) -> str:
 
 
 def run_gate(repo: str, number: int, ticket: int, repo_root: Path) -> dict:
-    script = repo_root / "skills" / "next" / "chain.sh"
+    script = repo_root / "skills/setup-git-loopy-skills/scripts/chain.sh"
     result = subprocess.run(
         [str(script), "gate", "--pull-request", str(number), "--ticket", str(ticket), "--repo", repo],
         capture_output=True,
@@ -1122,7 +1124,9 @@ def install_catalog(repo_root: Path, copilot_home: Path) -> list:
             shutil.rmtree(target)
         shutil.copytree(skill, target)
         installed.append(skill.name)
-    record = repo_root / "scripts" / "review-clean-record.py"
+    record = repo_root / "skills/setup-git-loopy-skills/scripts/review-clean-record.py"
+    if not record.is_file():
+        record = repo_root / "scripts" / "review-clean-record.py"
     if record.is_file():
         (copilot_home / "scripts").mkdir(parents=True, exist_ok=True)
         shutil.copy2(record, copilot_home / "scripts" / record.name)

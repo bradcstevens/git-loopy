@@ -34,16 +34,6 @@ done
 if [ ! -f "$setup_agent_stop_helper" ]; then
   err "the bundled agentStop helper the repository hook defers to is missing"
 fi
-# The reenter branch must invoke the bundled helper, but must not exec away:
-# exec-ing skips the invocation log, which is the silence that log removes.
-if ! grep -Fq 'git-loopy-agent-stop.py' \
-  "$REPO/skills/setup-git-loopy-skills/SKILL.md"; then
-  err "setup would not route agentStop through its bundled helper"
-fi
-if grep -Fq 'exec python3 "$(dirname "${BASH_SOURCE[0]}")/git-loopy-agent-stop.py"' \
-  "$REPO/skills/setup-git-loopy-skills/SKILL.md"; then
-  err "setup execs the agentStop helper, bypassing the hook invocation log"
-fi
 
 python3 - "$REPO/.github/hooks/git-loopy-chain.json" "$hook" <<'PY'
 import json
@@ -99,6 +89,8 @@ git -C "$tmp_dir" init --quiet "$fixture_repo"
 git -C "$fixture_repo" -c user.name=test -c user.email=test@example.com \
   commit --quiet --allow-empty -m initial
 fixture_ledger="$fixture_repo/.git-loopy/subagents.jsonl"
+fixture_hook_log="$fixture_repo/.git-loopy/hook-invocations.jsonl"
+resolver_payloads="$tmp_dir/resolver-payloads.jsonl"
 mkdir -p "$(dirname "$fixture_ledger")"
 fixture_worktree="$tmp_dir/reentry-linked-worktree"
 git -C "$fixture_repo" worktree add --quiet -b agent-stop-fixture "$fixture_worktree"
@@ -130,16 +122,20 @@ agent_stop_payload() {
   printf '{%s}' "$fields"
 }
 
-reenter() {
+reenter() (
+  payload="$(agent_stop_payload "$@")"
+  printf '%s\n' "$payload" >> "$resolver_payloads"
+  # The logger resolves the repository from the process cwd, not the payload.
+  cd "$fixture_repo"
   COPILOT_HOME="$tmp_dir/missing-copilot-home" \
     "$REPO/.github/hooks/git-loopy-chain.sh" reenter \
-    <<< "$(agent_stop_payload "$@")"
-}
+    <<< "$payload"
+)
 
-block_decision='{"decision":"block","reason":"A completed run is unrouted. Run /next now.","targets":["issue-26"]}'
+block_decision='{"decision":"block","reason":"A run completed. Read its evidence and report the outcome without starting another run.","targets":["issue-26"]}'
 
 block_decision_for() {
-  printf '{"decision":"block","reason":"A completed run is unrouted. Run /next now.","targets":["%s"]}' "$1"
+  printf '{"decision":"block","reason":"A run completed. Read its evidence and report the outcome without starting another run.","targets":["%s"]}' "$1"
 }
 
 confirmed_decision_for() {
@@ -183,7 +179,7 @@ assert_ledger_intact() {
 }
 
 # Blocking is a route *request*, not a route. The reason reaches the parent as a
-# dismissible queued prompt, so emitting it is no evidence that /next ran.
+# dismissible queued prompt, so emitting it is no evidence that the parent saw it.
 write_fixture_ledger
 assert_decision "an unrouted completion" "$(reenter false 2026-08-22T00:01:00Z)" "$block_decision"
 assert_ledger_intact "the first block"
@@ -289,7 +285,7 @@ with open(sys.argv[1], "w", encoding="utf-8") as ledger:
 PY
 
 assert_decision "a batch request" "$(reenter false 2026-08-22T01:01:00Z "")" \
-  '{"decision":"block","reason":"2 completed runs are unrouted. Run /next now and refill every freed slot.","targets":["issue-26","issue-27"]}'
+  '{"decision":"block","reason":"2 completed runs need reporting. Read their evidence and report the outcomes without starting another run.","targets":["issue-26","issue-27"]}'
 assert_decision "the batch confirmation" "$(reenter true 2026-08-22T01:02:00Z "")" \
   '{"decision":"allow","reason":"stop-hook-active","confirmed":["issue-26","issue-27"]}'
 assert_decision "the first confirmed row" "$(ledger_field issue-26 routed)" "true"
@@ -358,9 +354,9 @@ with open(sys.argv[1], "w", encoding="utf-8") as ledger:
         }) + "\n")
 PY
 assert_decision "a mixed cap trip" "$(reenter false 2026-08-22T00:10:00Z)" \
-  '{"decision":"block","reason":"Route abandoned for issue-capped. A completed run is unrouted. Run /next now.","targets":["issue-pending"]}'
+  '{"decision":"block","reason":"Route abandoned for issue-capped. A run completed. Read its evidence and report the outcome without starting another run.","targets":["issue-pending"]}'
 assert_decision "the pending row after a cap trip" "$(reenter false 2026-08-22T00:11:00Z)" \
-  '{"decision":"block","reason":"A completed run is unrouted. Run /next now.","targets":["issue-pending"]}'
+  '{"decision":"block","reason":"A run completed. Read its evidence and report the outcome without starting another run.","targets":["issue-pending"]}'
 
 # Invalid targets must not be treated as routable batch members.
 python3 - "$fixture_ledger" <<'PY'
@@ -376,7 +372,7 @@ with open(sys.argv[1], "w", encoding="utf-8") as ledger:
         }) + "\n")
 PY
 assert_decision "a batch with invalid targets" "$(reenter false 2026-08-22T00:12:00Z)" \
-  '{"decision":"block","reason":"A completed run is unrouted. Run /next now.","targets":["issue-valid"]}'
+  '{"decision":"block","reason":"A run completed. Read its evidence and report the outcome without starting another run.","targets":["issue-valid"]}'
 python3 - "$fixture_ledger" <<'PY'
 import json
 import sys
@@ -420,7 +416,7 @@ assert_decision "a ledger with no completed run" "$(reenter false)" \
   '{"decision":"allow","reason":"no-unrouted-completion"}'
 
 # Recovery closes an orphaned reservation to release capacity, but no agent completed
-# that row. It must not force a spurious `/next` re-entry or mark it as routed.
+# that row. It must not force a spurious reporting turn or mark it as routed.
 python3 - "$fixture_ledger" <<'PY'
 import json
 import sys
@@ -432,11 +428,7 @@ with open(sys.argv[1], "w", encoding="utf-8") as ledger:
         "outcome": "reclaimed",
     }) + "\n")
 PY
-reclaimed_output="$(
-  COPILOT_HOME="$tmp_dir/missing-copilot-home" \
-    "$REPO/.github/hooks/git-loopy-chain.sh" reenter \
-    <<< "$(agent_stop_payload false)"
-)"
+reclaimed_output="$(reenter false)"
 if [ "$reclaimed_output" != '{"decision":"allow","reason":"no-unrouted-completion"}' ]; then
   err "agentStop treated a reclaimed reservation as a completed run"
 fi
@@ -573,5 +565,26 @@ with open(sys.argv[1], "w", encoding="utf-8") as ledger:
 PY
 assert_decision "an anonymous stop with an owned row" \
   "$(reenter false 2026-08-22T04:01:00Z "")" "$(block_decision_for issue-mine)"
+
+if [ ! -f "$fixture_hook_log" ]; then
+  err "resolver calls did not create the fixture repository's hook invocation log"
+elif ! python3 - "$fixture_hook_log" "$resolver_payloads" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as log:
+    rows = [json.loads(line) for line in log]
+with open(sys.argv[2], encoding="utf-8") as payloads:
+    expected = [json.loads(line) for line in payloads]
+
+assert len(rows) == len(expected), (len(rows), len(expected))
+for row, payload in zip(rows, expected):
+    assert row["event"] == "reenter", row
+    assert row["run"]["session_id"] == payload.get("sessionId"), (row, payload)
+    assert row["run"]["timestamp"] == payload.get("timestamp"), (row, payload)
+PY
+then
+  err "fixture hook invocation log did not record every resolver call in order"
+fi
 
 exit "$fail"

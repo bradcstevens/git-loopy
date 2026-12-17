@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Shared /iterate helper for recurring coding-agent workflows.
 
-A Python port of design-control-loop's `references/agent-iteration.ts`, so the
+A standalone Python helper shared by the iteration workflows, so the
 loops in this repository need no extra runtime. Same modes, same marker:
 
 `footer` appends visible /iterate instructions plus a hidden workflow marker to

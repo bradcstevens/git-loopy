@@ -45,3 +45,4 @@ git-loopy.env
 
 # Runtime state for the repository-scoped chain.
 .git-loopy/
+.references/

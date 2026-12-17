@@ -48,7 +48,9 @@ Phase 1 gets the most effort because it is the only hard phase. The skill lists 
 9. A differential loop: same input, old version against new.
 10. A [human-in-the-loop](https://www.aihero.dev/ai-coding-dictionary/human-in-the-loop) bash script, last resort. The skill ships `scripts/hitl-loop.template.sh` for this: the agent runs the script, you follow prompts in your terminal, and your answers come back as parseable output.
 
-*A* loop is not the goal. **Tight** is: fast (seconds), deterministic (same verdict every run), sharp (asserts your exact symptom, not "didn't crash"), and runnable by the agent without you. A 30-second flaky loop is barely better than none. For a bug that only shows up sometimes, the target is not a clean repro but a **higher reproduction rate**: loop the trigger, parallelise, add stress, inject sleeps, until the flake rate is high enough to debug against.
+*A* loop is not the goal. **Tight** is: fast (seconds), deterministic (same verdict every run), sharp (asserts your exact symptom, not "didn't crash"), and runnable by the agent without you. A 30-second flaky loop is barely better than none. For a bug that only shows up sometimes, the target is a **higher reproduction rate**, using controlled timing or bounded stress rather than unbounded escalation.
+
+Deliberate load on a shared host runs under `taskpolicy -c utility` on macOS (`nice` is not a substitute), at no more than about 2x the logical CPUs including child workers, with a per-invocation wall-clock cap from the issue or 30 minutes by default. A cutoff is inconclusive, never a pass. The agent cannot raise inherited priority or exceed the bounds to force a reproduction; it records observations and stops. All processes it starts must be reaped, including after failure or interruption. Ordinary `AGENTS.md` feedback loops inherit the Run's Host yield policy and run to completion without these additional load limits, but still require cleanup.
 
 When the agent cannot build one, the skill tells it to stop and say so, list what it tried, and ask you for [environment](https://www.aihero.dev/ai-coding-dictionary/environment) access, a captured artifact, or permission to add temporary instrumentation. It must not go on to form hypotheses anyway.
 
@@ -103,6 +105,6 @@ Upstream's v1.0.0 renamed it to `/diagnosing-bugs`. This repo has only ever ship
 
 ## Where it fits
 
-`diagnosing-bugs` is a reach-for-it-anytime standalone. You start it when something is broken, and it ends when the fix and its regression test are in. It keeps no state and needs no prior setup. [next](./next.md) routes a hard bug that lacks a tight command reproducing it here, and owns routing after the fix.
+Start `diagnosing-bugs` when something is broken and no tight feedback loop reproduces it. It keeps no state and needs no prior setup. After the fix and regression test, use [retro](./retro.md) if you want to prevent similar friction.
 
 Two neighbours matter. `/retro` comes after it: once the fix is in, run it in the same session to ask what would have prevented the bug, while the session has more information than it had at the start. `diagnosing-bugs` never invokes `retro` itself, because `retro` is user-invoked. [triage](./triage.md) comes before it for bugs that arrive as raw reports from other people, and does a shallower version of the same first two phases. A missing test seam is recorded as a finding, not an automatic hand-off to [improve-codebase-architecture](./improve-codebase-architecture.md).
