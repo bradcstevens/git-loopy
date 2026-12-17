@@ -1,9 +1,11 @@
 """Repository lookup, ledger storage and interoperable ledger locks."""
 
 import datetime
+import fcntl
 import glob
 import json
 import os
+from pathlib import Path
 import subprocess
 import tempfile
 import time
@@ -142,15 +144,52 @@ def reclaim(lock_dir: str) -> None:
     release_lock(claimed)
 
 
+def recovery_guard(command, directory, pid, start, stale_after_seconds):
+    recovery = Path(directory + ".recovery")
+    owner = f"{pid}\t{start}\n"
+    # Never unlink the guard: every contender must lock the same inode.
+    with open(str(recovery) + ".guard", "a") as guard:
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        if command == "recovery-release":
+            try:
+                if (recovery / "pid").read_text() != owner:
+                    return False
+            except FileNotFoundError:
+                return not recovery.exists()
+        elif recovery.exists():
+            try:
+                # A busy release can leave this same live owner's marker behind.
+                if (
+                    (recovery / "pid").read_text() == owner
+                    and parse_process_start(start) is not None
+                ):
+                    return True
+            except FileNotFoundError:
+                pass
+            if not claim_is_stale(str(recovery), stale_after_seconds):
+                return False
+        if recovery.exists():
+            (recovery / "pid").unlink(missing_ok=True)
+            recovery.rmdir()
+        if command == "recovery-acquire":
+            recovery.mkdir()
+            (recovery / "pid").write_text(owner)
+        return True
+
+
 def try_acquire_lock(lock_dir: str) -> bool:
     """Serialize creation and stale checks so a successor cannot be reclaimed."""
-    recovery = lock_dir + ".recovery"
+    start = process_start(os.getpid())
     try:
-        os.mkdir(recovery)
-    except FileExistsError:
+        stale_after = int(os.environ.get("CHAIN_LOCK_STALE_SECONDS", "300"))
+    except ValueError:
+        stale_after = -1
+    if not recovery_guard("recovery-acquire", lock_dir, os.getpid(), start, stale_after):
         return False
     try:
-        write_owner(recovery)
         try:
             os.mkdir(lock_dir)
         except FileExistsError:
@@ -164,19 +203,15 @@ def try_acquire_lock(lock_dir: str) -> bool:
             raise
         return True
     finally:
-        release_lock(recovery)
+        recovery_guard("recovery-release", lock_dir, os.getpid(), start, stale_after)
 
 
 def acquire_lock(lock_dir: str, timeout: Optional[float] = 1) -> bool:
     """Create under the shared recovery guard; None waits indefinitely."""
     deadline = None if timeout is None else time.monotonic() + timeout
     while True:
-        if os.path.isdir(lock_dir + ".recovery"):
-            if lock_is_stale(lock_dir + ".recovery"):
-                reclaim(lock_dir + ".recovery")
-        else:
-            if try_acquire_lock(lock_dir):
-                return True
+        if try_acquire_lock(lock_dir):
+            return True
         if deadline is not None and time.monotonic() >= deadline:
             return False
         time.sleep(0.01)

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Schedule concurrent recoverers across a ledger-lock ownership handoff."""
 
+import fcntl
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -18,6 +20,110 @@ CHAIN = ROOT / "skills/setup-git-loopy-skills/scripts/chain.sh"
 
 
 class ConcurrentRecovery(unittest.TestCase):
+    def test_recovery_stale_check_cannot_remove_a_successor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory).resolve()
+            ledger = fixture / "subagents.jsonl"
+            lock = Path(str(ledger) + ".lock")
+            recovery = Path(str(lock) + ".recovery")
+            recovery.mkdir()
+            (recovery / "pid").write_text("999999\tstale process\n")
+            ledger.write_text("")
+            children = []
+
+            def wait_for(name, timeout=10):
+                deadline = time.monotonic() + timeout
+                while not (fixture / name).exists():
+                    if time.monotonic() >= deadline:
+                        self.fail("timed out waiting for " + name)
+                    time.sleep(0.01)
+
+            schedule = fixture / "schedule"
+            schedule.mkdir()
+            (schedule / "sitecustomize.py").write_text("""
+import os
+from pathlib import Path
+import sys
+import time
+original_kill = os.kill
+def scheduled_kill(pid, number):
+    if number == 0 and pid == 999999:
+        root = Path(os.environ["LOCK_FIXTURE"])
+        (root / "owner-read").touch()
+        while not (root / "check-owner").exists():
+            time.sleep(0.01)
+    return original_kill(pid, number)
+os.kill = scheduled_kill
+""")
+            commands = fixture / "bin"
+            commands.mkdir()
+            wrapper = commands / "mkdir"
+            wrapper.write_text("#!" + sys.executable + "\n" + """
+import os
+from pathlib import Path
+import sys
+import time
+root = Path(os.environ["LOCK_FIXTURE"])
+if sys.argv[1:] == [os.environ["LOCK_PATH"]]:
+    (root / "successor-ready").touch()
+    while not (root / "release-successor").exists():
+        time.sleep(0.01)
+os.execv(os.environ["REAL_MKDIR"], ["mkdir", *sys.argv[1:]])
+""")
+            wrapper.chmod(0o755)
+            env = {
+                **os.environ, "LOCK_FIXTURE": str(fixture), "LOCK_PATH": str(lock),
+                "REAL_MKDIR": shutil.which("mkdir"),
+            }
+            arguments = [str(CHAIN), "recover", "--ledger", str(ledger),
+                         "--stale-after-seconds", "3600"]
+
+            def launch(environment):
+                child = subprocess.Popen(
+                    arguments, env=environment, text=True, stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE, start_new_session=True,
+                )
+                children.append(child)
+                return child
+
+            try:
+                stale_reader = launch({**env, "PYTHONPATH": str(schedule)})
+                wait_for("owner-read")
+                successor = launch({
+                    **env, "PATH": str(commands) + os.pathsep + env["PATH"],
+                })
+                deadline = time.monotonic() + 10
+                while not (fixture / "successor-ready").exists():
+                    guard = Path(str(recovery) + ".guard")
+                    if guard.exists():
+                        with guard.open("a") as descriptor:
+                            try:
+                                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            except BlockingIOError:
+                                break
+                    if time.monotonic() >= deadline:
+                        self.fail("successor neither reached acquisition nor met a held guard")
+                    time.sleep(0.01)
+                (fixture / "check-owner").touch()
+                output, error = stale_reader.communicate(timeout=10)
+                (fixture / "release-successor").touch()
+                successor_output, successor_error = successor.communicate(timeout=10)
+                self.assertEqual(stale_reader.returncode, 0, error)
+                self.assertEqual(successor.returncode, 0, successor_error)
+                self.assertEqual(json.loads(output)["recovered"], 0)
+                self.assertEqual(json.loads(successor_output)["recovered"], 0)
+                self.assertFalse(lock.exists())
+                self.assertFalse(recovery.exists())
+            finally:
+                for name in ("check-owner", "release-successor"):
+                    (fixture / name).touch()
+                for child in children:
+                    try:
+                        child.communicate(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(child.pid, signal.SIGTERM)
+                        child.communicate(timeout=10)
+
     def test_stale_check_cannot_reclaim_a_successors_lock(self):
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory).resolve()
@@ -85,9 +191,6 @@ def pause(ready, proceed):
     (root / ready).touch()
     while not (root / proceed).exists():
         time.sleep(0.01)
-if command == "mkdir" and sys.argv[1:] in ([lock], [lock + ".recovery"]):
-    if not (root / "contender-ready").exists():
-        pause("contender-ready", "acquire-contender")
 if command == "mv" and sys.argv[-1] == os.environ["LEDGER_PATH"]:
     pause("contender-writing", "finish-contender")
 os.execv(os.environ["REAL_" + command.upper()], [command, *sys.argv[1:]])
@@ -98,10 +201,22 @@ os.execv(os.environ["REAL_" + command.upper()], [command, *sys.argv[1:]])
                 schedule = fixture / "schedule"
                 schedule.mkdir()
                 (schedule / "sitecustomize.py").write_text("""
+import fcntl
 import os
 from pathlib import Path
 import sys
 import time
+original_flock = fcntl.flock
+def scheduled_flock(fd, operation):
+    root = Path(os.environ["LOCK_FIXTURE"])
+    if (os.environ.get("PAUSE_CONTENDER") and len(sys.argv) > 1
+            and sys.argv[1] == "recovery-acquire"
+            and not (root / "contender-ready").exists()):
+        (root / "contender-ready").touch()
+        while not (root / "acquire-contender").exists():
+            time.sleep(0.01)
+    return original_flock(fd, operation)
+fcntl.flock = scheduled_flock
 original_kill = os.kill
 def scheduled_kill(pid, number):
     if (number == 0 and pid == int(os.environ["HOLDER_PID"])
@@ -127,6 +242,7 @@ os.kill = scheduled_kill
                 ]
                 contender = launch(arguments, {
                     **env, "PATH": str(commands) + os.pathsep + env["PATH"],
+                    "PYTHONPATH": str(schedule), "PAUSE_CONTENDER": "1",
                 })
                 wait_for("contender-ready")
                 reclaimer = launch(arguments, {**env, "PYTHONPATH": str(schedule)})
@@ -142,9 +258,15 @@ os.kill = scheduled_kill
                 if not (fixture / "contender-writing").exists():
                     (fixture / "finish-contender").touch()
                 (fixture / "check-owner").touch()
-                reclaimer_output, reclaimer_error = reclaimer.communicate(timeout=10)
-                (fixture / "finish-contender").touch()
-                contender_output, contender_error = contender.communicate(timeout=10)
+                # Reap either exited owner even while the other waits on its marker.
+                with ThreadPoolExecutor(max_workers=2) as waiters:
+                    reclaimer_done = waiters.submit(reclaimer.communicate, timeout=10)
+                    contender_done = waiters.submit(contender.communicate, timeout=10)
+                    try:
+                        reclaimer_output, reclaimer_error = reclaimer_done.result()
+                    finally:
+                        (fixture / "finish-contender").touch()
+                    contender_output, contender_error = contender_done.result()
                 self.assertEqual(reclaimer.returncode, 0, reclaimer_error)
                 self.assertEqual(contender.returncode, 0, contender_error)
                 results = [json.loads(reclaimer_output), json.loads(contender_output)]

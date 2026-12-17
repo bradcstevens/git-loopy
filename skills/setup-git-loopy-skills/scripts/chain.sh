@@ -96,8 +96,7 @@ cleanup() {
     rmdir "$repository_lock_dir" 2>/dev/null || true
   fi
   if [ "$recovery_lock_acquired" -eq 1 ]; then
-    rm -f "$recovery_lock_dir/pid"
-    rmdir "$recovery_lock_dir" 2>/dev/null || true
+    release_recovery_lock || true
   fi
   [ -z "$tmp" ] || rm -f "$tmp"
   [ -z "$metadata" ] || rm -f "$metadata"
@@ -254,35 +253,23 @@ remove_stale_lock() {
   fi
 }
 
-recover_stale_recovery_lock() {
-  local recovery_dir="${1:-$lock_dir}.recovery" stale claim_dir
-
-  [ -d "$recovery_dir" ] || return 0
-  stale="$(python3 "$claim_recovery" claim-stale "$recovery_dir" "${CHAIN_LOCK_STALE_SECONDS:-300}")"
-  if [ "$stale" = "true" ]; then
-  claim_dir="$recovery_dir.reclaim.$$.$RANDOM"
-  if mv "$recovery_dir" "$claim_dir" 2>/dev/null; then
-    rm -f "$claim_dir/pid"
-    rmdir "$claim_dir" 2>/dev/null || true
-  fi
-fi
+release_recovery_lock() {
+  python3 "$claim_recovery" recovery-release "${recovery_lock_dir%.recovery}" \
+    "$$" "$(process_start "$$")" "${CHAIN_LOCK_STALE_SECONDS:-300}" > /dev/null
+  recovery_lock_acquired=0
 }
 
 acquire_lock() {
-  local directory="${1:-$lock_dir}"
+  local directory="${1:-$lock_dir}" acquired
   recovery_lock_dir="$directory.recovery"
   while :; do
-    while [ -d "$directory.recovery" ]; do
-      recover_stale_recovery_lock "$directory"
-      sleep 0.01
-    done
-    # A stale check must not outlive the owner it read and reclaim a successor.
-    if ! mkdir "$recovery_lock_dir" 2>/dev/null; then
+    acquired="$(python3 "$claim_recovery" recovery-acquire "$directory" \
+      "$$" "$(process_start "$$")" "${CHAIN_LOCK_STALE_SECONDS:-300}")"
+    if [ "$acquired" != "true" ]; then
       sleep 0.01
       continue
     fi
     recovery_lock_acquired=1
-    printf '%s\t%s\n' "$$" "$(process_start "$$")" > "$recovery_lock_dir/pid"
     if mkdir "$directory" 2>/dev/null; then
       if [ "$#" -gt 0 ]; then
         repository_lock_acquired=1
@@ -290,15 +277,11 @@ acquire_lock() {
         lock_acquired=1
       fi
       printf '%s\t%s\n' "$$" "$(process_start "$$")" > "$directory/pid"
-      rm -f "$recovery_lock_dir/pid"
-      rmdir "$recovery_lock_dir"
-      recovery_lock_acquired=0
+      release_recovery_lock
       return
     fi
     remove_stale_lock "$directory"
-    rm -f "$recovery_lock_dir/pid"
-    rmdir "$recovery_lock_dir"
-    recovery_lock_acquired=0
+    release_recovery_lock
     sleep 0.01
   done
 }
@@ -324,6 +307,8 @@ pause_claim() {
   done
 }
 
+# An optional third argument names the branch the worktree must be on when its directory has
+# vanished, because with no directory left nothing else proves which registration is whose.
 remove_worktree() {
   local worktree="$1" force="${2:-}"
   local ledger_root marker marker_backup="" removed=0
@@ -353,8 +338,54 @@ remove_worktree() {
     fi
     rm -f "$marker_backup"
   else
-    git -C "$ledger_root" worktree prune
+    # Prune only this worktree's registration. `git worktree prune` would also drop every
+    # other vanished worktree's record, which can hold the only copy of its work.
+    # A locked registration stays, as `git worktree prune` always left it.
+    local registered=0
+    if [ "$#" -ge 3 ]; then
+      worktree_registered "$ledger_root" "$worktree" "$3" || registered=$?
+    else
+      worktree_registered "$ledger_root" "$worktree" || registered=$?
+    fi
+    case "$registered" in
+      0) git -C "$ledger_root" worktree remove "$worktree" || return 1 ;;
+      1|3) ;;
+      *) return 1 ;;
+    esac
   fi
+}
+
+# Exit 0 when git registers an unlocked worktree at the path (on the branch, if one is given),
+# 3 when that registration is locked, 1 when there is none, and 2 when the listing cannot be
+# read, so a failed lookup is never mistaken for an absent registration.
+worktree_registered() {
+  python3 - "$@" <<'PY'
+import os
+import subprocess
+import sys
+
+repo_root, path = sys.argv[1:3]
+branch = sys.argv[3] if len(sys.argv) > 3 else None
+path = os.path.realpath(os.path.abspath(path))
+listing = subprocess.run(
+    ["git", "-C", repo_root, "worktree", "list", "--porcelain", "-z"],
+    capture_output=True,
+)
+if listing.returncode != 0:
+    sys.stderr.write(os.fsdecode(listing.stderr))
+    raise SystemExit(2)
+for record in listing.stdout.split(b"\0\0"):
+    fields = record.split(b"\0")
+    if not fields[0].startswith(b"worktree ") or os.path.realpath(
+            os.fsdecode(fields[0][len(b"worktree "):])) != path:
+        continue
+    # A registration on any other branch, or detached, belongs to somebody else.
+    if branch is not None and (
+            not branch or b"branch refs/heads/" + os.fsencode(branch) not in fields):
+        raise SystemExit(1)
+    raise SystemExit(3 if any(field.split(b" ")[0] == b"locked" for field in fields) else 0)
+raise SystemExit(1)
+PY
 }
 
 write_marker() {
@@ -522,8 +553,9 @@ rollback_pending_worktree() {
       removed=1
     fi
     # Rollback has already proven this transaction made the worktree, so it may
-    # discard whatever a killed transaction left inside it.
-    if ! remove_worktree "$pending_worktree" --force; then
+    # discard whatever a killed transaction left inside it. With no directory left,
+    # only a registration on the transaction's own branch is its to unregister.
+    if ! remove_worktree "$pending_worktree" --force "$pending_branch"; then
       echo "error: could not remove unrecorded worktree: $pending_worktree" >&2
       return 1
     fi
@@ -541,6 +573,22 @@ rollback_pending_worktree() {
     fi
   fi
   rm -f "$pending_path"
+}
+
+# A clean status does not mean nothing would be lost: a commit no ref contains, an unfinished
+# rebase, a submodule's repository or a vanished worktree's staged index live elsewhere. The
+# sweeper owns that judgement, so recovery also asks it rather than keep a second copy, and any
+# failure to judge keeps the worktree.
+worktree_contains_nothing_unique() {
+  local worktree="$1" unique_work
+
+  unique_work="$(bash "$script_dir/sweep.sh" --repo "$(repository_root)" --judge "$worktree")" || {
+    echo "warning: could not judge whether the worktree contains unique work; retaining it: $worktree" >&2
+    return 1
+  }
+  [ "$unique_work" = "[]" ] && return 0
+  echo "warning: worktree contains work that exists nowhere else ($unique_work) and was retained: $worktree" >&2
+  return 1
 }
 
 worktree_can_be_removed() {
@@ -2095,7 +2143,7 @@ print(json.dumps({
   local worktree
   local -a retained_worktrees=()
   while IFS= read -r worktree; do
-    if worktree_can_be_removed "$worktree"; then
+    if worktree_can_be_removed "$worktree" && worktree_contains_nothing_unique "$worktree"; then
       if ! remove_worktree "$worktree"; then
         echo "warning: could not remove clean worktree; retaining it: $worktree" >&2
         retained_worktrees+=("$worktree")
