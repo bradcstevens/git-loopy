@@ -1306,13 +1306,18 @@ os.execv({shutil.which("ps")!r}, ["ps", *sys.argv[1:]])
             "    raise SystemExit(143)\n"
             "signal.signal(signal.SIGTERM, stopped)\n"
             f"for command in {commands!r}:\n"
-            "    result = subprocess.run(command, capture_output=True, text=True)\n"
+            f"    result = subprocess.run(command, cwd={str(worktree)!r}, "
+            "capture_output=True, text=True)\n"
             "    if result.returncode:\n"
             "        raise SystemExit(result.stderr)\n"
             f"Path({str(self.root / 'writer-bound')!r}).touch()\n"
         )
         tracker = self.stub_command("tracker", """printf '{"number":42}\\n'""")
-        return writer, {"CHAIN_TRACKER_BIN": str(tracker / "tracker")}
+        return writer, {
+            "CHAIN_TRACKER_BIN": str(tracker / "tracker"),
+            # Never discover this checkout above a project-local temporary fixture.
+            "GIT_CEILING_DIRECTORIES": str(self.root.parent),
+        }
 
     def test_in_place_binding_before_the_final_check_keeps_the_worktree(self):
         worktree = self.linked("newly-bound")
