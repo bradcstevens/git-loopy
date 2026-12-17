@@ -170,6 +170,14 @@ on the same branch, as `git worktree add --force` permits. A twin that was not
 removed but is no longer registered keeps the branch as `twin-not-removed`.
 Branch removal requires remote merge evidence at the exact local tip, not ancestry.
 
+For each removal or vanished-registration cleanup, the sweep holds the shared
+ledger lock from its final ownership check through Git's removal and any marker
+restoration. An in-place reserve/bind cannot publish ownership in that interval.
+Recovery runs before these critical sections; `--judge` does not acquire the
+ledger lock, so recovery's judge call cannot recursively lock the same ledger.
+Branch lookups run after release. With no ledger, removal creates only the lock's
+parent directory and guard bookkeeping, not a ledger row or ledger file.
+
 Vanished registrations are removed individually, never with repository-wide
 `git worktree prune`. Rollback may force-remove only the worktree its transaction
 created, without consulting the judge; when its directory is gone, its registration

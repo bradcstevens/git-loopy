@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from chain_ledger import is_open
+from chain_ledger import acquire_lock, is_open, release_lock
 from sessions import repository_root
 from tracker_failure import run_tracker
 
@@ -772,8 +772,6 @@ def reclaim(root, rows, kernel_paths, main_path, common, ledger):
             # enter a worktree it is about to lose. The record is re-read after it, because a
             # commit made in between has no other check, while git's own refuses late files.
             holder_pids = holders(rows, kernel_paths)[row["path"]]
-            changed = [] if holder_pids else changes_since_judged(root, row, records, main_path,
-                                                                  common, ledger)
         except EXPECTED_FAILURES as error:
             row["errors"].append(error_message(error))
             row["reasons"].append("inspection-errors")
@@ -784,20 +782,39 @@ def reclaim(root, rows, kernel_paths, main_path, common, ledger):
             row["reasons"].append("held")
             continue
         try:
-            if changed:
-                row["reasons"].extend(changed)
-            elif row["exists"] is False:
-                if os.path.lexists(row["path"]):
-                    row["reasons"].append("reappeared")
-                else:
-                    git_worktree_remove(root, row)
-                    row["outcome"] = "pruned"
-            elif remove_worktree(root, row):
-                row["outcome"] = "removed"
+            os.makedirs(os.path.dirname(ledger), exist_ok=True)
+            lock_dir = ledger + ".lock"
+            acquire_lock(lock_dir, timeout=None)
         except EXPECTED_FAILURES as error:
             row["errors"].append(error_message(error))
-            if "removal-failed" not in row["reasons"]:
-                row["reasons"].append("removal-failed")
+            row["reasons"].append("inspection-errors")
+            continue
+        try:
+            # In-place reserve/bind need not change the marker. Keep their ledger
+            # writes outside the entire final ownership-check/removal interval.
+            try:
+                changed = changes_since_judged(root, row, records, main_path, common, ledger)
+            except EXPECTED_FAILURES as error:
+                row["errors"].append(error_message(error))
+                row["reasons"].append("inspection-errors")
+                continue
+            try:
+                if changed:
+                    row["reasons"].extend(changed)
+                elif row["exists"] is False:
+                    if os.path.lexists(row["path"]):
+                        row["reasons"].append("reappeared")
+                    else:
+                        git_worktree_remove(root, row)
+                        row["outcome"] = "pruned"
+                elif remove_worktree(root, row):
+                    row["outcome"] = "removed"
+            except EXPECTED_FAILURES as error:
+                row["errors"].append(error_message(error))
+                if "removal-failed" not in row["reasons"]:
+                    row["reasons"].append("removal-failed")
+        finally:
+            release_lock(lock_dir)
     # Branches wait for every removal, so slow GitHub lookups never widen the window above.
     decided = {}
     for row in candidates:

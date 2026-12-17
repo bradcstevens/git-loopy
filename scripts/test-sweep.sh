@@ -11,9 +11,11 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import sys
+import time
 import unittest
 
 
@@ -1197,6 +1199,150 @@ class SweepCLI(unittest.TestCase):
         row = self.row(self.sweep("--remove", env=self.stub_github()), fresh)
         self.assertEqual((row["outcome"], row["branch_outcome"], row["errors"]), ("removed", None, []))
         self.assertEqual(self.asked_github_about(), [])
+
+    def in_place_writer(self, worktree, ledger):
+        chain = str(Path(os.environ["SWEEP"]).with_name("chain.sh"))
+        spawned = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        commands = [
+            [chain, "reserve", "--ledger", str(ledger), "--route", "/research",
+             "--target", "issue-42", "--spawn-time", spawned, "--worktree", str(worktree),
+             "--chain-depth", "1", "--parent-pid", str(os.getpid()),
+             "--session-id", "race-session", "--in-place"],
+            [chain, "bind", "--ledger", str(ledger), "--worktree", str(worktree),
+             "--session-id", "race-session", "--agent-id", "race-agent",
+             "--agent-type", "research-agent", "--agent-name", "race"],
+        ]
+        writer = self.root / "writer.py"
+        writer.write_text(
+            "from pathlib import Path\nimport signal\nimport subprocess\n"
+            "def stopped(*args):\n"
+            "    raise SystemExit(143)\n"
+            "signal.signal(signal.SIGTERM, stopped)\n"
+            f"for command in {commands!r}:\n"
+            "    result = subprocess.run(command, capture_output=True, text=True)\n"
+            "    if result.returncode:\n"
+            "        raise SystemExit(result.stderr)\n"
+            f"Path({str(self.root / 'writer-bound')!r}).touch()\n"
+        )
+        tracker = self.stub_command("tracker", """printf '{"number":42}\\n'""")
+        return writer, {"CHAIN_TRACKER_BIN": str(tracker / "tracker")}
+
+    def test_in_place_binding_before_the_final_check_keeps_the_worktree(self):
+        worktree = self.linked("newly-bound")
+        self.dead_owner(worktree)
+        marker = worktree / ".git-loopy/worktree-owner"
+        before = marker.read_bytes()
+        ledger = self.root / "subagents.jsonl"
+        writer, environment = self.in_place_writer(worktree, ledger)
+        lsof = self.before_look(2, f"'{sys.executable}' '{writer}'")
+        result = self.sweep_result("--remove", "--ledger", str(ledger),
+                                   env={**self.stub_github(path=[lsof]), **environment})
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        report = json.loads(result.stdout)
+        self.assertTrue((self.root / "writer-bound").exists())
+        self.assertEqual(marker.read_bytes(), before)
+        self.assertEqual(self.row(report, worktree)["reasons"], ["ledger-owned"])
+        self.assertTrue(worktree.is_dir())
+
+    def test_in_place_binding_cannot_publish_between_final_check_and_removal(self):
+        worktree = self.linked("binding-race")
+        self.dead_owner(worktree)
+        marker = worktree / ".git-loopy/worktree-owner"
+        before = marker.read_bytes()
+        ledger = self.repo / ".git-loopy/subagents.jsonl"
+        ledger.parent.mkdir()
+        ledger.write_text("")
+        writer, environment = self.in_place_writer(worktree, ledger)
+        checkpoint, proceed = self.root / "checked", self.root / "remove"
+        runner = self.root / "scheduled-sweep.py"
+        runner.write_text(
+            "from pathlib import Path\nimport sys\nimport time\n"
+            f"sys.path.insert(0, {str(Path(os.environ['SWEEP']).parent)!r})\n"
+            "import sweep\n"
+            "original = sweep.changes_since_judged\n"
+            "def scheduled(*args):\n"
+            "    result = original(*args)\n"
+            f"    if args[1]['path'] == {str(worktree)!r}:\n"
+            f"        Path({str(checkpoint)!r}).touch()\n"
+            f"        while not Path({str(proceed)!r}).exists():\n"
+            "            time.sleep(0.01)\n"
+            "    return result\n"
+            "sweep.changes_since_judged = scheduled\n"
+            "sys.exit(sweep.main())\n"
+        )
+        blocked = self.root / "writer-blocked"
+        mkdir = self.stub_command("mkdir", f"""
+import subprocess
+import sys
+import time
+from pathlib import Path
+result = subprocess.run([{shutil.which("mkdir")!r}, *sys.argv[1:]])
+if sys.argv[1:] == [{str(ledger) + ".lock"!r}] and result.returncode:
+    Path({str(blocked)!r}).touch()
+    while True:
+        time.sleep(0.01)
+sys.exit(result.returncode)
+""", shebang=sys.executable)
+        children = []
+
+        def wait_for(*paths):
+            deadline = time.monotonic() + 30
+            while not any(path.exists() for path in paths):
+                for child in children:
+                    if child.poll() is not None:
+                        output, error = child.communicate()
+                        self.fail("fixture child exited: " + error + output)
+                if time.monotonic() >= deadline:
+                    self.fail("timed out waiting for fixture checkpoint")
+                time.sleep(0.01)
+
+        try:
+            sweep = subprocess.Popen(
+                [sys.executable, str(runner), "--repo", str(self.repo), "--remove",
+                 "--ledger", str(ledger)], cwd=self.root, env=self.stub_github(),
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+            children.append(sweep)
+            wait_for(checkpoint)
+            writer_process = subprocess.Popen(
+                [sys.executable, str(writer)], cwd=self.repo,
+                env={**os.environ, **environment,
+                     "PATH": str(mkdir) + os.pathsep + os.environ["PATH"]},
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+            children.append(writer_process)
+            bound = self.root / "writer-bound"
+            wait_for(bound, blocked)
+            self.assertEqual(marker.read_bytes(), before)
+            if bound.exists():
+                rows = [json.loads(line) for line in ledger.read_text().splitlines()]
+                self.assertEqual(rows[0]["agent_id"], "race-agent")
+            else:
+                hook = subprocess.run(
+                    [str(Path(os.environ["SWEEP"]).with_name("chain.sh")), "reenter"],
+                    cwd=self.repo, input=json.dumps({"cwd": str(self.repo)}),
+                    capture_output=True, text=True, timeout=5,
+                )
+                self.assertEqual(hook.returncode, 0, hook.stderr)
+                self.assertEqual(json.loads(hook.stdout)["reason"], "ledger-busy")
+            proceed.touch()
+            output, error = sweep.communicate(timeout=30)
+            self.assertEqual(sweep.returncode, 0, error)
+            if bound.exists():
+                self.assertTrue(worktree.is_dir(), "sweep removed a newly bound worktree")
+                self.assertIn("ledger-owned", self.row(json.loads(output), worktree)["reasons"])
+            else:
+                self.assertTrue(blocked.exists())
+                self.assertEqual(self.row(json.loads(output), worktree)["outcome"], "removed")
+                self.assertEqual(ledger.read_text(), "")
+        finally:
+            proceed.touch()
+            for child in children:
+                if child.poll() is None:
+                    os.killpg(child.pid, signal.SIGTERM)
+                child.communicate(timeout=10)
 
     def reservation(self, name, parent_pid, parent_start, bound=False):
         """Leave the worktree, marker and open ledger row chain.sh reserve would."""
