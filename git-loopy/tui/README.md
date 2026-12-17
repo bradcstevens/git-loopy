@@ -143,7 +143,16 @@ attributed by `lane_issue`, a contribution triple, or the serial Active issue.
 Messages retain their lines; non-empty reasoning opens with `✻ Thinking:`;
 tools show compact arguments or `◇ skill <name>`. Legacy `agent.output`
 rendering is unchanged. Tool values use Python-style floating-point exponents
-and escaped nonprintable characters in nested strings. JSON decoding still uses
+and escaped nonprintable characters in nested strings. Printability follows
+Python 3.13's Unicode 15.1 categories (C and Z are escaped, except ASCII space),
+not Rust's debug escaping, which also escapes printable combining marks on
+newer toolchains. This keeps dictionary keys and nested values stable across
+Rust versions, including combining marks and variation selectors. Regenerate
+the dependency-free category table with Python 3.13:
+`python3 git-loopy/tui/scripts/generate_python_printable.py --write` from the
+repository root (`--check` verifies it without writing). Changing the Unicode
+baseline is an explicit compatibility change; do not regenerate with a
+different Unicode version. JSON decoding still uses
 the existing numeric range: integers outside signed/unsigned 64-bit bounds
 can lose precision before formatting. Exact arbitrary-precision integer parity
 requires a separate decoder/dependency decision.
