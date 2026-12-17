@@ -1,10 +1,10 @@
 ---
 name: playwright-cli
 description: Run the /playwright-cli skill.
-model: gpt-6.1-sol
-reasoning-effort: low
+model: claude-sonnet-5.5
+reasoning-effort: medium
 metadata:
-  scorecard-context: "272K"
+  scorecard-context: "200K"
   scorecard-context-tier: "default"
 ---
 
@@ -15,7 +15,7 @@ If the skill is not installed, read and follow [SKILL.md](../../skills/playwrigh
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent playwright-cli --model gpt-6.1-sol --reasoning-effort low --context default -i 'Invoke the /playwright-cli skill.'
+copilot --agent playwright-cli --model claude-sonnet-5.5 --reasoning-effort medium --context default -i 'Invoke the /playwright-cli skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

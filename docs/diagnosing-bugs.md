@@ -105,6 +105,6 @@ Upstream's v1.0.0 renamed it to `/diagnosing-bugs`. This repo has only ever ship
 
 ## Where it fits
 
-`diagnosing-bugs` is a reach-for-it-anytime standalone. You start it when something is broken, and it ends when the fix and its regression test are in. It keeps no state and needs no prior setup. [next](./next.md) routes a hard bug that lacks a tight command reproducing it here, and owns routing after the fix.
+Start `diagnosing-bugs` when something is broken and no tight feedback loop reproduces it. It keeps no state and needs no prior setup. After the fix and regression test, use [retro](./retro.md) if you want to prevent similar friction.
 
 Two neighbours matter. `/retro` comes after it: once the fix is in, run it in the same session to ask what would have prevented the bug, while the session has more information than it had at the start. `diagnosing-bugs` never invokes `retro` itself, because `retro` is user-invoked. [triage](./triage.md) comes before it for bugs that arrive as raw reports from other people, and does a shallower version of the same first two phases. A missing test seam is recorded as a finding, not an automatic hand-off to [improve-codebase-architecture](./improve-codebase-architecture.md).

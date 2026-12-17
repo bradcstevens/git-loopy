@@ -1,7 +1,7 @@
 ---
 name: show-me
 description: Help the user understand the current topic visually with concise diagrams, code-shape sketches, and focused HTML artifacts.
-model: gpt-6-astra
+model: gpt-6.2-sol
 effort: low
 context: 272K
 ---

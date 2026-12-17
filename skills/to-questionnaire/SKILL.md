@@ -1,7 +1,7 @@
 ---
 name: to-questionnaire
 description: Turn a decision you can't fully answer into a questionnaire for someone else to fill in.
-model: gpt-6-astra
+model: gpt-6.2-sol
 effort: medium
 context: 272K
 disable-model-invocation: true

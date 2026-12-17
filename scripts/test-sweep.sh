@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-export SWEEP="$REPO/skills/next/scripts/sweep.sh"
+export SWEEP="$REPO/skills/setup-git-loopy-skills/scripts/sweep.sh"
 python3 - "$@" <<'PY'
 import datetime
 import errno
@@ -1052,14 +1052,14 @@ class SweepCLI(unittest.TestCase):
         self.assertEqual((inner / "notes").read_text(), "work\n")
 
     def test_an_open_ledger_row_leaves_its_worktree_to_chain_sh(self):
-        reserved, row = self.reservation("reserved", os.getpid(), self.process_start(os.getpid()))
+        reserved, row = self.reservation("reserved", *self.live_process())
         finished = self.linked("finished")
         for path in (reserved, finished):
             self.dead_owner(path)
         ledger = self.write_ledger(row, {"worktree": str(finished), "finish_time": "done"})
         report = self.sweep("--remove", "--ledger", str(ledger), env=self.stub_github())
-        row = self.row(report, reserved)
-        self.assertEqual((row["outcome"], row["reasons"]), ("declined", ["ledger-owned"]))
+        listed = self.row(report, reserved)
+        self.assertEqual((listed["outcome"], listed["reasons"]), ("declined", ["ledger-owned"]))
         self.assertTrue(reserved.is_dir())
         self.assertEqual(self.row(report, finished)["outcome"], "removed")
 
@@ -1083,6 +1083,20 @@ class SweepCLI(unittest.TestCase):
         self.assertFalse(pending.exists())
         self.assertFalse(self.has_branch(branch))
         self.assertFalse(Path(str(ledger) + ".pending").exists())
+
+    def test_rolling_back_a_transaction_never_unregisters_a_bystander_at_its_path(self):
+        bystander = self.root / "bystander"
+        self.git("worktree", "add", "--quiet", "--detach", str(bystander))
+        (bystander / "notes").write_text("staged\n")
+        self.git("add", "notes", cwd=bystander)
+        shutil.rmtree(bystander)
+        ledger = self.root / "subagents.jsonl"
+        # A claim killed before it ran `git worktree add` names a path it never registered.
+        Path(str(ledger) + ".pending").write_text(json.dumps({
+            "worktree": str(bystander), "branch": "never-created", "commit": "marker"}) + "\n")
+        report = self.sweep("--remove", "--ledger", str(ledger), env=self.stub_github())
+        self.assertIn(str(bystander), self.registered())
+        self.assertEqual(self.row(report, bystander)["reasons"], ["uncommitted-changes"])
 
     def test_a_transaction_interrupted_mid_sweep_leaves_its_worktree_to_chain_sh(self):
         ledger = self.root / "subagents.jsonl"
@@ -1198,6 +1212,13 @@ class SweepCLI(unittest.TestCase):
             row.update(agent_id="agent", agent_type="implement-agent", session_id="session")
         return path, row
 
+    def live_process(self):
+        return os.getpid(), self.process_start(os.getpid())
+
+    def chain_call(self, *args):
+        """Spell a chain.sh invocation the way trace_bash logs it."""
+        return " ".join([str(Path(os.environ["SWEEP"]).with_name("chain.sh")), *args])
+
     def ended_process(self):
         ended = subprocess.Popen(["true"])
         ended.wait()
@@ -1213,8 +1234,7 @@ class SweepCLI(unittest.TestCase):
     def test_remove_hands_orphaned_reservations_to_chain_recover(self):
         orphan, row = self.reservation("orphan", *self.ended_process())
         ledger = self.write_ledger(row)
-        chain = Path(os.environ["SWEEP"]).with_name("chain.sh")
-        recover = f"{chain} recover --ledger {ledger} --stale-after-seconds 300"
+        recover = self.chain_call("recover", "--ledger", str(ledger), "--stale-after-seconds", "300")
         # A report recovers nothing.
         report = self.sweep("--ledger", str(ledger), env={**os.environ, **self.trace_bash()})
         self.assertNotIn(recover, self.bash_log.read_text().splitlines())
@@ -1242,6 +1262,18 @@ class SweepCLI(unittest.TestCase):
         self.assertEqual((listed["outcome"], listed["reasons"]),
                          ("declined", ["uncommitted-changes"]))
         self.assertEqual((orphan / "notes").read_text(), "work\n")
+
+    def test_a_held_orphaned_reservation_is_retained_before_the_sweep_classifies_it(self):
+        orphan, row = self.reservation("orphan", *self.ended_process())
+        holder = self.hold(orphan)
+        ledger = self.write_ledger(row)
+        report = self.sweep("--remove", "--ledger", str(ledger), env=self.stub_github())
+        self.assertEqual(report["recovered"]["retained_worktrees"], [str(orphan)])
+        self.assertEqual(json.loads(ledger.read_text())["outcome"], "reclaimed")
+        listed = self.row(report, orphan)
+        self.assertEqual((listed["outcome"], listed["reasons"]), ("declined", ["held"]))
+        self.assertIn(holder.pid, listed["holder_pids"])
+        self.assertTrue(orphan.is_dir())
 
     def test_recover_keeps_reclaimed_worktrees_containing_unique_work(self):
         detached, detached_row = self.reservation("detached", *self.ended_process())
@@ -1299,7 +1331,8 @@ class SweepCLI(unittest.TestCase):
     def test_a_failed_sweep_still_says_what_recover_did(self):
         orphan, row = self.reservation("orphan", *self.ended_process())
         ledger = self.write_ledger(row)
-        lsof = self.before_look(1, "echo 'lsof: cannot inspect' >&2")
+        # Recovery checks holders once before the sweep's own classification.
+        lsof = self.before_look(2, "echo 'lsof: cannot inspect' >&2")
         result = self.sweep_result("--remove", "--ledger", str(ledger),
                                    env=self.stub_github(path=[lsof]))
         self.assertEqual((result.returncode, result.stdout), (1, ""))
@@ -1321,8 +1354,7 @@ class SweepCLI(unittest.TestCase):
         self.sweep("--remove", "--ledger", str(ledger),
                    env={**self.stub_github(), **self.trace_bash(),
                         "CHAIN_RESERVATION_STALE_SECONDS": "7"})
-        chain = Path(os.environ["SWEEP"]).with_name("chain.sh")
-        self.assertIn(f"{chain} recover --ledger {ledger} --stale-after-seconds 7",
+        self.assertIn(self.chain_call("recover", "--ledger", str(ledger), "--stale-after-seconds", "7"),
                       self.bash_log.read_text().splitlines())
 
     def test_an_empty_reservation_threshold_means_the_default_as_it_does_for_plan(self):
@@ -1331,8 +1363,7 @@ class SweepCLI(unittest.TestCase):
         self.assertEqual(report["recovered"], {"recovered": 0, "targets": []})
 
     def test_a_live_bound_reservation_is_left_to_chain_sh(self):
-        live, row = self.reservation("live", os.getpid(), self.process_start(os.getpid()),
-                                     bound=True)
+        live, row = self.reservation("live", *self.live_process(), bound=True)
         # Even a marker that would vouch for the directory yields to the open row.
         self.dead_owner(live)
         ledger = self.write_ledger(row)
@@ -1344,8 +1375,7 @@ class SweepCLI(unittest.TestCase):
         self.assertTrue(live.is_dir())
 
     def test_a_ledger_spelling_another_normalization_still_owns_its_worktree(self):
-        live, row = self.reservation("caf\u00e9", os.getpid(), self.process_start(os.getpid()),
-                                     bound=True)
+        live, row = self.reservation("caf\u00e9", *self.live_process(), bound=True)
         decomposed = self.root / "cafe\u0301"
         if not decomposed.exists():
             self.skipTest("this file system tells the two Unicode spellings apart")
