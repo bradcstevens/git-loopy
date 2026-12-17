@@ -226,7 +226,7 @@ def test_domain_guidance_reads_only_the_glossary_entry_points() -> None:
 #: The external Skill catalog revision the name set below was read at. Asserted
 #: against ``git_loopy/skill_source.json`` so that moving the pin has to walk
 #: *through* this list rather than around it.
-_PINNED_CATALOG_REVISION = "1086502570b4c4123eccc50ba10bb703786bdfe5"
+_PINNED_CATALOG_REVISION = "087f01b6b32666eedd7733412d154009d81337a5"
 
 #: Every canonical Skill name in the **installed catalog** at that revision.
 #:
@@ -257,6 +257,8 @@ _PINNED_CATALOG_SKILLS: frozenset[str] = frozenset(
         "microsoft-code-reference",
         "microsoft-docs",
         "microsoft-foundry",
+        "model-roster",
+        "model-routing",
         "model-scorecard",
         "perfect-docs",
         "playwright-cli",
@@ -265,11 +267,9 @@ _PINNED_CATALOG_SKILLS: frozenset[str] = frozenset(
         "push",
         "research",
         "retro",
-        "set-task-models",
         "setup-git-loopy-skills",
         "show-me",
         "software-factory",
-        "sync-model-roster",
         "tdd",
         "teach",
         "to-questionnaire",

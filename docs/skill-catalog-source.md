@@ -168,7 +168,7 @@ top-level Skills** and did not change the README catalog table, either
 
 ### Catalog retirement compatibility (#1063)
 
-The pin is
+The previous pin was
 [`1086502570b4c4123eccc50ba10bb703786bdfe5`](https://github.com/bradcstevens/git-loopy-skills/commit/1086502570b4c4123eccc50ba10bb703786bdfe5).
 It includes [bradcstevens/git-loopy-skills#198](https://github.com/bradcstevens/git-loopy-skills/pull/198)
 and the concurrent ledger-lock repair. The front door covers all 44 top-level
@@ -192,6 +192,29 @@ see [completion hooks](agents/chain-hooks.md). The exact published revision
 passed the [candidate proof](#judging-a-candidate-before-the-pin-moves) before
 the pin moved.
 
+### Model Skill migration
+
+The pin is
+[`087f01b6b32666eedd7733412d154009d81337a5`](https://github.com/bradcstevens/git-loopy-skills/commit/087f01b6b32666eedd7733412d154009d81337a5),
+which includes [bradcstevens/git-loopy-skills#214](https://github.com/bradcstevens/git-loopy-skills/pull/214).
+It still carries 44 top-level Skills. The published revision passed the
+[candidate proof](#judging-a-candidate-before-the-pin-moves) against a clean
+checkout before the pin moved.
+
+The three public model Skills have separate responsibilities:
+
+- `/model-roster` replaces `/sync-model-roster`: repair the SDK-pinned roster
+  by default, change only explicitly requested values in one Config scope,
+  or audit without writes.
+- `/model-routing` replaces `/set-task-models`: research and apply supported
+  profiles, or replay a saved decision with effective readback.
+- `/model-scorecard` compares verified evidence and previews or refreshes
+  scoring and sizing without changing runtime settings.
+
+The README routes and offline catalog snapshot use the same published names.
+Profile requirements and the setup Label vocabulary pass the candidate proof;
+the model Skills remain outside autonomous Iterations.
+
 ---
 
 ## Acquiring it by hand
@@ -208,7 +231,7 @@ It fetches the pinned commit SHA itself â€” not a ref that points at it today â€
 unless it proves out. On success:
 
 ```
-acquired bradcstevens/git-loopy-skills @ 1086502570b4c4123eccc50ba10bb703786bdfe5 into .git-loopy/skill-source
+acquired bradcstevens/git-loopy-skills @ 087f01b6b32666eedd7733412d154009d81337a5 into .git-loopy/skill-source
 44 Skills, licence MIT (LICENSE), provenance README.md
 ```
 
@@ -377,8 +400,10 @@ and custom prompts. Retiring the release skills does not change
 [Promotion](releases/README.md#release-target-and-promotion) or remove the
 [assessment service](release-assessment.md).
 
-Replace `model-fit` with `set-task-models` in saved policies and custom
-prompts; the Skill was renamed, not changed.
+Replace the former `model-fit` or `set-task-models` names with `model-routing`
+in saved policies and custom prompts, and replace `sync-model-roster` with
+`model-roster`. Review the [separate responsibilities](#model-skill-migration)
+before invoking them; saved policies are not rewritten automatically.
 
 Remove `batch-grill-me` and `resolving-merge-conflicts` from saved policies and
 custom prompts. Use `implement` for human-led conflict resolution and review
@@ -389,7 +414,7 @@ New catalog members do not automatically enter an existing allowlist.
 `implement-spec` orchestrates an entire spec's ticket graph and `retro` needs a
 user, so neither runs inside an unattended Iteration. `pr` is optional
 pull-request body guidance, not permission to create or merge a PR.
-Profiles keep `set-task-models`, `model-scorecard`, `sync-model-roster`, `push`,
+Profiles keep `model-routing`, `model-scorecard`, `model-roster`, `push`,
 `wizard`, and `wait-what` out of autonomous Iterations, regardless of policy
 enablement. A Run has no Release assessment service; that
 [advisory conversation](release-assessment.md) remains outside Runs.
