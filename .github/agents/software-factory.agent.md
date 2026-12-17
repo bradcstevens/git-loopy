@@ -10,7 +10,8 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Read and follow [SKILL.md](../../skills/software-factory/SKILL.md). Outside this repository, read the installed `software-factory/SKILL.md` instead.
+Call the Skill tool with "software-factory" immediately and follow its instructions.
+If the skill is not installed, read and follow [SKILL.md](../../skills/software-factory/SKILL.md) instead.
 
 For the recorded context, launch from the repository root with:
 

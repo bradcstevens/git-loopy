@@ -114,7 +114,7 @@ to compare the three skills' results, target authority and optional review costs
 | [retro](docs/retro.md) | `/retro` | Conduct a retrospective on a coding session. |
 | [setup-git-loopy-skills](docs/setup-git-loopy-skills.md) | `/setup-git-loopy-skills` | Configure this repo for the engineering skills: set up its issue tracker, triage label vocabulary, and domain doc layout. |
 | [show-me](docs/show-me.md) | automatic | Help the user understand the current topic visually with concise diagrams, code-shape sketches, and focused HTML artifacts. |
-| software-factory | `/software-factory` | Shared language for designing a software factory: the tasks it runs and the services it plugs into. |
+| software-factory | automatic | Shared language for designing a software factory: the tasks it runs and the services it plugs into. |
 | [tdd](docs/tdd.md) | automatic | Test-driven development. |
 | [teach](docs/teach.md) | `/teach` | Teach the user a new skill or concept, within this workspace. |
 | [to-questionnaire](docs/to-questionnaire.md) | `/to-questionnaire` | Turn a decision you can't fully answer into a questionnaire for someone else to fill in. |
