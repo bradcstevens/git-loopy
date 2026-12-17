@@ -254,9 +254,12 @@ def test_targeted_rule_and_all_known_flakes_remain_disclosed_after_1039(
         "production module",
         "every new and edited test module, in full",
         "test_release_installation.py::test_reclaims_setup_children_not_just_their_parent[cancelled-init]",
-        "test_release_smoke.py::test_a_run_still_in_flight_at_the_deadline_is_never_passed",
         "test_attach_command.py::test_a_dashboard_fault_restores_the_terminal",
         "rerun it alone",
         "also fails alone is a real failure",
     ):
         assert fragment in " ".join(rules.split()), fragment
+    assert (
+        "test_release_smoke.py::test_a_run_still_in_flight_at_the_deadline_is_never_passed"
+        not in rules
+    )

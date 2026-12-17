@@ -25,9 +25,7 @@ global state from new or edited tests are an accepted residual risk caught by CI
 or Integration rather than locally. Record the targeted tests run and the
 full-suite backstop (CI or Integration). The known flakes are
 `test_release_installation.py::test_reclaims_setup_children_not_just_their_parent[cancelled-init]`
-(a pseudo-terminal "Operation not permitted" error under host load),
-`test_release_smoke.py::test_a_run_still_in_flight_at_the_deadline_is_never_passed`
-(its fixture deadline expires under host load), and
+(a pseudo-terminal "Operation not permitted" error under host load) and
 `test_attach_command.py::test_a_dashboard_fault_restores_the_terminal`
 (a deadline or teardown timeout under host load; #734 fixes it, so remove this
 entry when #734 lands). When a listed test fails in a full run, rerun it alone:

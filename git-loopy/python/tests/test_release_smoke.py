@@ -601,6 +601,24 @@ def test_a_run_still_in_flight_at_the_deadline_is_never_passed(
     world: dict[str, Any], rehearsed: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("SMOKE_FAKE_LINGER", "1")
+    now = 0.0
+    ledger_type = release_smoke.SmokeLedger
+    finish = release_smoke._Smoke._finish
+
+    def make_ledger(limits: release_smoke.SmokeLimits) -> release_smoke.SmokeLedger:
+        return ledger_type(limits, clock=lambda: now)
+
+    def finish_at_deadline(
+        self: release_smoke._Smoke, *args: Any, **kwargs: Any
+    ) -> None:
+        nonlocal now
+        now = self.limits.deadline_seconds
+        finish(self, *args, **kwargs)
+
+    # Expire only this ledger after the real Stops, not during CLI startup.
+    # Subprocesses retain their real clocks and the unchanged Stop budgets.
+    monkeypatch.setattr(release_smoke, "SmokeLedger", make_ledger)
+    monkeypatch.setattr(release_smoke._Smoke, "_finish", finish_at_deadline)
 
     code, evidence = _smoke(
         world,
@@ -609,6 +627,7 @@ def test_a_run_still_in_flight_at_the_deadline_is_never_passed(
     )
 
     assert (code, evidence["verdict"]) == (_BLOCKED, "blocked")
+    assert _observation(evidence, "stop-drain", "local")["status"] == "observed"
     assert _observation(evidence, "stop-cancel", "local")["status"] == "observed"
     ended = _observation(evidence, "run-ended", "local")
     assert ended["status"] == "inconclusive"
