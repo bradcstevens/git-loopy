@@ -2983,6 +2983,73 @@ fn a_tool_lines_arguments_read_as_the_python_core_writes_them() {
 }
 
 #[test]
+fn nested_tool_strings_follow_python_unicode_categories_in_every_attribution() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../conformance/dashboard-insights.json")).unwrap();
+    let case = &fixture["agent_log_parity"];
+    let examples = [
+        ("\u{0301}", "'\u{0301}'"),
+        ("e\u{0301}", "'e\u{0301}'"),
+        ("\u{05b0}", "'\u{05b0}'"),
+        ("\u{093e}", "'\u{093e}'"),
+        ("\u{20dd}", "'\u{20dd}'"),
+        ("\u{034f}", "'\u{034f}'"),
+        ("\u{fe0f}", "'\u{fe0f}'"),
+        ("\u{e0100}", "'\u{e0100}'"),
+        ("\u{115f}", "'\u{115f}'"),
+        ("\u{3164}", "'\u{3164}'"),
+        ("\u{ffa0}", "'\u{ffa0}'"),
+        ("雪😀 ", "'雪😀 '"),
+        ("it's", "\"it's\""),
+        ("say \"hi\"", "'say \"hi\"'"),
+        ("\\", "'\\\\'"),
+        ("\n\r\t", "'\\n\\r\\t'"),
+        ("\0\u{08}\u{1b}\u{7f}\u{85}", "'\\x00\\x08\\x1b\\x7f\\x85'"),
+        ("\u{00a0}", "'\\xa0'"),
+        ("\u{00ad}", "'\\xad'"),
+        ("\u{061c}", "'\\u061c'"),
+        ("\u{1680}", "'\\u1680'"),
+        ("\u{200d}", "'\\u200d'"),
+        ("\u{2028}", "'\\u2028'"),
+        ("\u{2029}", "'\\u2029'"),
+        ("\u{2060}", "'\\u2060'"),
+        ("\u{3000}", "'\\u3000'"),
+        ("\u{feff}", "'\\ufeff'"),
+        ("\u{0378}", "'\\u0378'"),
+        ("\u{e000}", "'\\ue000'"),
+        ("\u{f0000}", "'\\U000f0000'"),
+    ];
+    for attribution in case["attributions"].as_array().unwrap() {
+        for (text, repr) in examples {
+            let mut events = attribution["setup"].as_array().unwrap().clone();
+            let mut event = serde_json::json!({
+                "type": "tool.call", "tool_name": "inspect",
+                "arguments": {"value": {text: [text]}},
+            });
+            event
+                .as_object_mut()
+                .unwrap()
+                .extend(attribution["stamp"].as_object().unwrap().clone());
+            events.push(event);
+            for event in &mut events {
+                event["ts"] = serde_json::json!("2026-05-16T00:00:01.000Z");
+                event["run_id"] = serde_json::json!("r1");
+            }
+            let projected = reduce(&events, IssueRef::from_value(&case["issue"]).unwrap());
+            assert_eq!(
+                log_kinds_and_texts(&projected),
+                vec![(
+                    "event".to_string(),
+                    format!("» inspect  value={{{repr}: [{repr}]}}")
+                )],
+                "{} attribution, input {text:?}",
+                attribution["id"]
+            );
+        }
+    }
+}
+
+#[test]
 fn all_agent_log_attributions_match_the_python_replay_oracle() {
     let fixture: Value =
         serde_json::from_str(include_str!("../../conformance/dashboard-insights.json"))

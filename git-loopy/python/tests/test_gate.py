@@ -5,7 +5,7 @@ into base and must re-run the target repo's own ``AGENTS.md`` feedback loops as 
 load-bearing quality gate; :mod:`git_loopy.gate` is what runs them *from the runner
 side* and reports green/red.
 
-Two layers are exercised here:
+The parser, execution and diagnostics are exercised separately:
 
 * :func:`git_loopy.gate.parse_feedback_loops` — a pure parser of the ``AGENTS.md``
   ``## Feedback loops`` table (platform-independent).
@@ -13,6 +13,8 @@ Two layers are exercised here:
   against real ``tmp_path`` worktrees with real shell commands (``true`` / ``false``
   / ``sh -c``), mirroring how ``tests/test_git.py`` drives real ``git``. These are
   guarded to POSIX hosts because they assume a ``/bin/sh``-style shell.
+* Diagnostic formatting uses scripted execution outcomes and a controlled clock;
+  the real timeout and process-cleanup tests still run real commands.
 """
 
 from __future__ import annotations
@@ -587,7 +589,6 @@ def test_make_gate_runner_is_monkeypatchable(monkeypatch: pytest.MonkeyPatch) ->
     assert loop._make_gate_runner() is sentinel
 
 
-@requires_posix
 @pytest.mark.parametrize(
     ("command", "duration", "outcome", "warning"),
     [
@@ -598,10 +599,33 @@ def test_make_gate_runner_is_monkeypatchable(monkeypatch: pytest.MonkeyPatch) ->
     ],
 )
 def test_every_gate_row_records_duration_and_bound_in_the_run_log(
-    tmp_path: Path, command: str, duration: float, outcome: str, warning: bool,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    command: str, duration: float, outcome: str, warning: bool,
 ) -> None:
+    """Diagnostic assertions must not race a real shell against a 50 ms bound."""
     from git_loopy.persist import create_writers
 
+    def _unexpected_popen(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("diagnostic assertions must not depend on real shell timing")
+
+    completed = {
+        "true": gate._Completed(returncode=0, output="", timed_out=False),
+        "false": gate._Completed(returncode=1, output="", timed_out=False),
+        "sleep 30": gate._Completed(returncode=None, output="", timed_out=True),
+    }
+    attempted: list[str] = []
+
+    def _run_bounded(
+        command: str, *, cwd: Path, timeout_seconds: float, cancel: object = None,
+    ) -> gate._Completed:
+        assert cwd == tmp_path
+        assert timeout_seconds == 0.05
+        assert cancel is None
+        attempted.append(command)
+        return completed[command]
+
+    monkeypatch.setattr(gate.subprocess, "Popen", _unexpected_popen)
+    monkeypatch.setattr(gate, "_run_bounded", _run_bounded)
     writers = create_writers(tmp_path, mirror_diagnostics_to_stderr=False)
     _write_agents(tmp_path, [("Measured row", command), ("Next row", "true")])
     ticks = iter([0.0, duration, 1.0, 1.001])
@@ -619,7 +643,9 @@ def test_every_gate_row_records_duration_and_bound_in_the_run_log(
         assert "half" in warnings[0]
     if outcome == "passed":
         assert result.passed
+        assert attempted == [command, "true"]
         assert "Gate row 'Next row': passed; duration=0.001s; bound=0.05s" in text
     else:
         assert not result.passed
+        assert attempted == [command]
         assert "Next row" not in text
