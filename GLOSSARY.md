@@ -1027,14 +1027,34 @@ fallback, and the two-stage acknowledged **Stop** — against disposable work on
 configured credential inside finite work, time and spend limits, uses only a sandbox
 repository marked disposable, and reclaims only what it provably owns. Its verdict is
 `passed`, `failed`, `blocked` or `inconclusive`, bound to the candidate's proof, so it
-cannot be reused for changed content. A **Promotion** reads that evidence
-through `confirm_smoke_evidence` and publishes nothing unless it passed for
-this publication input, on both Execution hosts. It reaches live services, so
+cannot be reused for changed content. A **Promotion** requires a passed smoke for
+this Publication input on both Execution hosts unless the tagged trust policy
+declares it an **Unavailable proof**; a passed **Installation proof** remains
+required in either case
+([ADR-0094](docs/adr/0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md)).
+It reaches live services, so
 it is never an Integration **feedback loop**, and it replaces none of the
 offline fault matrix
 ([ADR-0059](docs/adr/0059-verify-the-promoted-snapshot-before-publishing-an-immutable-tag.md)).
 _Avoid_: smoke test (unqualified), live CI, e2e run, **Rehearsal** (which proves content,
 not the operator path).
+
+**Installation proof**:
+The bounded live check of one **Publication input** that installs its proved archive
+into a clean installation and proves the candidate's reported **Release version**,
+its shipped command inventory, and init cancelled and saved. It needs no credential,
+sandbox repository, **Run** or spend, and does not prove the live operator path
+covered by the **Release smoke**
+([ADR-0094](docs/adr/0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md)).
+_Avoid_: install smoke, partial smoke, **Release smoke**.
+
+**Unavailable proof**:
+A proof this repository declares it cannot obtain, carrying its reason and the issue
+that owes it. The declaration is stated in the tagged trust policy, never inferred
+from absent credentials. It is not permission to skip an obtainable proof or make
+one advisory
+([ADR-0094](docs/adr/0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md)).
+_Avoid_: waiver, advisory check, skipped smoke, exception.
 
 **Distribution mode**:
 The explicit promise one Release makes about what it carries. `source-only` publishes
