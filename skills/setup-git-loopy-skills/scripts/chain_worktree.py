@@ -42,8 +42,9 @@ def remove_worktree(worktree: str, force: bool = False, branch: Optional[str] = 
     marker_removed = False
     try:
         try:
-            os.unlink(marker)
-            marker_removed = True
+            with defer_interrupts():
+                os.unlink(marker)
+                marker_removed = True
         except FileNotFoundError:
             pass
         try:

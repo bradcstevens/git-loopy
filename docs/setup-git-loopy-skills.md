@@ -173,6 +173,8 @@ interrupted owner-record write releases its newly created ledger lock.
 Both commands handle SIGINT and SIGTERM from repository discovery through result
 output with exit status 130. Ownership updates and cleanup defer these signals
 until marker restoration, temporary-file cleanup and lock release can finish.
+Marker unlink and temporary-file allocation transfer cleanup responsibility
+before signals are unmasked, so interruption cannot strand either handoff.
 Recovery-guard creation and owner publication roll back partial acquisition under
 the stable advisory guard, including synchronous I/O failures. Ledger rollback
 precedes recovery-guard release, and cleanup ownership transfers before signals

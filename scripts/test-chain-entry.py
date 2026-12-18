@@ -719,6 +719,202 @@ elif ready.exists() and not retry_ready.exists():
                         if lock.exists():
                             shutil.rmtree(lock)
 
+    def cleanup_handoff_environment(self):
+        schedule = self.root / "cleanup-handoff"
+        schedule.mkdir()
+        (schedule / "sitecustomize.py").write_text("""
+import builtins
+import errno
+import os
+from pathlib import Path
+import signal
+import tempfile
+
+root = Path(os.environ["CLEANUP_ROOT"])
+stage = os.environ["CLEANUP_STAGE"]
+fired = root / "cleanup-fired"
+
+def fault():
+    if not fired.exists():
+        fired.touch()
+        os.kill(os.getpid(), getattr(signal, "SIG" + os.environ["CLEANUP_SIGNAL"]))
+
+marker = os.environ.get("CLEANUP_MARKER")
+original_unlink = os.unlink
+def scheduled_unlink(path, *args, **kwargs):
+    result = original_unlink(path, *args, **kwargs)
+    if (stage == "marker-unlink" and os.fspath(path) == marker
+            or stage == "temporary-unlink" and Path(path).name.startswith(".subagents.")):
+        fault()
+    return result
+os.unlink = scheduled_unlink
+
+original_rmdir = os.rmdir
+def scheduled_rmdir(path, *args, **kwargs):
+    if marker and os.fspath(path) == os.path.dirname(marker):
+        if stage in ("marker-restore", "marker-restore-close"):
+            raise OSError(errno.EACCES, "scheduled metadata retention")
+        result = original_rmdir(path, *args, **kwargs)
+        if stage == "metadata-remove":
+            fault()
+        return result
+    return original_rmdir(path, *args, **kwargs)
+os.rmdir = scheduled_rmdir
+
+class MarkerFile:
+    def __init__(self, stream):
+        self.stream = stream
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+    def __enter__(self):
+        self.stream.__enter__()
+        return self
+    def __exit__(self, *args):
+        result = self.stream.__exit__(*args)
+        if stage == "marker-restore-close" and "w" in self.stream.mode:
+            fault()
+        return result
+    def read(self, *args):
+        result = self.stream.read(*args)
+        if stage == "marker-read":
+            fault()
+        return result
+    def write(self, data):
+        result = self.stream.write(data)
+        if stage == "marker-restore":
+            fault()
+        return result
+
+original_open = builtins.open
+def scheduled_open(path, *args, **kwargs):
+    stream = original_open(path, *args, **kwargs)
+    if isinstance(path, (str, bytes, os.PathLike)) and os.fsdecode(path) == marker:
+        return MarkerFile(stream)
+    return stream
+builtins.open = scheduled_open
+
+class TemporaryFile:
+    def __init__(self, stream):
+        self.stream = stream
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+    def __enter__(self):
+        self.stream.__enter__()
+        return self
+    def __exit__(self, *args):
+        result = self.stream.__exit__(*args)
+        if stage == "temporary-close":
+            fault()
+        return result
+    def write(self, data):
+        result = self.stream.write(data)
+        if stage == "temporary-write":
+            fault()
+        if stage == "temporary-unlink":
+            raise OSError(errno.EIO, "scheduled write failure before temporary cleanup")
+        return result
+    def close(self):
+        result = self.stream.close()
+        if stage == "temporary-close":
+            fault()
+        return result
+
+original_temporary = tempfile.NamedTemporaryFile
+def scheduled_temporary(*args, **kwargs):
+    result = original_temporary(*args, **kwargs)
+    if Path(result.name).name.startswith(".subagents."):
+        if stage == "temporary-allocate":
+            fault()
+        return TemporaryFile(result)
+    return result
+tempfile.NamedTemporaryFile = scheduled_temporary
+
+original_replace = os.replace
+def scheduled_replace(source, destination, *args, **kwargs):
+    result = original_replace(source, destination, *args, **kwargs)
+    if stage == "temporary-replace" and os.fspath(destination) == os.environ["CLEANUP_LEDGER"]:
+        fault()
+    return result
+os.replace = scheduled_replace
+""")
+        return {
+            "PYTHONPATH": str(schedule), "CLEANUP_ROOT": str(self.root),
+            "CLEANUP_LEDGER": str(self.ledger),
+        }
+
+    def test_marker_unlink_registers_restoration_before_in_memory_signals(self):
+        payload, worktree, marker = self.linked_completion_fixture()
+        environment = self.cleanup_handoff_environment()
+        original_row = self.rows()[0]
+        for args in (("complete",), ("recover", "--stale-after-seconds", "0")):
+            for stage in ("marker-read", "marker-unlink", "metadata-remove",
+                          "marker-restore", "marker-restore-close"):
+                for interrupt in ("INT", "TERM"):
+                    with self.subTest(command=args[0], stage=stage, signal=interrupt):
+                        self.write_rows([original_row])
+                        before = self.ledger.read_bytes()
+                        (self.root / "cleanup-fired").unlink(missing_ok=True)
+                        try:
+                            result = self.chain(
+                                *args, payload=payload, **environment,
+                                CLEANUP_STAGE=stage, CLEANUP_SIGNAL=interrupt,
+                                CLEANUP_MARKER=str(marker),
+                            )
+                            self.assertTrue((self.root / "cleanup-fired").exists(), result.stderr)
+                            self.assertEqual(result.returncode, 130, result.stderr)
+                            self.assertEqual(self.ledger.read_bytes(), before)
+                            self.assertTrue(worktree.is_dir())
+                            self.assertTrue(marker.exists(), "interrupted cleanup lost the owner marker")
+                            self.assertEqual(marker.read_bytes(), b"123\toriginal owner\n")
+                            self.assertFalse(Path(str(self.ledger) + ".lock").exists())
+                            self.assertFalse(Path(str(self.ledger) + ".lock.recovery").exists())
+                            self.assertFalse(list(self.ledger.parent.glob(".subagents.*")))
+                            self.assertEqual(self.chain(
+                                "recover", "--stale-after-seconds", "999999999",
+                                "--now", "2026-10-12T00:00:01Z",
+                            ).returncode, 0)
+                        finally:
+                            if worktree.exists():
+                                marker.parent.mkdir(exist_ok=True)
+                                marker.write_bytes(b"123\toriginal owner\n")
+
+    def test_temporary_allocation_registers_cleanup_before_in_memory_signals(self):
+        environment = self.cleanup_handoff_environment()
+        for args in (("complete",), ("recover", "--stale-after-seconds", "0",
+                                       "--now", "2026-10-12T00:05:00Z")):
+            for stage in ("temporary-allocate", "temporary-write", "temporary-close",
+                          "temporary-replace", "temporary-unlink"):
+                for interrupt in ("INT", "TERM"):
+                    with self.subTest(command=args[0], stage=stage, signal=interrupt):
+                        payload = self.completion_fixture()
+                        before = self.ledger.read_bytes()
+                        (self.root / "cleanup-fired").unlink(missing_ok=True)
+                        try:
+                            result = self.chain(
+                                *args, payload=payload, **environment,
+                                CLEANUP_STAGE=stage, CLEANUP_SIGNAL=interrupt,
+                            )
+                            self.assertTrue((self.root / "cleanup-fired").exists(), result.stderr)
+                            self.assertEqual(result.returncode, 130, result.stderr)
+                            if stage == "temporary-replace":
+                                row = self.rows()[0]
+                                self.assertEqual(row["outcome"], "published" if args[0] == "complete"
+                                                 else "reclaimed")
+                                self.assertEqual(row["finish_time"], "2026-10-12T00:01:00Z"
+                                                 if args[0] == "complete" else "2026-10-12T00:05:00Z")
+                            else:
+                                self.assertEqual(self.ledger.read_bytes(), before)
+                            self.assertFalse(Path(str(self.ledger) + ".lock").exists())
+                            self.assertFalse(Path(str(self.ledger) + ".lock.recovery").exists())
+                            self.assertFalse(list(self.ledger.parent.glob(".subagents.*")))
+                            self.assertEqual(self.chain(
+                                "recover", "--stale-after-seconds", "999999999",
+                                "--now", "2026-10-12T00:00:01Z",
+                            ).returncode, 0)
+                        finally:
+                            for path in self.ledger.parent.glob(".subagents.*"):
+                                path.unlink()
+
     def guard_fault_environment(self):
         schedule = self.root / "guard-fault-schedule"
         schedule.mkdir(exist_ok=True)

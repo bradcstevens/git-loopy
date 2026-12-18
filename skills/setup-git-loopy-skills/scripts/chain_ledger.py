@@ -1,7 +1,7 @@
 """Repository lookup, ledger storage and interoperable ledger locks."""
 
 import datetime
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import fcntl
 import glob
 import json
@@ -316,11 +316,13 @@ def ledger_rewrite(ledger_path: str, rows: list):
     """Stage rows before worktree cleanup, then publish under the caller's lock."""
     replacement = None
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=os.path.dirname(ledger_path) or ".",
-            prefix=".subagents.", delete=False,
-        ) as temporary:
-            replacement = temporary.name
+        with ExitStack() as resources:
+            with defer_interrupts():
+                temporary = resources.enter_context(tempfile.NamedTemporaryFile(
+                    mode="w", encoding="utf-8", dir=os.path.dirname(ledger_path) or ".",
+                    prefix=".subagents.", delete=False,
+                ))
+                replacement = temporary.name
             for row in rows:
                 temporary.write(json.dumps(row, separators=(",", ":")) + "\n")
         yield
