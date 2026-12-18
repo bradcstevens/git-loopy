@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import importlib
 import json
 import re
+import tomllib
 from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
@@ -3701,6 +3703,37 @@ def test_the_model_roster_fixture_names_the_harness_it_describes() -> None:
     from copilot._cli_version import CLI_VERSION
 
     assert _MODEL_ROSTER["cli_version"] == CLI_VERSION
+
+
+def test_current_roster_record_matches_the_pinned_sdk_and_fallback() -> None:
+    """An SDK release can keep the CLI pin, and the catalog can change under both."""
+    import copilot
+
+    from git_loopy.sdk_feed import SDK_DISTRIBUTION, read_pinned_sdk_version
+
+    project = CONFORMANCE_DIR.parent / "python"
+    pin = read_pinned_sdk_version(project / "pyproject.toml")
+    lock = tomllib.loads((project / "uv.lock").read_text(encoding="utf-8"))
+    locked = {p["version"] for p in lock["package"] if p["name"] == SDK_DISTRIBUTION}
+    assert locked == {pin}
+    assert copilot.__version__ == pin
+
+    adr = CONFORMANCE_DIR.parents[1] / "docs/adr/0019-roster-derived-from-the-pinned-harness.md"
+    records = [
+        (heading, body)
+        for heading, body in re.findall(
+            r"^## ([^\n]+)\n(.*?)(?=^## |\Z)", adr.read_text(encoding="utf-8"), re.M | re.S
+        )
+        if re.search(r"record|refresh", heading, re.I) and not body.lstrip().startswith("**Historical:")
+    ]
+    recovery = "Refresh ADR-0019 and the fallback together with /model-roster"
+    assert records, recovery
+    heading, body = records[-1]
+    assert re.findall(r"\bSDK\s+`?([0-9][\w.+-]*)", heading) == [pin], recovery
+    stamps = re.findall(r"""CLI_VERSION\s*=\s*["']([^"']+)["']""", body)
+    assert stamps == [_MODEL_ROSTER["cli_version"]], recovery
+    digest = hashlib.sha256(json.dumps(_MODEL_ROSTER, sort_keys=True).encode()).hexdigest()
+    assert re.findall(r"^Roster SHA-256: `([^`]+)`", body, re.M) == [digest], recovery
 
 
 def test_the_in_language_roster_stamp_tracks_the_fixture_it_restates() -> None:

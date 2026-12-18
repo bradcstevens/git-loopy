@@ -158,6 +158,7 @@ MODEL_REASONING_EFFORTS: dict[str, frozenset[str]] = {
     "gpt-6.2-astra": frozenset({"low", "medium", "high", "xhigh", "max"}),
     "gpt-6.2-sol": frozenset({"low", "medium", "high", "xhigh", "max"}),
     "mai-code-2": frozenset({"low", "medium", "high", "xhigh", "max"}),
+    "gpt-6.3-astra": frozenset({"low", "medium", "high", "xhigh", "max"}),
 }
 
 #: The Copilot CLI version used to refresh the observed rows in
@@ -215,8 +216,9 @@ DEFAULT_CONTEXT_TIER = "default"
 #: "unknown": the tier passes through untouched, exactly as an off-roster model
 #: keeps its effort, because the live Copilot CLI is the authority.
 #:
-#: Captured from the SDK-pinned CLI 1.0.112 on 2026-12-12 (ADR-0019), not
-#: inferred from a model's maximum window. ``auto`` is model-dependent.
+#: Captured from the SDK-pinned CLI (ADR-0019), not inferred from a model's
+#: maximum window. A retained tier is not evidence of current availability.
+#: ``auto`` is model-dependent.
 #: Compatibility-only models have no tier row: their earlier effort data does
 #: not establish current tier support.
 MODEL_CONTEXT_TIERS: dict[str, frozenset[str]] = {
@@ -245,6 +247,7 @@ MODEL_CONTEXT_TIERS: dict[str, frozenset[str]] = {
     "gpt-6.2-astra": frozenset({"default", "long_context"}),
     "gpt-6.2-sol": frozenset({"default", "long_context"}),
     "mai-code-2": frozenset({"default"}),
+    "gpt-6.3-astra": frozenset({"default", "long_context"}),
 }
 
 #: The seven permitted ``task-type`` -> ``(model, effort)`` routes

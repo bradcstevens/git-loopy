@@ -565,3 +565,24 @@ is indistinguishable from the defective one, which is how the last correction we
   offline fallback path can abort an Iteration on a model the kit routes to.
 - `CONTEXT.md` is deliberately untouched. It is a glossary of shipped reality, and none of
   this has shipped.
+
+## Roster refresh: SDK 1.0.35
+
+Captured `CLI_VERSION = "1.0.112"` from authenticated `models.list`.
+The SDK's cached `copilot-runtime` reported that version through `status.get`
+over stdio. It needs no `copilot` alias and does not accept `--version`.
+
+This was a backend catalog change, not an SDK upgrade. Of 25 listed ids,
+24 were unchanged, including model-dependent `auto`. The new `gpt-6.3-astra`
+offers `low`, `medium`, `high`, `xhigh`, and `max` with both default and long
+context. Neither defaults nor routes change.
+
+The 16 compatibility-only effort rows from the previous capture remain.
+`gemini-4-argon` and `grok-4.6` were also absent. Their earlier tier rows are
+retained but unverified, not evidence of entitlement. The live listing still
+decides eligibility.
+
+Roster SHA-256: `609e3472b6a7d2fb0a23b39d3da0ef5ff6a633071563b7d617aedbdf4157a3c9`.
+Pinned executable SHA-256: `9d6cfcc07fc8492c52e0984d5909aa31fc89c93b5fbb9c5b09d8e6d6316cd2bd`.
+Observed at: `2026-12-17T23:41:58+00:00`.
+Listing SHA-256: `bea97066eda5204f6da139c9bf0963f2d51f615efce49408485db4a4adc1d6da`.

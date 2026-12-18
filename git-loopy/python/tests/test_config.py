@@ -234,6 +234,7 @@ def test_supported_models_matrix_covers_pinned_catalog_and_compatibility_ids() -
         "gpt-6.2-astra": frozenset({"low", "medium", "high", "xhigh", "max"}),
         "gpt-6.2-sol": frozenset({"low", "medium", "high", "xhigh", "max"}),
         "mai-code-2": frozenset({"low", "medium", "high", "xhigh", "max"}),
+        "gpt-6.3-astra": frozenset({"low", "medium", "high", "xhigh", "max"}),
     }
 
     assert tuple(MODEL_REASONING_EFFORTS) == tuple(expected)

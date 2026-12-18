@@ -255,21 +255,34 @@ Copilot CLI `1.0.112` by default. Updating the separate `copilot` command on `PA
 does not update that harness. `python -m git_loopy.sdk_feed` reports when the
 corporate feed has ingested a newer release; it does not change the pin, and it
 is not an Integration feedback loop because an unreachable feed must not redden
-a Lane merge. The refreshed roster adds `gpt-6.1-terra`, `gpt-6.2-astra`,
-`gpt-6.2-sol`, `mai-code-2` (all `low` through `max`), and
-`gemini-4-carbon`, `gemini-4-argon`, `gemini-4-hydrogen`, `gemini-4-neon`
-(all `low` through `high`). Existing effort rows are unchanged.
-The same pinned harness confirms context tiers for the 25 concrete
-listed models; `auto` remains model-dependent. Unlisted models retain their
-compatibility efforts, not a current context-tier claim. The
-pinned-harness listing did not offer Gemini 3.8 on the account used for this
-upgrade, so no unverified effort set is added for it: configured
+a Lane merge. The latest [roster capture](../../docs/adr/0019-roster-derived-from-the-pinned-harness.md)
+adds `gpt-6.3-astra` (`low` through `max`, default and long context) without
+changing the SDK. `auto` remains model-dependent. The fallback retains earlier
+rows for unlisted models; these are not current availability claims. The
+pinned harness did not offer Gemini 3.8 on the capture account, so no
+unverified effort set is added for it: configured
 `gemini-3.8-flash` selections and efforts stay unchanged, with the usual
 unknown-model warning and pass-through behavior.
 Roster membership does not guarantee account availability.
 
-SDK upgrades must move the pin, lockfile, and roster CLI-version stamp
-together. Offline tests check that stamp and the installed SDK's client,
+### Refresh the roster with each SDK upgrade
+
+1. Update the SDK pin and lockfile together. Prepare the checkout's `.venv`
+   and matching cached runtime before running the Skill. The SDK's
+   `copilot-runtime` reports its version through `status.get`, not `--version`.
+2. Run `/model-roster` against this checkout with a fresh authenticated
+   capture, even if the SDK kept the same CLI pin. Review the preview, apply
+   the roster-only repair, then repeat with the same capture to confirm
+   `changes: []`. A roster-only repair leaves dependencies, Config and routing
+   unchanged.
+3. Include the fallback fixture, Python mirrors, and ADR-0019 record in the
+   upgrade. Review any changed model expectations in `tests/test_config.py`.
+   Offline Conformance checks the SDK pin, lockfile, installed SDK, CLI stamp,
+   and the current record's digest of the fixture. No live account is needed in CI.
+
+Between upgrades, use `/model-roster audit` to check for catalog drift without
+writes. A Run still uses the live listing, not the fallback, for eligibility.
+Offline tests also check the installed SDK's client,
 session, permission, event, and Skill-discovery interfaces. SDK-provided
 and MCP-provided Skills normalize to the existing `custom` source kind; a pathless provider
 Skill still cannot enter a Run's isolated Skill exposure unless the
