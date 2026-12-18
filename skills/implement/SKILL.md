@@ -1,56 +1,51 @@
 ---
 name: implement
-description: "Implement a spec or tickets, or reconcile a branch with a moved remote head and resolve merge, rebase, or cherry-pick conflicts."
-model: gpt-6-astra
-effort: medium
-context: 1050K
+description: "Implement a piece of work based on a spec or set of tickets."
+model: gemini-4-hydrogen
+effort: high
+context: 983K
 disable-model-invocation: false
 ---
 
-Implement the work described by the user in the spec or tickets.
+Implement the work the user selected. Resolve the starting commit SHA before
+making changes. Use the supplied ticket, spec, or scoped user brief for review.
 
-If the user passes a ticket reference, fetch it from the issue tracker and state its title before starting. If the reference is ambiguous, ask.
+If a ticket reference is ambiguous, ask before choosing a ticket. Fetch the
+ticket from the configured tracker. Fetch its spec if it exists. State the
+ticket title before starting.
 
-For a diverged branch or an in-progress merge, rebase, or cherry-pick, follow
-[Conflict resolution](references/conflict-resolution.md) first. Finish the operation
-and record the checked, committed, pushed resolution before the closing review.
-The resolved head is a new candidate: review that head, not the pre-conflict one.
+Before writing on a tracked ticket, read the tracker instructions and check its
+holders. For GitHub, run
+`python3 <installed setup-git-loopy-skills directory>/scripts/target-holders.py --target <ticket>`
+from the caller's checkout. Stop if the lookup fails or a foreign holder exists.
+An `own: true` holder is not a blocker. For GitLab or local Markdown, check
+tracker ownership and local worktrees. Stop if ownership is unclear.
+
+For an active merge, rebase, or cherry-pick, inspect both sides' intent.
+Preserve unrelated work. Stage only the resolution before running the
+operation's continue command. Reconcile divergence without rewriting published
+history. Stop if the resolution needs a decision or force-push authority.
 
 Call the Skill tool with "tdd" where possible, at pre-agreed seams.
 
-Run typechecking regularly, single test files regularly, and the full test suite once at the end.
+Run focused tests and type checks during implementation. Run the repository's
+applicable full feedback loops before you record the candidate.
 
-Once done and green, commit your work to the current branch and push it, then record the
-implementation below. What follows routes that exact candidate to `/code-review`.
-Review the head you committed, never an uncommitted worktree.
+## Record and review the implementation
 
-## Record the implementation
+Commit only the intended work to the current branch. Record the full candidate
+SHA, scope, and validation results on the ticket. If there is no ticket, return
+that evidence to the user. Mark local commits unpublished. Leave the ticket open
+for the configured acceptance boundary.
 
-Producing a candidate is a durable workflow transition, and this skill owns it. Record it so
-the next session, human or agent, reads the same answer you did. `/tdd`,
-`/codebase-design`, `/domain-modeling` and any documentation lookup run *inside* this
-transition: they hand their evidence back here and record nothing of their own.
+Call the Skill tool with "code-review". Pass the starting SHA, candidate SHA,
+and originating ticket, spec, or scoped user brief. Fix in-scope findings,
+validate and commit the fixes, then review the new head. Stop if a blocker
+remains, the review is incomplete, or its verdict does not cover the current HEAD.
 
-**Only record once the candidate head is durable.** A head that exists in one worktree is
-not something a later reviewer can read, so, in order:
+## Publish the reviewed candidate
 
-1. Finish the implementation and run the project's automated validation: typecheck, the
-   tests covering the change, and the full suite once. A red loop is not a candidate.
-2. Commit the work, then push the branch so the exact head is durable
-   (`git rev-parse HEAD` is the candidate head; `git push` makes it readable).
-3. Post one short evidence comment on the ticket describing what this transition changed
-   and which head it produced (`gh issue comment <ticket-issue> --body "..."`), naming the
-   candidate head SHA explicitly.
-
-The successor is a **review of that exact head**, never "review the branch": a remediated or
-conflict-resolved head is always a new review, and cannot inherit an earlier review's result.
-
-Never widen your own authority to finish a candidate. If the work needs a login, MFA, a
-secret, a consent prompt, or any privilege you do not already hold, stop and say so.
-Unattended execution never answers an authority prompt.
-
-When the ticket carries an acceptance criterion a human has to judge, say so in the comment
-and leave the ticket open: subjective acceptance is a human decision, never a promise folded
-into unattended implementation.
-
-At the conclusion of an `/implement` session, call the Skill tool with "code-review" on the head you just pushed.
+When both review axes are clean for the current HEAD, call the Skill tool with
+"push" if the user authorized publication. Pass the reviewed SHA, destination,
+validation results, and any ticket. Do not publish a different commit. If
+publication is not authorized, report the reviewed candidate as unpublished.

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Model Roster"
+  short_description: "Audit or repair the SDK-pinned roster and one Config scope"
+policy:
+  allow_implicit_invocation: false

@@ -37,12 +37,15 @@ class SkillSyncTests(unittest.TestCase):
                     "**close the ticket**",
                     "### When the question survives the session",
                     "leave the ticket open",
-                    'call the Skill tool with "to-spec"',
                 ):
                     with self.subTest(required=required):
                         self.assertIn(required, text)
         research = (ROOT / "skills/research/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("recommend\n`/to-spec` for further planning", research)
+        self.assertIn("If you are already that researcher, do the reading yourself.", research)
         self.assertIn('Call the Skill tool with "microsoft-docs"', research)
+        prototype = (ROOT / "skills/prototype/SKILL.md").read_text(encoding="utf-8")
+        self.assertNotIn('call the Skill tool with "to-spec"', prototype)
 
     def test_review_searches_all_standards_and_joins_foreground_reports(self):
         text = (ROOT / "skills/code-review/SKILL.md").read_text(encoding="utf-8")
@@ -52,26 +55,24 @@ class SkillSyncTests(unittest.TestCase):
         self.assertIn('Call the Skill tool with "microsoft-code-reference"', text)
         self.assertIn('Call the Skill tool with "microsoft-docs"', text)
 
-    def test_implementation_records_a_pushed_candidate_before_review(self):
-        text = (ROOT / "skills/implement/SKILL.md").read_text(encoding="utf-8")
+    def test_implementation_records_a_stable_candidate_before_review(self):
+        text = " ".join((ROOT / "skills/implement/SKILL.md").read_text(encoding="utf-8").split())
         for required in (
-            "disable-model-invocation: false",
-            "fetch it from the issue tracker and state its title before starting",
-            "If the reference is ambiguous, ask.",
+            "If a ticket reference is ambiguous, ask before choosing a ticket",
+            "Fetch the ticket from the configured tracker",
+            "State the ticket title before starting",
             'Call the Skill tool with "tdd"',
-            "## Record the implementation",
-            "Never widen your own authority",
-            "leave the ticket open",
-            "references/conflict-resolution.md",
+            "Leave the ticket open",
+            "without rewriting published history",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, text)
-        push = text.index("`git push`")
-        evidence = text.index("gh issue comment", push)
-        review = text.index('call the Skill tool with "code-review"', evidence)
-        self.assertLess(push, evidence)
+        commit = text.index("Commit only the intended work")
+        evidence = text.index("Record the full candidate SHA", commit)
+        review = text.index('Call the Skill tool with "code-review"', evidence)
+        self.assertLess(commit, evidence)
         self.assertLess(evidence, review)
-        self.assertIn("head you just pushed", text[review:])
+        self.assertNotIn("`git push`", text)
 
     def test_prototype_guides_match_the_upstream_pin(self):
         # bradcstevens/mattpocock-skills@49dd158d1076134a641b33efb035946536778336

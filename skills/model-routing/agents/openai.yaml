@@ -1,0 +1,5 @@
+interface:
+  display_name: "Model Routing"
+  short_description: "Apply model profiles or refresh roster, scorecard and runtime"
+policy:
+  allow_implicit_invocation: false

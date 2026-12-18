@@ -1,5 +1,5 @@
 interface:
   display_name: "Model Scorecard"
-  short_description: "Score Copilot models per task type from the live leaderboard"
+  short_description: "Preview role-fit recommendations or refresh catalog picks"
 policy:
   allow_implicit_invocation: false

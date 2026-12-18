@@ -1,15 +1,17 @@
 {
   "schema_version": 1,
+  "quality_requirement": "band_floor",
   "fields": [
+    {"id": "first_answer", "label": "Time to first answer token", "source": "timeToFirstAnswerToken (thinking + prompt processing)"},
     {"id": "success", "label": "Task-fit success", "source": "intelligenceIndex inside the role's band, times the role's benchmarks"},
-    {"id": "first_answer", "label": "Time to first answer token", "source": "medianTimeToFirstAnswerTokenSeconds (thinking + prompt processing)"},
-    {"id": "end_to_end", "label": "End-to-end time", "source": "medianEndToEndResponseTimeSeconds (first answer token + 500 tokens)"},
+    {"id": "end_to_end", "label": "End-to-end time", "source": "first answer token + 500 tokens at outputSpeed"},
     {"id": "token_appetite", "label": "Token appetite", "source": "intelligenceIndexCostPerTask / price1mOutputTokens (tokens spent per task)"},
-    {"id": "consistency", "label": "Consistency", "source": "p95/p05 spread of time to first token and of output tokens/s"},
-    {"id": "throughput", "label": "Output tokens/s", "source": "medianOutputTokensPerSecond"}
+    {"id": "consistency", "label": "Consistency", "source": "p95/p05 spread of time to first token and of output tokens/s; the current dataset omits percentiles, so it scores 0.5"},
+    {"id": "throughput", "label": "Output tokens/s", "source": "outputSpeed"}
   ],
   "roles": {
     "copilot:explore": {
+      "priorities": ["first_answer", "success", "end_to_end", "token_appetite", "consistency", "throughput"],
       "harness": "copilot-cli",
       "band": [32, 44],
       "benchmarks": ["lcr", "omniscienceNonHallucination"],
@@ -18,6 +20,7 @@
       "why": "Read-only search and synthesis across many short lookups; latency decides the run."
     },
     "copilot:task": {
+      "priorities": ["first_answer", "success", "end_to_end", "token_appetite", "consistency", "throughput"],
       "harness": "copilot-cli",
       "band": [30, 40],
       "benchmarks": ["terminalBench40", "ifbench"],
@@ -26,6 +29,7 @@
       "why": "Runs bounded commands and reports the result faithfully."
     },
     "copilot:general-purpose": {
+      "priorities": ["success", "end_to_end", "consistency", "first_answer", "token_appetite", "throughput"],
       "harness": "copilot-cli",
       "band": [46, 52],
       "benchmarks": ["terminalBench40", "scicode"],
@@ -34,6 +38,7 @@
       "why": "Autonomous multi-step coding with full tools; the same work as git-loopy implementation."
     },
     "copilot:rubber-duck": {
+      "priorities": ["success", "consistency", "end_to_end", "first_answer", "token_appetite", "throughput"],
       "harness": "copilot-cli",
       "band": [50, 56],
       "benchmarks": ["hle", "critpt", "gdpvalNormalized"],
@@ -43,6 +48,7 @@
       "why": "Independent critique; a different vendor from the main session model supplies the independence."
     },
     "copilot:code-review": {
+      "priorities": ["success", "consistency", "end_to_end", "first_answer", "token_appetite", "throughput"],
       "harness": "copilot-cli",
       "band": [51, 56],
       "benchmarks": ["scicode", "terminalBench40", "omniscienceNonHallucination"],
@@ -52,6 +58,7 @@
       "why": "Finds genuine defects with few false positives; reviews a different vendor's code."
     },
     "copilot:research": {
+      "priorities": ["success", "consistency", "end_to_end", "first_answer", "token_appetite", "throughput"],
       "harness": "copilot-cli",
       "band": [46, 54],
       "benchmarks": ["hle", "lcr", "omniscienceNonHallucination", "gdpvalNormalized"],
@@ -60,6 +67,7 @@
       "why": "Searches, verifies and synthesises sources; long reads reward context reasoning and factual reliability."
     },
     "copilot:security-review": {
+      "priorities": ["success", "consistency", "end_to_end", "first_answer", "token_appetite", "throughput"],
       "harness": "copilot-cli",
       "band": [51, 56],
       "benchmarks": ["scicode", "terminalBench40", "critpt", "omniscienceNonHallucination"],
@@ -68,6 +76,7 @@
       "why": "Finds exploitable defects without noise; a miss is silent."
     },
     "git-loopy:planning": {
+      "priorities": ["success", "consistency", "end_to_end", "first_answer", "token_appetite", "throughput"],
       "harness": "git-loopy",
       "band": [51, 56],
       "benchmarks": ["gdpvalNormalized", "lcr", "hle"],
@@ -77,6 +86,7 @@
       "why": "Decides what gets built; a wrong plan passes every test."
     },
     "git-loopy:review": {
+      "priorities": ["success", "consistency", "end_to_end", "first_answer", "token_appetite", "throughput"],
       "harness": "git-loopy",
       "band": [51, 56],
       "benchmarks": ["scicode", "terminalBench40", "omniscienceNonHallucination"],
@@ -87,6 +97,7 @@
       "why": "Judges whether work was built right, read-only: the Orchestrator alone publishes and closes (ADR-0072); cross-vendor review holds by construction (ADR-0048)."
     },
     "git-loopy:implementation": {
+      "priorities": ["success", "end_to_end", "consistency", "first_answer", "token_appetite", "throughput"],
       "harness": "git-loopy",
       "band": [46, 52],
       "benchmarks": ["terminalBench40", "scicode"],
@@ -96,6 +107,7 @@
       "why": "Writes most of the code; tests make failure visible. Runs converged ~70% at II 46+ and 34% at II 34."
     },
     "git-loopy:test": {
+      "priorities": ["success", "end_to_end", "consistency", "first_answer", "token_appetite", "throughput"],
       "harness": "git-loopy",
       "band": [46, 51],
       "benchmarks": ["terminalBench40", "scicode"],
@@ -105,6 +117,7 @@
       "why": "Authors meaningful tests and runs them; a weak test passes silently."
     },
     "git-loopy:docs": {
+      "priorities": ["success", "end_to_end", "consistency", "first_answer", "token_appetite", "throughput"],
       "harness": "git-loopy",
       "band": [40, 46],
       "benchmarks": ["lcr", "omniscienceNonHallucination"],
@@ -114,6 +127,7 @@
       "why": "Source-grounded writing that doc tests check mechanically."
     },
     "git-loopy:chore": {
+      "priorities": ["first_answer", "success", "end_to_end", "token_appetite", "consistency", "throughput"],
       "harness": "git-loopy",
       "band": [30, 38],
       "benchmarks": ["terminalBench40"],
@@ -123,6 +137,7 @@
       "why": "Bounded maintenance whose result is mechanically checked."
     },
     "git-loopy:bugfix": {
+      "priorities": ["success", "consistency", "end_to_end", "first_answer", "token_appetite", "throughput"],
       "harness": "git-loopy",
       "band": [51, 54],
       "benchmarks": ["terminalBench40", "scicode", "critpt"],
@@ -153,45 +168,44 @@
     {"task": "Release chores", "what": "Version, changelog and publish steps", "role": "git-loopy:chore"}
   ],
   "skills": {
-    "capacity": "copilot:task",
+    "ask": "copilot:explore",
+    "capacity": "copilot:research",
+    "chief-of-staff": "git-loopy:planning",
     "code-review": "copilot:code-review",
-    "codebase-audit": "copilot:code-review",
     "codebase-design": "git-loopy:planning",
-    "create-readme": "git-loopy:docs",
     "customize": "git-loopy:chore",
     "deploy-model": "git-loopy:chore",
-    "design-control-loop": "git-loopy:planning",
     "diagnosing-bugs": "git-loopy:bugfix",
     "domain-modeling": "git-loopy:planning",
+    "ghcp-handoff": "git-loopy:docs",
+    "git-workflow-and-versioning": "git-loopy:chore",
+    "github-repo-setup": "git-loopy:chore",
     "grill-me": "git-loopy:planning",
     "grill-with-docs": "git-loopy:planning",
     "grilling": "git-loopy:planning",
-    "handoff": "copilot:task",
+    "handoff": "git-loopy:docs",
     "implement": "git-loopy:implementation",
     "implement-spec": "git-loopy:implementation",
     "improve-codebase-architecture": "git-loopy:planning",
-    "jev-ultrafast": "copilot:task",
     "loop-me": "git-loopy:planning",
     "mermaid-diagrams": "git-loopy:docs",
     "microsoft-code-reference": "copilot:research",
     "microsoft-docs": "copilot:research",
     "microsoft-foundry": "copilot:general-purpose",
-    "set-task-models": "copilot:research",
-    "model-scorecard": "copilot:task",
-    "narrow-react-prop-types": "git-loopy:implementation",
-    "next": "copilot:explore",
-    "playwright-cli": "copilot:task",
+    "model-scorecard": "git-loopy:chore",
+    "model-roster": "git-loopy:chore",
+    "perfect-docs": "git-loopy:docs",
+    "playwright-cli": "copilot:general-purpose",
     "pr": "git-loopy:docs",
     "preset": "git-loopy:chore",
     "prototype": "git-loopy:implementation",
     "push": "git-loopy:chore",
-    "release": "git-loopy:chore",
-    "release-assessment": "copilot:task",
     "research": "copilot:research",
+    "model-routing": "copilot:research",
     "retro": "git-loopy:planning",
     "setup-git-loopy-skills": "git-loopy:chore",
     "show-me": "git-loopy:docs",
-    "sync-model-roster": "git-loopy:chore",
+    "software-factory": "git-loopy:planning",
     "tdd": "git-loopy:test",
     "teach": "git-loopy:docs",
     "to-questionnaire": "git-loopy:planning",

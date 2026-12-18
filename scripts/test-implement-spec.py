@@ -11,11 +11,11 @@ SKILL = ROOT / "skills/implement-spec/SKILL.md"
 
 class ImplementSpecTests(unittest.TestCase):
     def test_copilot_agents_integrate_the_ready_frontier_serially(self):
-        text = SKILL.read_text(encoding="utf-8")
+        text = " ".join(SKILL.read_text(encoding="utf-8").split())
         for required in (
             "Implementer, merger and exploration subagents",
             "Copilot CLI `task` tool",
-            '`mode: "background"`',
+            "`timeout: 0`",
             "agent type that can write files",
             "at most one merger",
             "`git merge --no-ff`",
@@ -28,7 +28,7 @@ class ImplementSpecTests(unittest.TestCase):
                 self.assertTrue(required in text, f"Missing guidance: {required}")
 
     def test_evidence_review_and_cleanup_own_the_transition(self):
-        text = SKILL.read_text(encoding="utf-8")
+        text = " ".join(SKILL.read_text(encoding="utf-8").split())
         for required in (
             "per-ticket evidence comment",
             "full integration merge commit SHA",
@@ -41,7 +41,7 @@ class ImplementSpecTests(unittest.TestCase):
             "Never force-remove dirty worktrees",
             "sole copy of the work",
             "retained worktree",
-            "Call the Skill tool with `next`",
+            "rather than starting another skill",
         ):
             with self.subTest(required=required):
                 self.assertTrue(required in text, f"Missing guidance: {required}")
@@ -56,7 +56,7 @@ class ImplementSpecTests(unittest.TestCase):
         text = doc.read_text(encoding="utf-8")
         for required in (
             "--skill=implement-spec", "## Common questions", "## It's working if",
-            "./setup-git-loopy-skills.md", "evidence comment", "cleanup", "/next",
+            "./setup-git-loopy-skills.md", "evidence comment", "cleanup", "remaining gate",
         ):
             self.assertTrue(required in text, f"Missing docs guidance: {required}")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

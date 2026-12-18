@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PrGuidanceTests(unittest.TestCase):
-    def test_pr_matches_upstream_except_generated_copilot_headers(self):
+    def test_pr_matches_upstream_except_runtime_headers(self):
         # bradcstevens/mattpocock-skills at 49dd158d1076134a641b33efb035946536778336.
         upstream = {
             "SKILL.md": "ab63f1cf78647389edcd386c9427c5dfca27ed2836930c24773ffee834c19bcd",

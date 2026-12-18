@@ -2,16 +2,18 @@
 name: push
 description: Publish current work by staging intended changes, committing, pushing, and opening a pull request when needed.
 model: claude-sonnet-5.5
-effort: low
+effort: medium
 context: 200K
 disable-model-invocation: false
 ---
 
 # Publish the Current Work
 
-Treat invocation as approval to persist the work in scope from the current
-conversation. Preserve unrelated worktree changes. Honor any commit message,
-remote, base branch, or pull-request preference supplied by the user.
+A user request to publish authorizes publication of the work in scope. A model
+invocation must not grant missing publication authority. If the user did not
+authorize publication, stop before staging or committing. Honor the user's
+commit message, remote, base branch, and pull-request preferences. Preserve
+unrelated worktree changes.
 
 ## 1. Establish the publication state
 
@@ -24,8 +26,9 @@ Inspect:
 - commits ahead of the upstream
 
 A detached `HEAD` needs a user-selected branch before publication. For an active
-merge, rebase, or cherry-pick conflict, hand off to `/implement`, naming the
-branch and the conflicted operation.
+merge, rebase, or cherry-pick conflict, stop and recommend a separate `/implement`
+run. Name the branch and the conflicted operation. Review the resolved head before
+publication.
 
 This step is complete when the intended paths, branch, remote, upstream state,
 and existing local commits are known.
@@ -39,6 +42,12 @@ checks, or build commands that cover it. Resolve failures before publication.
 This step is complete when the exact work being published has current passing
 validation, or consists only of documentation with no repository-specific docs
 check.
+
+For a reviewed-head handoff, require the full clean review SHA and compare it
+to HEAD. If they differ, stop and recommend a fresh review. If unrelated edits
+can affect validation, validate the reviewed SHA in a clean worktree.
+If the SHAs match, skip staging and committing. Report unrelated changes and
+leave them untouched. Continue at step 5 after validation.
 
 ## 3. Stage exactly the intended change
 
@@ -56,15 +65,25 @@ When the index is non-empty, derive a concise commit message from the staged dif
 and recent repository history, while honoring user-supplied wording and required
 trailers. Let commit hooks run and resolve their failures.
 
-When the index is empty, continue only if the branch already has unpublished
-commits. Otherwise report that there is nothing to publish.
+When the index is empty, continue if the branch has unpublished commits or an
+already-pushed non-default head still needs its PR created or updated.
+Otherwise report that there is nothing to publish.
 
 This step is complete when `HEAD` contains the intended change, the index is
 clear of it, and any remaining worktree diff is identified as unrelated.
 
+A standalone user-requested push may publish unreviewed work, but must label
+it unreviewed and carry no clean-review claim.
+
 ## 5. Push the branch
 
-Use a normal fast-forward push:
+For a reviewed candidate, check HEAD against the reviewed SHA again immediately
+before pushing. If it differs, stop and recommend a fresh review. Push the
+reviewed SHA itself to the intended remote branch with a normal fast-forward
+push. Do not use a moving branch ref as the source. If the local branch needs
+an upstream, set it to the published branch after the push succeeds.
+
+For a standalone push, use a normal fast-forward push:
 
 - Existing upstream: `git push`
 - No upstream: choose the configured remote, preferring `origin`, then run
@@ -105,8 +124,10 @@ Keep the chain's evidence inside that three-section body:
 Create the PR with `gh pr create --body-file <path>` against the remote default
 branch, deriving its title from the commit range and honoring user preferences.
 For an existing PR, update its body with `gh pr edit <number> --body-file <path>`;
-do not just return the old URL. Read the saved body back with `gh pr view` and
-confirm the closing references and validation results survived.
+do not just return the old URL. Read the saved body and `headRefOid` back with
+`gh pr view --json body,headRefOid`. Confirm the closing references and validation
+results survived and the PR still names the published head. If the head moved,
+report that change without recording stale publication evidence.
 
 This step is complete when the pull-request URL and updated body are verified
 or its inapplicability is established.
@@ -147,8 +168,8 @@ leave a fresh comment rather than relying on the old one.
 
 ### The remote rejected the publication
 
-A divergence is durable git evidence, and it names its own resolver: run
-`/implement`, naming the divergence and both heads, to reconcile `<branch-name>`
+A divergence is durable git evidence, and it names its own resolver: recommend
+`/implement` (HITL), naming the divergence and both heads, to reconcile `<branch-name>`
 with the remote head. Never force-push around it. The resolved head goes through
 `/code-review` before returning here for publication.
 
@@ -156,9 +177,7 @@ with the remote head. Never force-push around it. The resolved head goes through
 
 A protected branch, a missing scope, an expired login, a required MFA challenge, a secret you
 were never given, or any consent prompt is an **authority boundary**, not a failure to retry.
-Unattended execution never answers one: stop, and post a ticket comment stating plainly what
+Unattended execution never answers one: stop, and, only if tracker access still works, post a ticket comment stating plainly what
 privilege is missing (e.g. a login, MFA challenge, missing secret, consent prompt, or a
 branch-protection scope you do not hold) and why the publication needs it, so a human can
 either grant it or publish the change themselves.
-
-At the conclusion of a `/push` session, run the `/next` skill.

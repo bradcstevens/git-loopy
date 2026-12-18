@@ -1,65 +1,16 @@
 #!/usr/bin/env python3
-"""Create and match the review-clean evidence record.
+"""Compatibility entry point for the receipt helper bundled with next."""
 
-The record is deliberately one line so a ticket comment can carry prose and a
-machine-matchable verdict without relying on comment timing:
-
-    review-clean: head=<40 lowercase hexadecimal characters>
-
-This module is the single source of truth for that shape. Skills cite it
-rather than copying its regular expression.
-"""
-
-from __future__ import annotations
-
-import argparse
-import re
-import sys
+from pathlib import Path
+from runpy import run_path
 
 
-HEAD_RE = re.compile(r"[0-9a-f]{40}")
-RECORD_RE = re.compile(r"^review-clean: head=([0-9a-f]{40})$")
-
-
-def valid_head(head: str) -> bool:
-    return HEAD_RE.fullmatch(head) is not None
-
-
-def record(head: str) -> str:
-    if not valid_head(head):
-        raise ValueError("head must be a 40-character lowercase SHA-1")
-    return f"review-clean: head={head}"
-
-
-def matching_record(comment: str, head: str) -> bool:
-    return any(
-        (match := RECORD_RE.fullmatch(line.strip())) is not None
-        and match.group(1) == head
-        for line in comment.splitlines()
-    )
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    subparsers = parser.add_subparsers(dest="command", required=True)
-
-    emit = subparsers.add_parser("emit", help="emit a clean-review record")
-    emit.add_argument("head")
-
-    match = subparsers.add_parser("match", help="match a comment against a head")
-    match.add_argument("head")
-
-    args = parser.parse_args()
-    if args.command == "emit":
-        try:
-            print(record(args.head))
-        except ValueError as error:
-            parser.error(str(error))
-        return 0
-
-    if not valid_head(args.head):
-        parser.error("head must be a 40-character lowercase SHA-1")
-    return 0 if matching_record(sys.stdin.read(), args.head) else 1
+_helper = Path(__file__).resolve().parents[1] / "skills/setup-git-loopy-skills/scripts/review-clean-record.py"
+_api = run_path(str(_helper))
+record = _api["record"]
+valid_head = _api["valid_head"]
+matching_record = _api["matching_record"]
+main = _api["main"]
 
 
 if __name__ == "__main__":

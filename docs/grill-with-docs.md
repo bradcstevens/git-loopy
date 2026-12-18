@@ -36,7 +36,7 @@ The wayfinder split comes down to session count: `/grill-with-docs` for single-s
 
 The skill writes into your repo, so you need to be somewhere it is safe to write. Resolved terms go to a `GLOSSARY.md` glossary at the root, or to the relevant context's `GLOSSARY.md`, if a `GLOSSARY-MAP.md` at the root marks the repo as multi-context. Decisions go to `docs/adr/`. The skill creates both only when it needs them. Nothing exists until the first term or decision is settled, so you set up nothing in advance.
 
-It also needs two other skills present, because its interview instruction is one line that calls both through the Skill tool. [grilling](./grilling.md) supplies the interview, and [domain-modeling](./domain-modeling.md) supplies the writing. Installing `grill-with-docs` alone gets you a skill that does not work.
+It also needs two other skills present, because its interview loads both through the Skill tool. [grilling](./grilling.md) supplies the interview, and [domain-modeling](./domain-modeling.md) supplies the writing. Installing `grill-with-docs` alone gets you a skill that does not work.
 
 ## The paper trail
 
@@ -48,7 +48,12 @@ Three things come out of a session, and they are not equal.
 | A decision that is hard to reverse, surprising without context, and a real trade-off | An ADR under `docs/adr/` |
 | Everything else you decided | The conversation, and nowhere else |
 
-The git-loopy overlay also records a durable transition: commit the resolved glossary entry or ADR, then post one resolution comment on the issue being grilled, with the decision's gist and the ADR commit. Close that issue only when it has no open question left. A nested grilling session hands those pointers back to its owning skill rather than recording a second transition. The human still owns every answer; the agent must not settle its own questions.
+After human confirmation, the overlay returns the resolved questions and exact
+glossary/ADR paths, with commit IDs when already committed. On an issue, it posts
+one resolution comment through the configured tracker. Close only a decision
+issue whose questions are resolved, with human approval; keep spec/build parents
+open. A nested interview returns these pointers to its owner instead of recording
+a second transition. The human owns every answer.
 
 That third row is the one that catches people out. `GLOSSARY.md` is only a glossary. It holds no implementation details, no [spec](https://www.aihero.dev/ai-coding-dictionary/spec), and no scratch notes. An ADR needs all three conditions at once, so most decisions do not qualify and most sessions produce none. A session that yields a sharper glossary and zero ADRs is working as designed, but it means most of what you agreed exists only in the [context window](https://www.aihero.dev/ai-coding-dictionary/context-window) you agreed it in. Hand that same conversation to [to-spec](./to-spec.md) rather than [clearing](https://www.aihero.dev/ai-coding-dictionary/clearing) it.
 
@@ -72,7 +77,7 @@ Into the conversation only. This is the most serious open complaint about the sk
 Yes. This is the right skill for a codebase with no ADRs, no domain language and no design principles: invoke it and say "help me document my repo". Users often pair it with [improve-codebase-architecture](./improve-codebase-architecture.md) for building or repairing a `GLOSSARY.md`. Expect to steer it. It reads code and asks you about what it finds, and you decide which of the words already in the codebase are the right ones.
 
 **What should I do when the session ends?**
-After recording the decision, this repo's skill calls [next](./next.md) to select the successor. In the multi-session build flow that is [to-spec](./to-spec.md), using the same conversation. If the change is small enough to build immediately, the route can be [implement](./implement.md) instead.
+After recording the decision, the session ends without automatically starting another skill. For a multi-session build, invoke [to-spec](./to-spec.md) in the same conversation. For a small, agreed change, invoke [implement](./implement.md) instead.
 
 **Why is it called that?**
 Nobody is happy with the name. There is an open suggestion to rename it `grill-domain-model`, which describes the behaviour more accurately. Nothing has moved on it. If a rename ever lands, the docs page moves with it and the URL changes.
@@ -93,4 +98,4 @@ Nobody is happy with the name. There is an open suggestion to rename it `grill-d
 grill-with-docs → to-spec → to-tickets → implement → code-review → retro
 ```
 
-It comes before anything is written down as a spec. It produces the shared understanding and settled vocabulary that [to-spec](./to-spec.md) then synthesises without interviewing you again. Its close neighbours are [grill-me](./grill-me.md), the same interview with no repo and no files, and [domain-modeling](./domain-modeling.md), the glossary-and-ADR discipline it drives; both use the [grilling](./grilling.md) primitive for the interview. Upstream of it, [wayfinder](./wayfinder.md) charts efforts too large for one session and can hand parts of the map back down to it. When you're unsure which skill or flow fits, [next](./next.md) routes you.
+It comes before anything is written down as a spec. It produces the shared understanding and settled vocabulary that [to-spec](./to-spec.md) then synthesises without interviewing you again. Its close neighbours are [grill-me](./grill-me.md), the same interview with no repo and no files, and [domain-modeling](./domain-modeling.md), the glossary-and-ADR discipline it drives; both use the [grilling](./grilling.md) primitive for the interview. Upstream of it, [wayfinder](./wayfinder.md) charts efforts too large for one session and can hand parts of the map back down to it. When you're unsure which skill or flow fits, `/ask` can help.

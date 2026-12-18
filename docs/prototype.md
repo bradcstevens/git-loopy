@@ -49,7 +49,7 @@ to the skill that asked. It records no separate transition.
 When invoked directly on its own tracker ticket, push the throwaway branch, record
 the verdict and close the ticket only when its question is settled. An inconclusive
 run leaves the ticket open and comments with the branch pointer so a later session
-can continue from the evidence. A settled build direction routes to [to-spec](./to-spec.md).
+can continue from the evidence. For a settled build direction, invoke [to-spec](./to-spec.md) when you want to capture the specification; the prototype does not start it automatically.
 
 ## Common questions
 
@@ -86,4 +86,4 @@ It can be, if you prototype questions you could have answered by talking, or let
 
 The skill that runs it most is [wayfinder](./wayfinder.md). A wayfinder map is made of **decision tickets**, and `prototype` is one of the four types a ticket can be: the one used when the blocking question is "how should this look" or "how should it behave", which no amount of discussion resolves. When a discussion is vague, wayfinder makes something concrete to react to, and this skill builds that thing. The answer resolves a prototype ticket, and the map links to the prototype as an asset.
 
-The other neighbours are upstream and downstream of that. `grill-me` and [grill-with-docs](./grill-with-docs.md) answer grillable questions; the ungrillable ones come here instead, and the one-line answer goes back into the interview. Downstream, a validated state model or UI direction becomes settled input for [to-spec](./to-spec.md), which can inline the decision-rich snippet the prototype produced rather than describing it in prose. For anything else, [next](./next.md) routes you over the whole set.
+The other neighbours are upstream and downstream of that. `grill-me` and [grill-with-docs](./grill-with-docs.md) answer grillable questions; the ungrillable ones come here instead, and the one-line answer goes back into the interview. Downstream, a validated state model or UI direction becomes settled input for [to-spec](./to-spec.md), which can inline the decision-rich snippet the prototype produced rather than describing it in prose. For anything else, [/ask](../skills/ask/SKILL.md) can help.

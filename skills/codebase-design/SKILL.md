@@ -1,9 +1,9 @@
 ---
 name: codebase-design
 description: Shared vocabulary for designing deep modules. Use when the user wants to design or improve a module's interface, find deepening opportunities, decide where a seam goes, make code more testable or AI-navigable, or when another skill needs the deep-module vocabulary.
-model: claude-opus-5.5
+model: gpt-6.2-sol
 effort: medium
-context: 1M
+context: 272K
 ---
 
 # Codebase Design
