@@ -54,7 +54,10 @@ Three hazards, all of which fail silently:
 
 ## Creating the labels
 
-When setup's triage section runs on GitHub or GitLab, create **all configured labels that are missing**, not only the fixed assertions. Use the five actual strings from the mapping above, including user overrides, plus `parallel-safe`, `priority`, `idea`, and the seven task-type labels.
+When setup's label section runs for an installed tracker consumer on GitHub or
+GitLab, create **all configured labels that are missing**. Use the five actual
+strings from the mapping above, including user overrides, plus `parallel-safe`,
+`priority`, `idea`, and the seven task-type labels.
 
 Build the approved list before running commands. This example uses the default role strings; replace only those five strings with the user's choices:
 
@@ -71,30 +74,26 @@ For **GitHub**, list all existing names through the paginated REST endpoint, the
 
 ```bash
 set -euo pipefail
-existing_labels="$(mktemp)"
-gh api --paginate 'repos/{owner}/{repo}/labels?per_page=100' \
-  --jq '.[].name' > "$existing_labels"
+existing_labels="$(gh api --paginate 'repos/{owner}/{repo}/labels?per_page=100' \
+  --jq '.[].name')"
 for label in "${configured_labels[@]}"; do
-  if ! grep -qxF -- "$label" "$existing_labels"; then
+  if ! grep -qxF -- "$label" <<< "$existing_labels"; then
     gh label create "$label" --color cfd3d7
   fi
 done
-rm -- "$existing_labels"
 ```
 
 For **GitLab**, use the corresponding project endpoint and label command:
 
 ```bash
 set -euo pipefail
-existing_labels="$(mktemp)"
-glab api --paginate 'projects/:id/labels?per_page=100' |
-  jq -r '.[].name' > "$existing_labels"
+existing_labels="$(glab api --paginate 'projects/:id/labels?per_page=100' |
+  jq -r '.[].name')"
 for label in "${configured_labels[@]}"; do
-  if ! grep -qxF -- "$label" "$existing_labels"; then
+  if ! grep -qxF -- "$label" <<< "$existing_labels"; then
     glab label create --name "$label" --color '#cfd3d7'
   fi
 done
-rm -- "$existing_labels"
 ```
 
 Do not use create-or-update flags: setup must leave existing colors and descriptions untouched. If listing or creation fails, stop and report the error; do not treat a failed list as an empty tracker. A concurrent creator can make a create fail, so re-list to verify rather than suppressing the error. Creating a label does not apply it to an issue.

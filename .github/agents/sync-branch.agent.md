@@ -2,7 +2,7 @@
 name: sync-branch
 description: Run the /sync-branch skill.
 model: claude-sonnet-5.5
-reasoning-effort: low
+reasoning-effort: medium
 disable-model-invocation: true
 metadata:
   scorecard-context: "200K"
@@ -10,13 +10,12 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Call the Skill tool with "sync-branch" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/sync-branch/SKILL.md) instead.
+Read and follow [SKILL.md](../../skills/sync-branch/SKILL.md). Outside this repository, read the installed `sync-branch/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent sync-branch --model claude-sonnet-5.5 --reasoning-effort low --context default -i 'Invoke the /sync-branch skill.'
+copilot --agent sync-branch --model claude-sonnet-5.5 --reasoning-effort medium --context default -i 'Invoke the /sync-branch skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

@@ -5,14 +5,14 @@ rules for the upstream-sync loop; spec #85 recorded the same decisions for the f
 
 ## Scope
 
-- In scope: upstream's `engineering/` and `productivity/` buckets, and the upstream skills
-  `.github/upstream-sync.json` lists under `also_in_scope` or maps through `renames`.
+- In scope: upstream's `engineering/` and `productivity/` buckets and skills listed
+  under `also_in_scope` or linked to local counterparts through `renames`. The
+  `excluded_skills` list in `.github/upstream-sync.json` takes precedence.
 - Out of scope: the rest of `misc/` and `in-progress/`. A spec names them under *Out of Scope*;
   nothing tickets them.
-- Not synced: skills with no upstream counterpart (`release`, `set-task-models`, `sync-model-roster`,
-  `codebase-audit`, `create-readme`, `mermaid-diagrams`, `playwright-cli`, `jev-ultrafast`, the
-  `microsoft-*` skills, `design-control-loop`, `narrow-react-prop-types`, `show-me`, and any later
-  local-only skill). `/push` changes only where a ticket says so.
+- Not synced: skills with no upstream counterpart, such as `model-routing`,
+  `model-roster`, `model-scorecard`, `mermaid-diagrams`, `playwright-cli`, the `microsoft-*` skills,
+  and `show-me`. `/push` changes only where a ticket says so.
 - Upstream repository machinery is never copied: changesets, publishing, bucket READMEs, `SCOPE.md`,
   `.out-of-scope/`.
 
@@ -21,17 +21,19 @@ rules for the upstream-sync loop; spec #85 recorded the same decisions for the f
 These are the only differences a synced file may keep. An evidence comment names each remaining
 hunk by one of these headings.
 
-- **Skill names.** `next` (upstream `ask-matt`), `setup-git-loopy-skills` (upstream
-  `setup-matt-pocock-skills`), and `handoff` (the background launcher, upstream's `claude-handoff`
-  re-platformed). Upstream's document-writing `handoff` lives here as `to-handoff`.
+- **Skill names.** `setup-git-loopy-skills` (upstream `setup-matt-pocock-skills`)
+  and `ghcp-handoff` (upstream's `claude-handoff` re-platformed).
+  `handoff` keeps upstream's name and writes a portable document without launching a session.
 - **The chain overlay.** The *Record the ...* and *Owning the transition* sections, evidence
-  comments, and closing hand-offs through `/next`, plus what the chain depends on: code-review's
-  `reviewed_head` pin and `review-clean` record, and implement committing and pushing before review.
+  comments and explicit hand-offs, plus what the chain depends on: code-review's
+  `reviewed_head` pin and `review-clean` record, and implement committing a candidate before review.
+  `/push` publishes that reviewed candidate.
 - **git-loopy runner integration.** to-tickets gives each ticket `ready-for-agent`, exactly one
   `task-type:` label and a separate `parallel-safe` decision; specs are labelled `ready-for-human`;
   triage never makes a planning document agent-ready.
-- **Invocation the chain needs.** `implement`, `to-spec` and `to-tickets` stay model-invoked. Every
-  other skill follows upstream.
+- **Invocation boundaries.** `to-spec` and `to-tickets` are user-invoked.
+  `implement` is model-invocable but is not a chain route. The upstream loop uses its own
+  Selected work and the ticket templates. It does not load those skills through the Skill tool.
 - **Microsoft additions.** code-review and research point at `/microsoft-docs` and
   `/microsoft-code-reference`.
 - **The dark-mode-only HTML report** in improve-codebase-architecture.
@@ -59,11 +61,11 @@ hunk by one of these headings.
 | `.claude/skills/` | `.github/skills/` |
 | Claude Code hooks | `.github/hooks/*.json` |
 | `.claude-plugin/plugin.json`, `marketplace.json` | `.github/plugin/plugin.json`, `.github/plugin/marketplace.json` |
-| `claude --bg --name ...`, `claude agents` | `/handoff`'s detached `copilot -p ... -n ...`, `copilot --resume` |
+| `claude --bg --name ...`, `claude agents` | `/ghcp-handoff`'s detached `copilot -p ... -n ...`, `copilot --resume` |
 | Claude Code session transcripts | `~/.copilot/session-state/<id>/events.jsonl`, `/chronicle` |
 | Scheduled tasks | Copilot CLI `/every` schedules |
 | "Claude" as a harness in examples | "Copilot CLI" |
-| `/setup-matt-pocock-skills`, `/ask-matt` | `/setup-git-loopy-skills`, `/next` |
+| `/setup-matt-pocock-skills` | `/setup-git-loopy-skills` |
 
 Copilot CLI honours `disable-model-invocation` and `argument-hint`, so frontmatter carries over.
 

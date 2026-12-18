@@ -4,44 +4,83 @@ Quickstart:
 npx skills add bradcstevens/git-loopy-skills --skill=implement
 ```
 
-```bash
-npx skills update implement
-```
-
 [Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/implement)
 
 ## What it does
 
-`implement` builds the work described in a spec or a set of tickets — driving it through test-driven development, typechecking, and the full test suite, then handing off to review and committing to the current branch.
+`/implement` builds the spec, ticket or small change the user has selected.
+The user or the model can invoke it in the current session. It is not a
+git-loopy chain route.
 
-It also reconciles a branch with a moved remote head and resolves in-progress
-merge, rebase, or cherry-pick conflicts. It reads both sides' primary sources,
-preserves their intent, finishes the operation, and records the checked,
-committed, pushed resolution on the ticket. The resolved head is a new candidate
-and gets its own code review; a force push or missing authority stops for a human.
+It uses [tdd](./tdd.md) at pre-agreed seams, checks the work, commits the intended
+change on the current branch, then calls [code-review](./code-review.md) with
+the exact candidate SHA and fixed point. After a clean review, it calls
+[push](./push.md) for authorized publication. `push` owns the remote operation
+and any PR.
 
-It does **not** decide what to build. The spec is already settled and the seams are already agreed; `implement` executes that plan rather than reopening it. It is the hands, not the head — the thinking happened upstream.
+## Prerequisites
 
-## When to reach for it
+Choose the intended branch before invoking it. A passed ticket reference is
+fetched from the configured tracker and its title is stated before work begins.
+An ambiguous reference needs clarification.
 
-Type `/implement`, or let the agent reach it when a spec is ready or a branch
-needs reconciliation. `/next` routes active conflicts here; `/push` hands off
-when the remote head has moved, naming the divergence.
+Before writing a GitHub ticket, implementation checks its live holders through
+setup's `scripts/target-holders.py` from the caller's checkout. A foreign holder means
+wait, coordinate or inspect its existing work; a failed lookup is a blocker.
+Local markdown and GitLab use tracker ownership plus local session/worktree
+inspection instead. These manual fallbacks do not use GitHub holder lookups
+and are not supported chain backends.
 
-Reach for it once the work is written down as a spec or split into tickets and you're ready to turn that into code. If the spec doesn't exist yet, write it first — for that, use [to-spec](./to-spec.md), or [to-tickets](./to-tickets.md) to break a spec into tickets. If you just want to build something test-first without a full spec, drop to [tdd](./tdd.md) directly.
+## What one run does
 
-## Pre-agreed seams
+1. Read the spec or fetch the ticket and confirm its target and holders.
+2. Build through `tdd` at the agreed seams.
+3. Run targeted tests and type checks, then the applicable repository feedback loops.
+4. Commit only intended paths, preserving unrelated staged and unstaged work.
+5. Record the full local candidate SHA and exact checks on the ticket, or return
+   that evidence to the user when no ticket exists.
+6. Review that committed candidate against its resolved starting base.
 
-The idea `implement` runs on is the **seam** — the stable interface a feature is tested at, chosen before any code is written. It doesn't invent seams mid-build; it uses the ones already picked (during [to-spec](./to-spec.md)) and writes tests against them via [tdd](./tdd.md). Working at pre-agreed seams is what keeps the implementation honest: the tests target something durable, so the code underneath can move without the tests moving.
+Fix blocking findings and review each new commit. If both review axes pass on
+the current commit and the user authorized publication, call `/push` with that
+SHA. An incomplete or stale review does not permit publication. If the user did
+not authorize publication, report the reviewed candidate as unpublished.
 
-Around that core it keeps the loop tight — typecheck often, run single test files as it goes, run the whole suite once at the end — then closes out with a review pass and a commit to the current branch.
+## Conflicts and divergence
 
-## Where it fits
+For an active merge, rebase or cherry-pick, inspect both sides and preserve
+their intent. Resolve only the operation's paths, validate the result and finish
+with its continue command. For remote divergence, fetch and inspect both heads
+before reconciling without rewriting published history.
 
-`implement` is the build step near the end of the main chain, just before the review:
+Missing authority, unresolved intent or a required force push stops for human
+judgment. The resolved head still requires review before publication.
 
-```txt
-grill-with-docs → to-spec → to-tickets → implement → code-review
-```
+## Common questions
 
-Reach for it after the work has been specced and sequenced, or when that work needs conflict resolution. Its key neighbours are [to-tickets](./to-tickets.md), which produces the tickets — each declaring its blocking edges — that it works through, and [tdd](./tdd.md), which it drives internally to write the tests at each seam before running its own [code-review](./code-review.md) pass and committing. When you're unsure which skill or flow fits, [next](./next.md) routes you.
+**Can next run implementation unattended?**
+
+No. Model invocation in the current session does not add an allowlisted route.
+The legacy `implement-agent` carrier can finish an old reservation without
+performing implementation.
+
+**Can it build a whole ticket graph?**
+
+Use [implement-spec](./implement-spec.md) for a whole spec on one integration
+branch. Its agents execute ticket briefs directly and do not invoke `/implement`
+or publish a PR for each ticket.
+
+**Why commit before review?**
+
+The review must identify a stable candidate. A clean record for a commit cannot
+certify uncommitted changes or a later branch tip. A standalone work-in-progress
+review is available, but does not earn head-only clean evidence.
+
+## It's working if
+
+- The fetched title matches the requested ticket.
+- Holder checks precede writes and unrelated changes remain untouched.
+- The trace shows `tdd`, targeted validation and the final full suite.
+- Evidence names the committed candidate and exact checks before review.
+- `/push` receives only the exact clean, authorized commit. A non-default
+  branch still needs a human merge decision.

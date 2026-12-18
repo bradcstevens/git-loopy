@@ -1,9 +1,9 @@
 ---
 name: codebase-design
 description: Shared vocabulary for designing deep modules. Use when the user wants to design or improve a module's interface, find deepening opportunities, decide where a seam goes, make code more testable or AI-navigable, or when another skill needs the deep-module vocabulary.
-model: claude-opus-5.5
+model: gpt-6.2-sol
 effort: medium
-context: 1M
+context: 272K
 ---
 
 # Codebase Design
@@ -116,4 +116,10 @@ Good interfaces make testing natural:
 - **Deepening a cluster given its dependencies**, see [DEEPENING.md](DEEPENING.md): dependency categories, seam discipline, and replace-don't-layer testing.
 - **Exploring alternative interfaces**, see [DESIGN-IT-TWICE.md](DESIGN-IT-TWICE.md): spin up parallel sub-agents to design the interface several radically different ways, then compare on depth, locality, and seam placement.
 
-At the conclusion of a `/codebase-design` session, run the `/next` skill.
+## Next handoff
+
+When used in a design conversation, report the decisions and remaining questions.
+Recommend `/to-spec` when the approved design needs a specification, or
+`/implement` for already selected, scoped work. This vocabulary does not start
+a process of its own. Leave the choice to the human; do not start a successor
+merely because this design session ended.

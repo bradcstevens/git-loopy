@@ -23,9 +23,10 @@ git-loopy-skills revision containing it.
   keeps and what it takes from upstream. Apply it to every file you sync.
 - **Ticket-bounded.** Change only what the ticket names. In git-loopy, that is the skill pin and the
   consumers git-loopy's `docs/skill-catalog-source.md` lists.
-- **Real skills.** Load `implement`, `code-review`, `to-spec` and `to-tickets` through the skill
-  tool. Only `/code-review` records the verdict the merge gate reads; a built-in reviewer or a
-  sub-agent you prompt yourself records nothing.
+- **Review evidence.** Load `code-review` through the Skill tool. Only it records the verdict
+  the merge gate reads. For other actions, work from Selected work and the procedures below.
+  Read the templates from `/implement`, `/to-spec` and `/to-tickets` when relevant.
+  Do not start those skills from the upstream-sync loop.
 - **Your branch only.** Work and push on the branch you were given. Read other revisions with
   `git show` and `git diff` rather than `git checkout`, `git switch` or `git reset`, and give every
   review sub-agent the same instruction.
@@ -52,14 +53,14 @@ release, and the upstream pin.
 
 #### `implement` in git-loopy-skills
 
-1. Call the skill tool with "implement" for the ticket. Apply `references/sync-rules.md` to every
-   synced file, and verify each synced skill by diffing it against upstream at the pin: every
-   remaining hunk must be a named overlay, and the evidence comment names each one.
+1. Implement the selected ticket against its acceptance criteria and run the declared checks.
+   Apply `references/sync-rules.md` to every synced file. Compare each synced skill against
+   the upstream pin: every remaining hunk must be a named overlay, and the evidence names it.
 2. Once the work is committed and pushed, open the pull request exactly as Selected work says
    (its body is `Closes #<ticket>`), before the review.
 3. Call the skill tool with "code-review" for the pushed head against the default branch. It posts
    the findings, or the `review-clean: head=<sha>` record, on the ticket.
-4. If the review found blocking defects, remediate them through "implement", push, and review the
+4. If the review found blocking defects, fix them within the ticket, validate, push, and review the
    new head. Stop after two rounds and report what is left.
 
 Completion criterion: the branch is pushed, the pull request is open, and the ticket carries a
@@ -89,9 +90,8 @@ is green, and the ticket carries a review record for the pull request's head.
 
 #### `fix`
 
-The pull request lacks merge evidence; Selected work lists which. Call the skill tool with
-"implement" for the ticket, naming what is missing, so the remediation closes with a review of the
-new head like any other candidate:
+The pull request lacks merge evidence; Selected work lists which. Fix that gap within the ticket,
+and review the new head like any other candidate:
 
 - **`pull-request-mergeable`:** the branch conflicts with the default branch. Merge
   `origin/<default>` into it and resolve the conflicts. Take either side of `README.md`'s skill
@@ -120,15 +120,16 @@ changed.
 
 1. Read the release notes (`gh release view <tag> --repo mattpocock/skills`) and, for every
    in-scope row of Selected work's table, upstream's diff between the base and the release.
-2. Call the skill tool with "to-spec" to publish a spec titled
+2. Use the spec template in `to-spec/SKILL.md` to publish a human-ready spec titled
    `Spec: Sync git-loopy-skills with mattpocock/skills <release>`. It states each change, what each
    counterpart here takes and keeps under `references/sync-rules.md`, the retirements and
    additions, and the impact on git-loopy. It pins the release's sha as **Upstream pin**, carries
    the label `upstream-sync`, and ends with the loop's marker:
    `<!-- upstream-sync:spec target=<sha> release=<tag> -->`.
-3. Call the skill tool with "to-tickets" to slice the spec into tickets: native sub-issues with
-   blocking edges, `ready-for-agent`, exactly one `task-type:` label, a `parallel-safe` decision,
-   and the `## What to build` and `## Acceptance criteria` headings.
+3. Use the issue template in `to-tickets/SKILL.md`. Create native sub-issues and
+   blocking edges before marking verified executable tickets `ready-for-agent`.
+   Use one execution `task-type:` label and apply `parallel-safe` only with an
+   explicit human assertion. Include `## What to build` and `## Acceptance criteria`.
 4. File the follow-up in git-loopy: one issue labelled `upstream-sync` and `needs-triage`, naming
    what the sync retires, renames or adds that git-loopy's runner prompt, Required Skills, README
    catalog or label vocabulary reads.
@@ -142,8 +143,8 @@ Completion criterion: an open spec carries the marker, and its tickets exist as 
 
 The last sync is complete in git-loopy-skills, but git-loopy's pin predates it. Run the
 `skill_candidate` proof against the skills checkout to see which contracts the publish revision
-breaks, and read the source issues. Then call the skill tool with "to-tickets" in git-loopy to
-publish exactly one AFK-ready ticket for the pin move, labelled `upstream-sync`, `ready-for-agent`
+breaks, and read the source issues. Use the same issue template to publish exactly one
+AFK-ready ticket for the pin move in git-loopy, labelled `upstream-sync`, `ready-for-agent`
 and one `task-type:`, as a sub-issue of the source issue. Its acceptance criteria follow ADR-0064's
 order and name every consumer to reconcile.
 

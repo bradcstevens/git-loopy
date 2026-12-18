@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-CHAIN="$REPO/skills/next/scripts/chain.sh"
+CHAIN="$REPO/skills/setup-git-loopy-skills/scripts/chain.sh"
 RECORD="$REPO/scripts/review-clean-record.py"
 tmp_dir="$(python3 -c 'import os; import sys; print(os.path.realpath(sys.argv[1]))' "$(mktemp -d)")"
 fail=0
@@ -186,7 +186,7 @@ SH
 chmod +x "$fake_bin/gh"
 export PATH="$fake_bin:$PATH"
 
-PYTHONPATH="$REPO/skills/next/scripts" python3 - <<'PY'
+PYTHONPATH="$REPO/skills/setup-git-loopy-skills/scripts" python3 - <<'PY'
 import subprocess
 from unittest.mock import patch
 
@@ -228,7 +228,7 @@ assert tracker_run.call_args.kwargs["timeout"] == 30
 PY
 
 timezone_stable_start="$(TZ=UTC ps -o lstart= -p "$$" | xargs)"
-if [ "$(TZ=America/Denver python3 "$REPO/skills/next/scripts/claim-recovery.py" owner-gone "$$" "$timezone_stable_start")" != "false" ]; then
+if [ "$(TZ=America/Denver python3 "$REPO/skills/setup-git-loopy-skills/scripts/claim-recovery.py" owner-gone "$$" "$timezone_stable_start")" != "false" ]; then
   err "claim recovery treated a live parent as gone after a timezone change"
 fi
 
@@ -248,7 +248,7 @@ from unittest.mock import patch
 
 repo = Path(sys.argv[1])
 helper_path = repo / "skills/setup-git-loopy-skills/git-loopy-agent-stop.py"
-recovery_path = repo / "skills/next/scripts/claim-recovery.py"
+recovery_path = repo / "skills/setup-git-loopy-skills/scripts/claim-recovery.py"
 utc_env = {**os.environ, "TZ": "UTC"}
 ps_command = ["ps", "-o", "lstart=", "-p", str(os.getpid())]
 utc_start = " ".join(subprocess.check_output(ps_command, text=True, env=utc_env).split())
@@ -337,7 +337,7 @@ chmod +x "$claim_ps_bin/ps"
 for claim_ps_mode in failure empty malformed impossible inconsistent; do
   if [ "$(
     PATH="$claim_ps_bin:$PATH" CLAIM_PS_MODE="$claim_ps_mode" \
-      python3 "$REPO/skills/next/scripts/claim-recovery.py" \
+      python3 "$REPO/skills/setup-git-loopy-skills/scripts/claim-recovery.py" \
         owner-gone "$$" "$timezone_stable_start"
   )" != "false" ]; then
     err "claim recovery treated a live parent as gone after a $claim_ps_mode ps result"
@@ -345,14 +345,14 @@ for claim_ps_mode in failure empty malformed impossible inconsistent; do
 done
 
 if [ "$(
-  python3 "$REPO/skills/next/scripts/claim-recovery.py" \
+  python3 "$REPO/skills/setup-git-loopy-skills/scripts/claim-recovery.py" \
     owner-gone "$$" "not a recorded process start"
 )" != "false" ]; then
   err "claim recovery treated a malformed recorded parent identity as pid reuse"
 fi
 
 if [ "$(
-  python3 "$REPO/skills/next/scripts/claim-recovery.py" \
+  python3 "$REPO/skills/setup-git-loopy-skills/scripts/claim-recovery.py" \
     owner-gone "$$" "Tue Jan 01 00:00:00 2001"
 )" != "false" ]; then
   err "claim recovery treated an inconsistent recorded parent identity as pid reuse"
@@ -626,7 +626,7 @@ if [ "$("$CHAIN" owner --worktree "$tmp_dir/worktree-1")" != '{"alive":true}' ];
   err "owner did not read a live owner from the marker reserve wrote"
 fi
 
-# The second producer: a worktree an agent makes for itself on a /next prompt.
+# The second producer: a worktree an agent makes for itself during a manual claim.
 claim_ledger="$tmp_dir/.git-loopy/claim.jsonl"
 prompt_worktree="$tmp_dir/worktree-prompt-made"
 "$CHAIN" claim --ledger "$claim_ledger" --worktree "$prompt_worktree" \
@@ -1104,17 +1104,17 @@ unresolvable_plan_worktree="$tmp_dir/worktree-unresolvable-plan"
 unresolvable_plan="$(
   CHAIN_TRACKER_MODE=unresolvable "$CHAIN" plan \
     --ledger "$plan_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-unresolvable-plan \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$unresolvable_plan_worktree"
 )"
 assert_plan "unresolvable target" "$unresolvable_plan" \
-  '{"decision":"decline","reason":"target-unresolvable","route":"/implement","target":"issue-unresolvable-plan","error":"GraphQL: Could not resolve to an issue or pull request with the number of issue-unresolvable-plan. (repository.issue)"}'
+  '{"decision":"decline","reason":"target-unresolvable","route":"/research","target":"issue-unresolvable-plan","error":"GraphQL: Could not resolve to an issue or pull request with the number of issue-unresolvable-plan. (repository.issue)"}'
 if [ -e "$plan_ledger" ]; then
   err "plan wrote a ledger row for an unresolvable target"
 fi
@@ -1125,33 +1125,33 @@ fi
 ambiguous_404_plan="$(
   CHAIN_TRACKER_MODE=ambiguous-404 "$CHAIN" plan \
     --ledger "$plan_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-ambiguous-404 \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$tmp_dir/worktree-ambiguous-404"
 )"
 assert_plan "ambiguous 404" "$ambiguous_404_plan" \
-  '{"decision":"decline","reason":"tracker-unavailable","route":"/implement","target":"issue-ambiguous-404","error":"HTTP 404: resource not found"}'
+  '{"decision":"decline","reason":"tracker-unavailable","route":"/research","target":"issue-ambiguous-404","error":"HTTP 404: resource not found"}'
 
 rate_limit_plan_worktree="$tmp_dir/worktree-rate-limit-plan"
 rate_limit_plan="$(
   CHAIN_TRACKER_MODE=rate-limit "$CHAIN" plan \
     --ledger "$plan_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-rate-limit-plan \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$rate_limit_plan_worktree"
 )"
 assert_plan "tracker-unavailable target" "$rate_limit_plan" \
-  '{"decision":"decline","reason":"tracker-unavailable","route":"/implement","target":"issue-rate-limit-plan","error":"HTTP 403: API rate limit exceeded for user."}'
+  '{"decision":"decline","reason":"tracker-unavailable","route":"/research","target":"issue-rate-limit-plan","error":"HTTP 403: API rate limit exceeded for user."}'
 if [ -e "$plan_ledger" ]; then
   err "plan wrote a ledger row while the tracker was unavailable"
 fi
@@ -1163,10 +1163,10 @@ missing_tracker_plan_worktree="$tmp_dir/worktree-missing-tracker-plan"
 missing_tracker_plan="$(
   CHAIN_TRACKER_BIN=/definitely-missing-git-loopy-tracker "$CHAIN" plan \
     --ledger "$plan_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-missing-tracker-plan \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
@@ -1196,10 +1196,10 @@ malformed_target_plan_worktree="$tmp_dir/worktree-malformed-target-plan"
 malformed_target_plan="$(
   CHAIN_TARGET_RESPONSE=malformed-json "$CHAIN" plan \
     --ledger "$plan_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-malformed-target-plan \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
@@ -1262,11 +1262,11 @@ fan_out_ledger="$tmp_dir/.git-loopy/fan-out-subagents.jsonl"
 list_ledger="$tmp_dir/.git-loopy/list-subagents.jsonl"
 if "$CHAIN" plan \
   --ledger "$list_ledger" \
-  --route /implement \
+  --route /research \
   --route /code-review \
   --target issue-fill-list \
   --safety AFK-safe \
-  --agent implement-agent \
+  --agent research-agent \
   --model gpt-5.6-terra \
   --effort high \
   --context-tier default \
@@ -1277,11 +1277,11 @@ then
 fi
 if "$CHAIN" plan \
   --ledger "$list_ledger" \
-  --route /implement \
+  --route /research \
   --target issue-fill-list-one \
   --target issue-fill-list-two \
   --safety AFK-safe \
-  --agent implement-agent \
+  --agent research-agent \
   --model gpt-5.6-terra \
   --effort high \
   --context-tier default \
@@ -1292,10 +1292,10 @@ then
 fi
 if "$CHAIN" plan \
   --ledger "$list_ledger" \
-  --route /implement \
+  --route /research \
   --target issue-fill-list \
   --safety AFK-safe \
-  --agent implement-agent \
+  --agent research-agent \
   --model gpt-5.6-terra \
   --effort high \
   --context-tier default \
@@ -1314,17 +1314,17 @@ for slot in $(seq 1 10); do
   fan_out_decision="$(
     "$CHAIN" plan \
       --ledger "$fan_out_ledger" \
-      --route /implement \
+      --route /research \
       --target "issue-fan-out-$slot" \
       --safety AFK-safe \
-      --agent implement-agent \
+      --agent research-agent \
       --model gpt-5.6-terra \
       --effort high \
       --context-tier default \
       --worktree "$fan_out_worktree"
   )"
   assert_plan "fan-out slot $slot" "$fan_out_decision" \
-    '{"decision":"spawn","route":"/implement","target":"issue-fan-out-'"$slot"'","agent":"implement-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$fan_out_worktree"'"}'
+    '{"decision":"spawn","route":"/research","target":"issue-fan-out-'"$slot"'","agent":"research-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$fan_out_worktree"'"}'
   "$CHAIN" reserve --parent-pid "$$" \
     --ledger "$fan_out_ledger" \
     --route implement \
@@ -1362,17 +1362,17 @@ done
 ceiling_decision="$(
   "$CHAIN" plan \
     --ledger "$fan_out_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-fan-out-eleven \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$tmp_dir/worktree-fan-out-eleven"
 )"
 assert_plan "fan-out ceiling" "$ceiling_decision" \
-  '{"decision":"decline","reason":"concurrency-limit","route":"/implement","target":"issue-fan-out-eleven"}'
+  '{"decision":"decline","reason":"concurrency-limit","route":"/research","target":"issue-fan-out-eleven"}'
 
 concurrency_ledger="$tmp_dir/.git-loopy/concurrency-subagents.jsonl"
 "$CHAIN" reserve --parent-pid "$$" \
@@ -1400,23 +1400,23 @@ fi
 concurrency_limit="$(
   CHAIN_MAX_CONCURRENCY=1 "$CHAIN" plan \
     --ledger "$concurrency_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-concurrency-candidate \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$tmp_dir/worktree-concurrency-candidate"
 )"
 assert_plan "unbound reservation concurrency" "$concurrency_limit" \
-  '{"decision":"decline","reason":"concurrency-limit","route":"/implement","target":"issue-concurrency-candidate"}'
+  '{"decision":"decline","reason":"concurrency-limit","route":"/research","target":"issue-concurrency-candidate"}'
 if CHAIN_MAX_CONCURRENCY=11 "$CHAIN" plan \
   --ledger "$concurrency_ledger" \
-  --route /implement \
+  --route /research \
   --target issue-invalid-concurrency \
   --safety AFK-safe \
-  --agent implement-agent \
+  --agent research-agent \
   --model gpt-5.6-terra \
   --effort high \
   --context-tier default \
@@ -1455,20 +1455,20 @@ if [ -z "$conflicted_before" ]; then
   err "conflicted target fixture has no unmerged entries"
 fi
 conflicted_route="$(plan /implement issue-6 AFK-safe implement-agent gpt-5.6-terra high default "$conflicted_worktree")"
-assert_plan "implement can spawn against a conflicted target" "$conflicted_route" \
-  '{"decision":"spawn","route":"/implement","target":"issue-6","agent":"implement-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$conflicted_worktree"'"}'
+assert_plan "model invocation does not make implement a chain route" "$conflicted_route" \
+  '{"decision":"decline","reason":"route-not-allowlisted","route":"/implement","target":"issue-6"}'
 if [ "$(git -C "$conflicted_worktree" ls-files --unmerged)" != "$conflicted_before" ]; then
   err "planning changed the conflicted target"
 fi
 
-hitl_route="$(plan /implement issue-6 HITL implement-agent gpt-5.6-terra high default "$tmp_dir/plan-hitl")"
+hitl_route="$(plan /research issue-6 HITL research-agent gpt-5.6-terra high default "$tmp_dir/plan-hitl")"
 assert_plan "HITL route" "$hitl_route" \
-  '{"decision":"decline","reason":"action-not-afk-safe","route":"/implement","target":"issue-6"}'
+  '{"decision":"decline","reason":"action-not-afk-safe","route":"/research","target":"issue-6"}'
 
 afk_worktree="$tmp_dir/plan-afk"
-afk_safe_route="$(plan /implement issue-6 AFK-safe implement-agent gpt-5.6-terra xhigh long_context "$afk_worktree")"
+afk_safe_route="$(plan /research issue-6 AFK-safe research-agent gpt-5.6-terra xhigh long_context "$afk_worktree")"
 assert_plan "AFK-safe route" "$afk_safe_route" \
-  '{"decision":"spawn","route":"/implement","target":"issue-6","agent":"implement-agent","model":"gpt-5.6-terra","effort":"xhigh","context_tier":"long_context","worktree":"'"$afk_worktree"'"}'
+  '{"decision":"spawn","route":"/research","target":"issue-6","agent":"research-agent","model":"gpt-5.6-terra","effort":"xhigh","context_tier":"long_context","worktree":"'"$afk_worktree"'"}'
 
 if [ -e "$plan_ledger" ]; then
   err "plan created a ledger"
@@ -1822,11 +1822,11 @@ PY
 plan_ledger="$canonical_halt_ledger"
 canonical_halted="$(
   PATH="$fake_bin:$PATH" GH_REPO=bradcstevens/git-loopy-skills \
-    plan /implement 15 AFK-safe implement-agent gpt-5.6-terra high default \
+    plan /research 15 AFK-safe research-agent gpt-5.6-terra high default \
       "$tmp_dir/plan-canonical-halted"
 )"
 assert_plan "canonical halted target" "$canonical_halted" \
-  '{"decision":"decline","reason":"target-halted","halt_reason":"no-evidence","route":"/implement","target":"15"}'
+  '{"decision":"decline","reason":"target-halted","halt_reason":"no-evidence","route":"/research","target":"15"}'
 
 canonical_failed_ledger="$tmp_dir/.git-loopy/canonical-failed-subagents.jsonl"
 python3 - "$canonical_failed_ledger" <<'PY'
@@ -1856,11 +1856,11 @@ PY
 plan_ledger="$canonical_failed_ledger"
 canonical_failed="$(
   PATH="$fake_bin:$PATH" GH_REPO=bradcstevens/git-loopy-skills \
-    plan /implement issue-15 AFK-safe implement-agent gpt-5.6-terra high default \
+    plan /research issue-15 AFK-safe research-agent gpt-5.6-terra high default \
       "$tmp_dir/plan-canonical-failed"
 )"
 assert_plan "canonical failed target" "$canonical_failed" \
-  '{"decision":"decline","reason":"target-failed","route":"/implement","target":"issue-15"}'
+  '{"decision":"decline","reason":"target-failed","route":"/research","target":"issue-15"}'
 
 if PATH="$fake_bin:$PATH" GH_REPO=bradcstevens/git-loopy-skills \
   "$CHAIN" reserve --parent-pid "$$" \
@@ -2119,17 +2119,17 @@ for resolution_failure in rate-limited unavailable; do
   canonical_resolution_failure="$(
     PATH="$fake_bin:$PATH" GH_REPO=bradcstevens/git-loopy-skills \
       CHAIN_TARGET_LOOKUP="$resolution_failure" \
-      plan /implement 60 AFK-safe implement-agent gpt-5.6-terra high default \
+      plan /research 60 AFK-safe research-agent gpt-5.6-terra high default \
         "$tmp_dir/plan-canonical-resolution-$resolution_failure"
   )"
   assert_plan "target resolution $resolution_failure" "$canonical_resolution_failure" \
-    '{"decision":"decline","reason":"target-resolution-failed","route":"/implement","target":"60","error":"'"$resolution_detail"'"}'
+    '{"decision":"decline","reason":"target-resolution-failed","route":"/research","target":"60","error":"'"$resolution_detail"'"}'
 done
 
 non_utf8_resolution="$(
   PATH="$fake_bin:$PATH" GH_REPO=bradcstevens/git-loopy-skills \
     CHAIN_TARGET_LOOKUP=non-utf8 \
-    plan /implement 60 AFK-safe implement-agent gpt-5.6-terra high default \
+    plan /research 60 AFK-safe research-agent gpt-5.6-terra high default \
       "$tmp_dir/plan-canonical-resolution-non-utf8"
 )"
 if ! python3 - "$non_utf8_resolution" <<'PY'
@@ -2273,8 +2273,8 @@ serial_reentry="$(
   python3 "$REPO/skills/setup-git-loopy-skills/git-loopy-agent-stop.py" \
     <<< '{"cwd":"'"$serial_repo"'","timestamp":"2026-08-22T00:12:00Z","stop_hook_active":false}'
 )"
-if [ "$serial_reentry" != '{"decision":"block","reason":"A completed run is unrouted. Run /next now.","targets":["issue-serial-hop"]}' ]; then
-  err "serial completion did not re-enter /next through agentStop"
+if [ "$serial_reentry" != '{"decision":"block","reason":"A run completed. Read its evidence and report the outcome without starting another run.","targets":["issue-serial-hop"]}' ]; then
+  err "serial completion did not request reporting through agentStop"
 fi
 if ! python3 - "$serial_ledger" <<'PY'
 import json
@@ -2328,17 +2328,17 @@ assert_plan "fan-out completion" "$refill_completion" \
 refill_decision="$(
   "$CHAIN" plan \
     --ledger "$fan_out_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-fan-out-refill \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$tmp_dir/worktree-fan-out-refill"
 )"
 assert_plan "fan-out refill after completion" "$refill_decision" \
-  '{"decision":"spawn","route":"/implement","target":"issue-fan-out-refill","agent":"implement-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/worktree-fan-out-refill"}'
+  '{"decision":"spawn","route":"/research","target":"issue-fan-out-refill","agent":"research-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/worktree-fan-out-refill"}'
 
 unbound_ledger="$tmp_dir/.git-loopy/unbound-subagents.jsonl"
 unbound_worktree="$tmp_dir/worktree-unbound"
@@ -2561,9 +2561,9 @@ git -C "$tmp_dir" worktree unlock "$tmp_dir/worktree-locked-removal"
 git -C "$tmp_dir" worktree remove --force "$tmp_dir/worktree-locked-removal"
 
 plan_ledger="$complete_ledger"
-no_evidence_target="$(plan /implement issue-no-evidence AFK-safe implement-agent gpt-5.6-terra high default "$tmp_dir/plan-no-evidence")"
+no_evidence_target="$(plan /research issue-no-evidence AFK-safe research-agent gpt-5.6-terra high default "$tmp_dir/plan-no-evidence")"
 assert_plan "no-evidence target" "$no_evidence_target" \
-  '{"decision":"decline","reason":"target-halted","halt_reason":"no-evidence","route":"/implement","target":"issue-no-evidence"}'
+  '{"decision":"decline","reason":"target-halted","halt_reason":"no-evidence","route":"/research","target":"issue-no-evidence"}'
 
 reserve_and_bind \
   --ledger "$complete_ledger" \
@@ -3749,7 +3749,7 @@ reentry_decision="$(
   python3 "$REPO/skills/setup-git-loopy-skills/git-loopy-agent-stop.py" \
     <<< '{"sessionId":"session-reentry","cwd":"'"$reentry_repo"'","timestamp":"2026-08-22T00:12:00Z","stop_hook_active":false}'
 )"
-if [ "$reentry_decision" != '{"decision":"block","reason":"A completed run is unrouted. Run /next now.","targets":["issue-reentry"]}' ]; then
+if [ "$reentry_decision" != '{"decision":"block","reason":"A run completed. Read its evidence and report the outcome without starting another run.","targets":["issue-reentry"]}' ]; then
   err "agentStop did not see a real completion as an unrouted run"
 fi
 
@@ -3772,9 +3772,9 @@ if [ ! -e "$stale_worktree" ]; then
   err "stale fixture did not create its worktree"
 fi
 
-stale_target="$(plan /implement issue-stale AFK-safe implement-agent gpt-5.6-terra high default "$tmp_dir/plan-stale")"
+stale_target="$(plan /research issue-stale AFK-safe research-agent gpt-5.6-terra high default "$tmp_dir/plan-stale")"
 assert_plan "stale target before recovery" "$stale_target" \
-  '{"decision":"decline","reason":"target-in-flight","route":"/implement","target":"issue-stale"}'
+  '{"decision":"decline","reason":"target-in-flight","route":"/research","target":"issue-stale"}'
 
 recovery_output="$("$CHAIN" recover --ledger "$recovery_ledger" --stale-after-seconds 1 --now 2026-08-22T00:05:00Z)"
 assert_plan "old in-flight run recovery" "$recovery_output" \
@@ -3804,9 +3804,9 @@ then
   err "recovery modified an in-flight run whose parent is alive"
 fi
 
-recovered_target="$(plan /implement issue-stale AFK-safe implement-agent gpt-5.6-terra high default "$tmp_dir/plan-recovered")"
+recovered_target="$(plan /research issue-stale AFK-safe research-agent gpt-5.6-terra high default "$tmp_dir/plan-recovered")"
 assert_plan "target after recovery" "$recovered_target" \
-  '{"decision":"decline","reason":"target-in-flight","route":"/implement","target":"issue-stale"}'
+  '{"decision":"decline","reason":"target-in-flight","route":"/research","target":"issue-stale"}'
 
 abandoned_run_ledger="$tmp_dir/.git-loopy/abandoned-run-subagents.jsonl"
 abandoned_run_worktree="$tmp_dir/worktree-abandoned-run"
@@ -3872,6 +3872,8 @@ if [ -e "$reused_pid_run_worktree" ]; then
   err "recovery did not reclaim an abandoned run after parent pid reuse"
 fi
 
+# A bound run whose parent identity cannot be evaluated has no liveness proof to
+# wait for, so age is its only exit; without it the row holds a slot forever.
 unknown_parent_run_ledger="$tmp_dir/.git-loopy/unknown-parent-run-subagents.jsonl"
 unknown_parent_run_worktree="$tmp_dir/worktree-unknown-parent-run"
 reserve_and_bind \
@@ -3882,7 +3884,7 @@ reserve_and_bind \
   --agent-id agent-unknown-parent-run \
   --agent-type implement-agent \
   --agent-name implement-agent \
-  --spawn-time 2015-01-01T00:00:00Z \
+  --spawn-time 2026-08-22T00:00:00Z \
   --worktree "$unknown_parent_run_worktree" \
   --chain-depth 1
 python3 - "$unknown_parent_run_ledger" <<'PY'
@@ -3891,19 +3893,123 @@ import sys
 
 with open(sys.argv[1], encoding="utf-8") as ledger:
     row = json.loads(ledger.readline())
-del row["parent_pid"]
+row["parent_pid"] = None
 del row["parent_start"]
 with open(sys.argv[1], "w", encoding="utf-8") as ledger:
     ledger.write(json.dumps(row, separators=(",", ":")) + "\n")
 PY
 
-unknown_parent_output="$("$CHAIN" recover --ledger "$unknown_parent_run_ledger" \
-  --stale-after-seconds 0 --now 2026-08-22T00:00:01Z)"
-assert_plan "unknown-parent run recovery" "$unknown_parent_output" \
+unknown_parent_fresh_output="$("$CHAIN" recover --ledger "$unknown_parent_run_ledger" \
+  --stale-after-seconds 60 --now 2026-08-22T00:00:30Z)"
+assert_plan "unknown-parent run before the stale threshold" "$unknown_parent_fresh_output" \
   '{"recovered":0,"targets":[]}'
 if [ ! -e "$unknown_parent_run_worktree" ]; then
-  err "recovery reclaimed a run without proof its parent was gone"
+  err "recovery reclaimed an unknown-parent run before the stale threshold"
 fi
+
+unknown_parent_output="$("$CHAIN" recover --ledger "$unknown_parent_run_ledger" \
+  --stale-after-seconds 60 --now 2026-08-22T00:05:00Z)"
+assert_plan "unknown-parent run past the stale threshold" "$unknown_parent_output" \
+  '{"recovered":1,"targets":["issue-unknown-parent-run"]}'
+if [ -e "$unknown_parent_run_worktree" ]; then
+  err "recovery did not release a stale unknown-parent run's worktree"
+fi
+if ! python3 - "$unknown_parent_run_ledger" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as ledger:
+    row = json.loads(ledger.readline())
+
+assert row["finish_time"] == "2026-08-22T00:05:00Z"
+assert row["outcome"] == "reclaimed"
+assert row["reclaimed_at"] == "2026-08-22T00:05:00Z"
+PY
+then
+  err "stale unknown-parent run was not recorded as reclaimed"
+fi
+unknown_parent_repeat_output="$("$CHAIN" recover --ledger "$unknown_parent_run_ledger" \
+  --stale-after-seconds 60 --now 2026-08-22T00:10:00Z)"
+assert_plan "reclaimed unknown-parent run is closed" "$unknown_parent_repeat_output" \
+  '{"recovered":0,"targets":[]}'
+
+# Every unusable parent identity takes the same age path, while a well-formed
+# identity of a live parent never does, however old the row.
+malformed_parent_ledger="$tmp_dir/.git-loopy/malformed-parent-subagents.jsonl"
+malformed_parent_in_place="$tmp_dir/malformed-parent-in-place"
+mkdir -p "$malformed_parent_in_place"
+live_parent_start="$(TZ=UTC ps -o lstart= -p "$$" | xargs)"
+python3 - "$malformed_parent_ledger" "$tmp_dir" "$$" "$live_parent_start" "$malformed_parent_in_place" <<'PY'
+import json
+import sys
+
+ledger, tmp_dir, live_pid, live_start, in_place = sys.argv[1:]
+rows = []
+for target, route, agent_name, spawn_time in [
+    ("504", "/implement", "run_init wizard seam", "2026-08-23T02:33:13Z"),
+    ("PROMPT.md-skill-exclusions", "/implement", "task", "2026-08-23T04:52:36Z"),
+    ("513", "/code-review", "code-review", "2026-08-23T04:55:39Z"),
+    ("469", "/code-review", "review-469-python-readiness", "2026-08-23T05:05:54Z"),
+    ("535", "/implement", "implement-535-skill-policy-split", "2026-08-23T05:08:11Z"),
+    ("525", "/implement", "implement-525-pin-install-release", "2026-08-23T05:10:45Z"),
+]:
+    rows.append({
+        "route": route, "target": target, "agent_name": agent_name,
+        "spawn_time": spawn_time, "parent_pid": None,
+    })
+rows.extend([
+    {"target": "missing-pid", "parent_start": live_start},
+    {"target": "zero-pid", "parent_pid": 0, "parent_start": live_start},
+    {"target": "string-pid", "parent_pid": live_pid, "parent_start": live_start},
+    {"target": "bool-pid", "parent_pid": True, "parent_start": live_start},
+    {"target": "empty-start", "parent_pid": int(live_pid), "parent_start": ""},
+    {"target": "in-place-null-pid", "parent_pid": None, "in_place": True,
+     "worktree": in_place},
+    {"target": "live-parent", "parent_pid": int(live_pid), "parent_start": live_start},
+])
+with open(ledger, "w", encoding="utf-8") as output:
+    for index, row in enumerate(rows):
+        row.setdefault("route", "/implement")
+        row.setdefault("spawn_time", "2026-08-23T00:00:00Z")
+        row.setdefault("worktree", f"{tmp_dir}/malformed-parent-missing-{index}")
+        row.update({
+            "session_id": f"session-{index}", "agent_id": f"agent-{index}",
+            "agent_type": "implement-agent", "finish_time": "", "outcome": "",
+        })
+        row.setdefault("agent_name", "implement-agent")
+        output.write(json.dumps(row, separators=(",", ":")) + "\n")
+PY
+
+malformed_parent_output="$("$CHAIN" recover --ledger "$malformed_parent_ledger" \
+  --stale-after-seconds 604800 --now 2026-10-17T00:00:00Z)"
+assert_plan "unusable parent identities past the stale threshold" "$malformed_parent_output" \
+  '{"recovered":12,"targets":["504","PROMPT.md-skill-exclusions","513","469","535","525","missing-pid","zero-pid","string-pid","bool-pid","empty-start","in-place-null-pid"]}'
+if [ ! -d "$malformed_parent_in_place" ]; then
+  err "recovery removed the directory of an in-place unknown-parent run"
+fi
+if ! python3 - "$malformed_parent_ledger" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as ledger:
+    rows = [json.loads(line) for line in ledger]
+
+for row in rows:
+    if row["target"] == "live-parent":
+        assert row["finish_time"] == "", row
+        assert "reclaimed_at" not in row, row
+    else:
+        assert row["finish_time"] == "2026-10-17T00:00:00Z", row
+        assert row["outcome"] == "reclaimed", row
+        assert row["reclaimed_at"] == "2026-10-17T00:00:00Z", row
+PY
+then
+  err "recovery mis-settled rows by parent identity shape"
+fi
+malformed_parent_repeat_output="$("$CHAIN" recover --ledger "$malformed_parent_ledger" \
+  --stale-after-seconds 604800 --now 2026-10-18T00:00:00Z)"
+assert_plan "reclaimed unusable parent identities are closed" "$malformed_parent_repeat_output" \
+  '{"recovered":0,"targets":[]}'
 
 dirty_abandoned_run_ledger="$tmp_dir/.git-loopy/dirty-abandoned-run-subagents.jsonl"
 dirty_abandoned_run_worktree="$tmp_dir/worktree-dirty-abandoned-run"
@@ -3946,9 +4052,9 @@ then
 fi
 
 plan_ledger="$abandoned_run_ledger"
-reclaimed_abandoned_target="$(plan /implement issue-abandoned-run AFK-safe implement-agent gpt-5.6-terra high default "$tmp_dir/plan-abandoned-run")"
+reclaimed_abandoned_target="$(plan /research issue-abandoned-run AFK-safe research-agent gpt-5.6-terra high default "$tmp_dir/plan-abandoned-run")"
 assert_plan "reclaimed abandoned run target" "$reclaimed_abandoned_target" \
-  '{"decision":"spawn","route":"/implement","target":"issue-abandoned-run","agent":"implement-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/plan-abandoned-run"}'
+  '{"decision":"spawn","route":"/research","target":"issue-abandoned-run","agent":"research-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/plan-abandoned-run"}'
 
 orphan_ledger="$tmp_dir/.git-loopy/orphan-subagents.jsonl"
 orphan_worktree="$tmp_dir/worktree-orphan"
@@ -4001,6 +4107,101 @@ assert_plan "dead parent recovery" "$dead_parent_output" \
 if [ -e "$dead_parent_worktree" ]; then
   err "recovery did not release a dead parent's reservation worktree"
 fi
+
+# Reclaiming a reservation whose directory vanished prunes only that registration. A
+# repository-wide prune would also drop another vanished worktree's record, staged work and all.
+vanished_ledger="$tmp_dir/.git-loopy/vanished-reservation-subagents.jsonl"
+vanished_reservation="$tmp_dir/worktree-vanished-reservation"
+vanished_bystander="$tmp_dir/worktree-vanished-bystander"
+bash -c '
+  "$1" reserve --ledger "$2" --route implement --target issue-vanished \
+    --spawn-time 2026-08-22T00:00:00Z --worktree "$3" --chain-depth 1 --parent-pid "$$"
+  :
+' bash "$CHAIN" "$vanished_ledger" "$vanished_reservation"
+git -C "$tmp_dir" worktree add --quiet --detach "$vanished_bystander"
+rm -rf "$vanished_reservation" "$vanished_bystander"
+vanished_output="$("$CHAIN" recover --ledger "$vanished_ledger" --stale-after-seconds 3600 \
+  --now 2026-08-22T00:00:01Z)"
+assert_plan "vanished reservation recovery" "$vanished_output" \
+  '{"recovered":1,"targets":["issue-vanished"]}'
+vanished_registrations="$(git -C "$tmp_dir" worktree list --porcelain)"
+if grep -qxF "worktree $vanished_reservation" <<< "$vanished_registrations"; then
+  err "recovery left a vanished reservation's registration behind"
+fi
+if ! grep -qxF "worktree $vanished_bystander" <<< "$vanished_registrations"; then
+  err "recovering one vanished reservation pruned another worktree's registration"
+fi
+git -C "$tmp_dir" worktree remove "$vanished_bystander"
+
+# A locked registration whose directory vanished stays, as `git worktree prune` always left it, so
+# rolling back an interrupted transaction still clears its pending record.
+locked_ledger="$tmp_dir/.git-loopy/locked-pending-subagents.jsonl"
+locked_worktree="$tmp_dir/worktree-locked-pending"
+git -C "$tmp_dir" worktree add --quiet -b locked-pending "$locked_worktree"
+git -C "$tmp_dir" worktree lock --reason initializing "$locked_worktree"
+rm -rf "$locked_worktree"
+printf '{"worktree":"%s","branch":"locked-pending","commit":"row","reservation_id":"locked"}\n' \
+  "$locked_worktree" > "$locked_ledger.pending"
+locked_output="$("$CHAIN" recover --ledger "$locked_ledger" --stale-after-seconds 300)"
+assert_plan "rollback leaves a locked vanished registration" "$locked_output" \
+  '{"recovered":0,"targets":[]}'
+if [ -e "$locked_ledger.pending" ]; then
+  err "rolling back an interrupted transaction's locked, vanished worktree kept its pending record"
+fi
+git -C "$tmp_dir" worktree unlock "$locked_worktree"
+git -C "$tmp_dir" worktree remove "$locked_worktree"
+git -C "$tmp_dir" branch -D locked-pending >/dev/null
+
+# With no directory left, rollback unregisters only a registration on its own transaction's
+# branch: one on any other branch, or detached, is a bystander's, staged work and all.
+bystander_ledger="$tmp_dir/.git-loopy/bystander-pending-subagents.jsonl"
+bystander_worktree="$tmp_dir/worktree-pending-bystander"
+git -C "$tmp_dir" worktree add --quiet --detach "$bystander_worktree"
+rm -rf "$bystander_worktree"
+printf '{"worktree":"%s","branch":"never-created","commit":"marker"}\n' "$bystander_worktree" \
+  > "$bystander_ledger.pending"
+"$CHAIN" recover --ledger "$bystander_ledger" --stale-after-seconds 300 >/dev/null
+if ! git -C "$tmp_dir" worktree list --porcelain | grep -qxF "worktree $bystander_worktree"; then
+  err "rolling back an interrupted transaction unregistered a bystander at its path"
+fi
+if [ -e "$bystander_ledger.pending" ]; then
+  err "rollback kept the pending record of a transaction that registered nothing"
+fi
+git -C "$tmp_dir" worktree remove "$bystander_worktree"
+
+own_ledger="$tmp_dir/.git-loopy/own-pending-subagents.jsonl"
+own_worktree="$tmp_dir/worktree-own-pending"
+git -C "$tmp_dir" worktree add --quiet -b own-pending "$own_worktree"
+rm -rf "$own_worktree"
+printf '{"worktree":"%s","branch":"own-pending","commit":"marker"}\n' "$own_worktree" \
+  > "$own_ledger.pending"
+"$CHAIN" recover --ledger "$own_ledger" --stale-after-seconds 300 >/dev/null
+if git -C "$tmp_dir" worktree list --porcelain | grep -qxF "worktree $own_worktree"; then
+  err "rolling back an interrupted transaction left its own vanished registration"
+fi
+git -C "$tmp_dir" branch -D own-pending >/dev/null
+
+# Recovery keeps a reclaimed worktree whose clean status hides work found nowhere else: here a
+# commit on a detached HEAD that no ref contains, which removal would leave unreachable.
+unique_ledger="$tmp_dir/.git-loopy/unique-work-subagents.jsonl"
+unique_worktree="$tmp_dir/worktree-unique-work"
+bash -c '
+  "$1" reserve --ledger "$2" --route implement --target issue-unique-work \
+    --spawn-time 2026-08-22T00:00:00Z --worktree "$3" --chain-depth 1 --parent-pid "$$"
+  :
+' bash "$CHAIN" "$unique_ledger" "$unique_worktree"
+git -C "$unique_worktree" checkout --quiet --detach
+git -C "$unique_worktree" -c user.name=test -c user.email=test@example.com \
+  commit --quiet --allow-empty -m "only copy"
+unique_head="$(git -C "$unique_worktree" rev-parse HEAD)"
+unique_output="$("$CHAIN" recover --ledger "$unique_ledger" --stale-after-seconds 3600 \
+  --now 2026-08-22T00:00:01Z 2>/dev/null)"
+assert_plan "recovery retains unique work" "$unique_output" \
+  '{"recovered":1,"targets":["issue-unique-work"],"retained_worktrees":["'"$unique_worktree"'"]}'
+if [ "$(git -C "$unique_worktree" rev-parse HEAD 2>/dev/null)" != "$unique_head" ]; then
+  err "recovery removed a reclaimed worktree whose detached commit no ref contains"
+fi
+git -C "$tmp_dir" worktree remove --force "$unique_worktree"
 
 # The routing agent reaches `reserve` through a shell that exits with the command,
 # so the invoking process is never the one whose death orphans the reservation.
@@ -4066,6 +4267,27 @@ if [ -e "$gone_parent_worktree" ]; then
   err "reserve created a worktree for a reservation whose parent was already gone"
 fi
 
+# A parent named by anything but a positive pid cannot be checked for liveness,
+# so reserve refuses it rather than writing a row recovery could only age out.
+for invalid_parent_pid in abc 0 -1 "$$x"; do
+  invalid_parent_ledger="$tmp_dir/.git-loopy/invalid-parent-subagents.jsonl"
+  invalid_parent_worktree="$tmp_dir/worktree-invalid-parent"
+  if "$CHAIN" reserve \
+    --ledger "$invalid_parent_ledger" \
+    --route implement \
+    --target issue-invalid-parent \
+    --spawn-time 2026-08-22T00:00:00Z \
+    --worktree "$invalid_parent_worktree" \
+    --chain-depth 1 \
+    --parent-pid "$invalid_parent_pid" 2>/dev/null
+  then
+    err "reserve accepted a non-numeric parent pid: $invalid_parent_pid"
+  fi
+  if [ -e "$invalid_parent_ledger" ] || [ -e "$invalid_parent_worktree" ]; then
+    err "reserve recorded a reservation whose parent pid was not numeric: $invalid_parent_pid"
+  fi
+done
+
 automatic_ledger="$tmp_dir/.git-loopy/automatic-recovery-subagents.jsonl"
 automatic_worktree="$tmp_dir/worktree-automatic-recovery"
 bash -c '
@@ -4076,17 +4298,17 @@ bash -c '
 automatic_output="$(
   CHAIN_MAX_CONCURRENCY=1 CHAIN_RESERVATION_STALE_SECONDS=3600 "$CHAIN" plan \
     --ledger "$automatic_ledger" \
-    --route /implement \
+    --route /research \
     --target issue-automatic-candidate \
     --safety AFK-safe \
-    --agent implement-agent \
+    --agent research-agent \
     --model gpt-5.6-terra \
     --effort high \
     --context-tier default \
     --worktree "$tmp_dir/worktree-automatic-candidate"
 )"
 assert_plan "automatic orphan recovery before planning" "$automatic_output" \
-  '{"decision":"spawn","route":"/implement","target":"issue-automatic-candidate","agent":"implement-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/worktree-automatic-candidate"}'
+  '{"decision":"spawn","route":"/research","target":"issue-automatic-candidate","agent":"research-agent","model":"gpt-5.6-terra","effort":"high","context_tier":"default","worktree":"'"$tmp_dir"'/worktree-automatic-candidate"}'
 if [ -e "$automatic_worktree" ]; then
   err "plan did not reclaim the dead parent's worktree before checking capacity"
 fi
@@ -4104,8 +4326,12 @@ recover_one_pid=$!
 "$CHAIN" recover --ledger "$concurrent_ledger" --stale-after-seconds 3600 \
   --now 2026-08-22T00:00:01Z > "$tmp_dir/recover-two.json" &
 recover_two_pid=$!
-wait "$recover_one_pid"
-wait "$recover_two_pid"
+recover_status=0
+wait "$recover_one_pid" || recover_status=1
+wait "$recover_two_pid" || recover_status=1
+if [ "$recover_status" -ne 0 ]; then
+  err "a concurrent reclaimer failed"
+fi
 if ! python3 - "$tmp_dir/recover-one.json" "$tmp_dir/recover-two.json" "$concurrent_ledger" <<'PY'
 import json
 import sys
@@ -4123,6 +4349,8 @@ fi
 if [ -e "$concurrent_worktree" ]; then
   err "concurrent reclaimers left the reclaimed worktree behind"
 fi
+
+python3 "$REPO/scripts/test-chain-locks.py"
 
 reservation_ledger="$tmp_dir/.git-loopy/reservation-crash.jsonl"
 CHAIN_RESERVE_PAUSE_BEFORE_WORKTREE=30 "$CHAIN" reserve --parent-pid "$$" \
