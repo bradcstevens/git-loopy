@@ -719,6 +719,235 @@ elif ready.exists() and not retry_ready.exists():
                         if lock.exists():
                             shutil.rmtree(lock)
 
+    def guard_fault_environment(self):
+        schedule = self.root / "guard-fault-schedule"
+        schedule.mkdir(exist_ok=True)
+        (schedule / "sitecustomize.py").write_text("""
+import builtins
+import errno
+import os
+from pathlib import Path
+import signal
+import time
+
+root = Path(os.environ["FAULT_ROOT"])
+lock = os.environ["FAULT_LOCK"]
+recovery = lock + ".recovery"
+stage = os.environ["FAULT_STAGE"]
+failure = os.environ["FAULT_FAILURE"]
+fired = root / "fault-fired"
+closed = 0
+
+def fault():
+    if fired.exists():
+        return
+    fired.touch()
+    if failure == "error":
+        raise OSError(errno.EIO, "scheduled acquisition failure")
+    os.kill(os.getpid(), getattr(signal, "SIG" + failure))
+
+original_mkdir = os.mkdir
+def scheduled_mkdir(path, *args, **kwargs):
+    result = original_mkdir(path, *args, **kwargs)
+    if os.fspath(path) == lock and stage == "ledger-mkdir":
+        fault()
+    return result
+os.mkdir = scheduled_mkdir
+
+original_path_mkdir = Path.mkdir
+def scheduled_path_mkdir(path, *args, **kwargs):
+    result = original_path_mkdir(path, *args, **kwargs)
+    if os.fspath(path) == recovery and stage == "mkdir":
+        fault()
+    return result
+Path.mkdir = scheduled_path_mkdir
+
+original_write_text = Path.write_text
+def scheduled_write_text(path, data, *args, **kwargs):
+    if os.fspath(path) == recovery + "/pid" and stage in ("owner", "rollback-recovery"):
+        original_write_text(path, data[:3], *args, **kwargs)
+        fault()
+    return original_write_text(path, data, *args, **kwargs)
+Path.write_text = scheduled_write_text
+
+class ScheduledFile:
+    def __init__(self, stream, path):
+        self.stream, self.path = stream, path
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+    def __enter__(self):
+        self.stream.__enter__()
+        return self
+    def __exit__(self, *args):
+        global closed
+        result = self.stream.__exit__(*args)
+        if self.path == recovery + ".guard":
+            closed += 1
+            if (stage == "guard-return" and closed == 1
+                    or stage == "ledger-return" and closed == 2):
+                fault()
+            target = 1 if stage == "rollback-recovery" else 2
+            if stage.startswith("rollback-") and closed == target:
+                (root / "fault-paused").touch()
+                while not (root / "fault-resume").exists():
+                    time.sleep(0.01)
+        return result
+    def write(self, data):
+        if self.path == lock + "/pid" and stage in ("ledger-owner", "rollback-ledger"):
+            self.stream.write(data[:3])
+            self.stream.flush()
+            fault()
+        return self.stream.write(data)
+
+original_open = builtins.open
+def scheduled_open(path, *args, **kwargs):
+    stream = original_open(path, *args, **kwargs)
+    if isinstance(path, (str, bytes, os.PathLike)):
+        spelling = os.fsdecode(path)
+        if spelling in (recovery + ".guard", lock + "/pid"):
+            return ScheduledFile(stream, spelling)
+    return stream
+builtins.open = scheduled_open
+""")
+        return {
+            "PYTHONPATH": str(schedule), "FAULT_ROOT": str(self.root),
+            "FAULT_LOCK": str(self.ledger) + ".lock",
+        }
+
+    def reset_guard_fault(self):
+        for name in ("fault-fired", "fault-paused", "fault-resume"):
+            (self.root / name).unlink(missing_ok=True)
+
+    def assert_next_writers_progress(self):
+        result = self.chain(
+            "bind", "--worktree", str(self.root), "--session-id", "parent",
+            "--agent-id", "next-writer", "--agent-type", "research-agent",
+            "--agent-name", "research",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.rows()[0]["agent_id"], "next-writer")
+        result = self.chain(
+            "recover", "--stale-after-seconds", "300", "--now", "2026-10-12T00:00:01Z",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["recovered"], 0)
+
+    def check_guard_faults(self, stages, failures):
+        environment = self.guard_fault_environment()
+        lock = Path(str(self.ledger) + ".lock")
+        recovery = Path(str(lock) + ".recovery")
+        for args in (("complete",), ("recover", "--stale-after-seconds", "300")):
+            for stage in stages:
+                for failure in failures:
+                    with self.subTest(command=args[0], stage=stage, failure=failure):
+                        payload = self.completion_fixture()
+                        row = self.rows()[0]
+                        row["agent_id"] = ""
+                        self.write_rows([row])
+                        before = self.ledger.read_bytes()
+                        self.reset_guard_fault()
+                        try:
+                            result = self.chain(
+                                *args, payload=payload, **environment,
+                                FAULT_STAGE=stage, FAULT_FAILURE=failure,
+                            )
+                            self.assertTrue((self.root / "fault-fired").exists())
+                            self.assertEqual(result.returncode, 1 if failure == "error" else 130,
+                                             result.stderr)
+                            self.assertEqual(self.ledger.read_bytes(), before)
+                            self.assertFalse(recovery.exists())
+                            self.assertFalse(lock.exists())
+                            self.assert_next_writers_progress()
+                        finally:
+                            for path in (lock, recovery):
+                                if path.exists():
+                                    shutil.rmtree(path)
+
+    def test_partial_recovery_acquisition_handles_signals_and_io_errors(self):
+        self.check_guard_faults(
+            ("mkdir", "owner", "ledger-mkdir", "ledger-owner"), ("INT", "TERM", "error"),
+        )
+
+    def test_published_guard_and_ledger_transfer_interrupt_cleanup_ownership(self):
+        self.check_guard_faults(("guard-return", "ledger-return"), ("INT", "TERM", "error"))
+
+    def test_failed_acquisition_cannot_remove_a_successor(self):
+        environment = self.guard_fault_environment()
+        lock = Path(str(self.ledger) + ".lock")
+        recovery = Path(str(lock) + ".recovery")
+        commands = self.root / "successor-bin"
+        commands.mkdir()
+        wrapper = commands / "wrapper"
+        wrapper.write_text("#!" + sys.executable + "\n" + """
+import os
+from pathlib import Path
+import sys
+import time
+root = Path(os.environ["FAULT_ROOT"])
+command = Path(sys.argv[0]).name
+if (command == "mkdir" and os.environ["SUCCESSOR_STAGE"] == "recovery"
+        and sys.argv[1:] == [os.environ["FAULT_LOCK"]]
+        or command == "mv" and os.environ["SUCCESSOR_STAGE"] == "ledger"
+        and sys.argv[-1] == os.environ["SUCCESSOR_LEDGER"]):
+    (root / "successor-ready").touch()
+    while not (root / "successor-resume").exists():
+        time.sleep(0.01)
+os.execv(os.environ["REAL_" + command.upper()], [command, *sys.argv[1:]])
+""")
+        wrapper.chmod(0o755)
+        for command in ("mkdir", "mv"):
+            (commands / command).symlink_to(wrapper)
+        for args in (("complete",), ("recover", "--stale-after-seconds", "300")):
+            for resource in ("recovery", "ledger"):
+                with self.subTest(command=args[0], resource=resource):
+                    payload = self.completion_fixture()
+                    row = self.rows()[0]
+                    row["agent_id"] = ""
+                    self.write_rows([row])
+                    self.reset_guard_fault()
+                    for name in ("successor-ready", "successor-resume"):
+                        (self.root / name).unlink(missing_ok=True)
+                    failed = self.start_chain(
+                        *args, payload=payload, **environment,
+                        FAULT_STAGE="rollback-" + resource, FAULT_FAILURE="error",
+                    )
+                    successor = None
+                    try:
+                        self.wait_for((self.root / "fault-paused").exists, failed)
+                        successor = self.start_chain(
+                            "bind", "--worktree", str(self.root), "--session-id", "parent",
+                            "--agent-id", "successor", "--agent-type", "research-agent",
+                            "--agent-name", "research", CHAIN_LOCK_STALE_SECONDS="0",
+                            PATH=str(commands) + os.pathsep + self.env["PATH"],
+                            FAULT_ROOT=str(self.root), FAULT_LOCK=str(lock),
+                            SUCCESSOR_STAGE=resource, SUCCESSOR_LEDGER=str(self.ledger),
+                            REAL_MKDIR=shutil.which("mkdir"), REAL_MV=shutil.which("mv"),
+                        )
+                        self.wait_for((self.root / "successor-ready").exists, successor)
+                        owner = (recovery if resource == "recovery" else lock) / "pid"
+                        expected_owner = owner.read_bytes()
+                        (self.root / "fault-resume").touch()
+                        output, error = failed.communicate(timeout=10)
+                        self.assertEqual(failed.returncode, 1, output + error)
+                        self.assertEqual(owner.read_bytes(), expected_owner)
+                        self.assertIsNone(successor.poll())
+                        (self.root / "successor-resume").touch()
+                        self.assert_finished(successor)
+                        self.assertEqual(self.rows()[0]["agent_id"], "successor")
+                        self.assertFalse(lock.exists())
+                        self.assertFalse(recovery.exists())
+                    finally:
+                        (self.root / "fault-resume").touch()
+                        (self.root / "successor-resume").touch()
+                        for child in (failed, successor):
+                            if child is not None:
+                                if child.poll() is None:
+                                    child.terminate()
+                                child.communicate(timeout=10)
+                        for path in (lock, recovery):
+                            if path.exists():
+                                shutil.rmtree(path)
+
 
 if __name__ == "__main__":
     unittest.main()

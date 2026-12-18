@@ -177,48 +177,82 @@ def recovery_guard(command, directory, pid, start, stale_after_seconds):
             (recovery / "pid").unlink(missing_ok=True)
             recovery.rmdir()
         if command == "recovery-acquire":
-            recovery.mkdir()
-            (recovery / "pid").write_text(owner)
+            created = False
+            try:
+                with defer_interrupts():
+                    try:
+                        recovery.mkdir()
+                    except FileExistsError:
+                        raise
+                    except BaseException:
+                        release_lock(str(recovery))
+                        raise
+                    created = True
+                    (recovery / "pid").write_text(owner)
+            except BaseException:
+                # Roll back before releasing the stable guard, never a successor's directory.
+                with defer_interrupts():
+                    if created:
+                        release_lock(str(recovery))
+                raise
         return True
 
 
-def try_acquire_lock(lock_dir: str) -> bool:
+def try_acquire_lock(lock_dir: str, on_acquired=None) -> bool:
     """Serialize creation and stale checks so a successor cannot be reclaimed."""
     start = process_start(os.getpid())
     try:
         stale_after = int(os.environ.get("CHAIN_LOCK_STALE_SECONDS", "300"))
     except ValueError:
         stale_after = -1
-    if not recovery_guard("recovery-acquire", lock_dir, os.getpid(), start, stale_after):
-        return False
+    recovery_pending = False
     created = False
+    transferred = False
     try:
+        with defer_interrupts():
+            recovery_pending = True
+            guarded = recovery_guard("recovery-acquire", lock_dir, os.getpid(), start, stale_after)
+        if not guarded:
+            return False
         try:
-            try:
-                with defer_interrupts():
+            with defer_interrupts():
+                try:
                     os.mkdir(lock_dir)
-                    created = True
-            except FileExistsError:
-                if lock_is_stale(lock_dir):
-                    reclaim(lock_dir)
-                return False
-            write_owner(lock_dir)
-            return True
-        finally:
-            with defer_interrupts():
-                recovery_guard("recovery-release", lock_dir, os.getpid(), start, stale_after)
-    except (OSError, subprocess.CalledProcessError, SystemExit, KeyboardInterrupt):
-        if created:
-            with defer_interrupts():
+                except FileExistsError:
+                    raise
+                except BaseException:
+                    release_lock(lock_dir)
+                    raise
+                created = True
+        except FileExistsError:
+            if lock_is_stale(lock_dir):
+                reclaim(lock_dir)
+            return False
+        write_owner(lock_dir)
+        with defer_interrupts():
+            recovery_guard("recovery-release", lock_dir, os.getpid(), start, stale_after)
+            recovery_pending = False
+            if on_acquired is not None:
+                # The command must own cleanup before a pending signal can be delivered.
+                on_acquired()
+                transferred = True
+        return True
+    except BaseException:
+        with defer_interrupts():
+            if created and not transferred:
                 release_lock(lock_dir)
         raise
+    finally:
+        with defer_interrupts():
+            if recovery_pending:
+                recovery_guard("recovery-release", lock_dir, os.getpid(), start, stale_after)
 
 
-def acquire_lock(lock_dir: str, timeout: Optional[float] = 1) -> bool:
+def acquire_lock(lock_dir: str, timeout: Optional[float] = 1, on_acquired=None) -> bool:
     """Create under the shared recovery guard; None waits indefinitely."""
     deadline = None if timeout is None else time.monotonic() + timeout
     while True:
-        if try_acquire_lock(lock_dir):
+        if try_acquire_lock(lock_dir, on_acquired):
             return True
         if deadline is not None and time.monotonic() >= deadline:
             return False
@@ -263,8 +297,13 @@ def locked_ledger(ledger_path: str):
     lock_dir = ledger_path + ".lock"
     os.makedirs(os.path.dirname(ledger_path) or ".", exist_ok=True)
     acquired = False
+
+    def own_lock():
+        nonlocal acquired
+        acquired = True
+
     try:
-        acquired = acquire_lock(lock_dir, timeout=None)
+        acquire_lock(lock_dir, timeout=None, on_acquired=own_lock)
         yield
     finally:
         with defer_interrupts():

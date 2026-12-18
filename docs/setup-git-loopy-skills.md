@@ -173,6 +173,11 @@ interrupted owner-record write releases its newly created ledger lock.
 Both commands handle SIGINT and SIGTERM from repository discovery through result
 output with exit status 130. Ownership updates and cleanup defer these signals
 until marker restoration, temporary-file cleanup and lock release can finish.
+Recovery-guard creation and owner publication roll back partial acquisition under
+the stable advisory guard, including synchronous I/O failures. Ledger rollback
+precedes recovery-guard release, and cleanup ownership transfers before signals
+are unmasked. Advisory-lock attempts remain nonblocking, and `reenter` keeps its
+bounded `ledger-busy` path and deferred-owner reuse.
 
 After recovery, the sweep lists worktrees again. An open ledger row or a pending
 transaction record makes a worktree `ledger-owned`, including another spelling
