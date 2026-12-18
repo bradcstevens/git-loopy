@@ -276,7 +276,8 @@ Roster membership does not guarantee account availability.
    `changes: []`. A roster-only repair leaves dependencies, Config and routing
    unchanged.
 3. Include the fallback fixture, Python mirrors, and ADR-0019 record in the
-   upgrade. Review any changed model expectations in `tests/test_config.py`.
+   upgrade. Reconcile the [supported models table](#supported-models) and the
+   independent model expectations in `tests/test_config.py`.
    Offline Conformance checks the SDK pin, lockfile, installed SDK, CLI stamp,
    and the current record's digest of the fixture. No live account is needed in CI.
 
@@ -2749,18 +2750,21 @@ reasoning; an omitted effort remains unset so the backend can choose.
 | `gpt-6.2-astra`              | `low` `medium` `high` `xhigh` `max`      |
 | `gpt-6.2-sol`                | `low` `medium` `high` `xhigh` `max`      |
 | `mai-code-2`                 | `low` `medium` `high` `xhigh` `max`      |
+| `gpt-6.3-astra`              | `low` `medium` `high` `xhigh` `max`      |
 
-This fallback carries the observed rows returned by the SDK-pinned CLI
-`1.0.112`, plus retained compatibility entries:
+This table is the offline fallback, not a list of account entitlements.
+The [latest capture](../../docs/adr/0019-roster-derived-from-the-pinned-harness.md)
+through CLI `1.0.112` listed 24 concrete models and model-dependent `auto`.
+Of the 18 unlisted entries, these 16 retain only their earlier efforts:
 `claude-sonnet-4.6`, `claude-sonnet-4.5`, `claude-opus-5`, `claude-opus-4.8`,
 `claude-opus-4.7`, `claude-opus-4.6`, `gpt-5.5`, `gpt-5.4`, `gpt-5.4-mini`,
 `gpt-5-mini`, `gpt-5.6-terra`, `grok-4.5`, the three Gemini 3.x rows, and
-`mai-code-1-flash-picker`. Those sixteen were not offered
-by that account; their retained efforts are not a claim of current availability.
-Context tiers are captured for the 25 concrete listed models; `auto` remains
-model-dependent, and no tier is invented for a compatibility-only model.
-Both MAI Code 2 models and `gemini-4-hydrogen` offer only `default`; the other
-newly observed models offer both `default` and `long_context`.
+`mai-code-1-flash-picker`. The other two, `gemini-4-argon` and `grok-4.6`,
+retain earlier efforts and tiers from the same CLI, but the audit reports
+their absence as unresolved. Neither tier was reverified.
+
+Both MAI Code 2 models and `gemini-4-hydrogen` offer only `default`;
+`gpt-6.3-astra` offers both `default` and `long_context`.
 `gemini-3.8-flash` is not one of those existing entries and remains off-roster:
 its configured model and effort pass through with a warning rather than being
 gated against an unverified effort set. Live Harness capabilities remain

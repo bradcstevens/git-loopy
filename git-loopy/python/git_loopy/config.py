@@ -217,10 +217,8 @@ DEFAULT_CONTEXT_TIER = "default"
 #: keeps its effort, because the live Copilot CLI is the authority.
 #:
 #: Captured from the SDK-pinned CLI (ADR-0019), not inferred from a model's
-#: maximum window. A retained tier is not evidence of current availability.
-#: ``auto`` is model-dependent.
-#: Compatibility-only models have no tier row: their earlier effort data does
-#: not establish current tier support.
+#: maximum window or earlier efforts. ``auto`` is model-dependent. An unlisted
+#: model can retain a previously observed tier without confirming availability.
 MODEL_CONTEXT_TIERS: dict[str, frozenset[str]] = {
     "claude-sonnet-5": frozenset({"default", "long_context"}),
     "claude-haiku-4.5": frozenset({"default"}),

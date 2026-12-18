@@ -578,9 +578,11 @@ offers `low`, `medium`, `high`, `xhigh`, and `max` with both default and long
 context. Neither defaults nor routes change.
 
 The 16 compatibility-only effort rows from the previous capture remain.
-`gemini-4-argon` and `grok-4.6` were also absent. Their earlier tier rows are
-retained but unverified, not evidence of entitlement. The live listing still
-decides eligibility.
+`gemini-4-argon` and `grok-4.6` were also absent. Unlike the previous SDK
+upgrade, this refresh keeps the same CLI stamp. It retains their tiers observed
+on that CLI but reports both absences as unresolved, not evidence of entitlement.
+The live listing still decides eligibility. The roster digest identifies the
+new data without changing `schema_version` or the Wrapper contract.
 
 Roster SHA-256: `609e3472b6a7d2fb0a23b39d3da0ef5ff6a633071563b7d617aedbdf4157a3c9`.
 Pinned executable SHA-256: `9d6cfcc07fc8492c52e0984d5909aa31fc89c93b5fbb9c5b09d8e6d6316cd2bd`.

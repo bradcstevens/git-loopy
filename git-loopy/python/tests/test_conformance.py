@@ -3688,6 +3688,14 @@ def test_model_roster_fixture_matches_python_constant() -> None:
     assert roster == MODEL_REASONING_EFFORTS
 
 
+def test_supported_models_reference_lists_the_fallback_efforts() -> None:
+    readme = (CONFORMANCE_DIR.parent / "python/README.md").read_text(encoding="utf-8")
+    section = readme.split("\n## Supported models\n", 1)[1].split("\n## ", 1)[0]
+    rows = re.findall(r"^\|\s*`([^`]+)`\s*\|([^|]+)\|$", section, re.M)
+    documented = [(model, re.findall(r"`([^`]+)`", efforts)) for model, efforts in rows]
+    assert documented == list(_MODEL_ROSTER["roster"].items())
+
+
 def test_the_model_roster_fixture_names_the_harness_it_describes() -> None:
     """An unstamped roster cannot tell a correction from a defect (#401).
 
@@ -3774,7 +3782,8 @@ def test_the_roster_fixture_pins_the_context_tier_half_of_the_roster() -> None:
     One lockstep point with the live catalog, not two. ADR-0017 requires a
     pinned-harness capture before a tier row is added. The CLI ``1.0.112``
     capture lists Opus 5.5 and Astra with long context and both MAI Code 2
-    models with only the default tier; absent models retain no tier claim.
+    models with only the default tier. Effort-only compatibility rows have
+    no tier claim.
     """
     tiers = {
         model: frozenset(offered)
