@@ -32,8 +32,13 @@ then passes SDK `ModelInfo` objects through the source's real
 `HarnessModel.from_model_info`. A different PATH-installed CLI cannot replace
 that evidence.
 
+The SDK's headless `copilot-runtime` works without a `copilot` alias. Its
+`status.get` version must match the SDK pin; only the separate interactive CLI
+uses `--version`.
+
 The JSON report compares the fallback fixture with live effort/tier capabilities,
-its literal Python mirrors and ADR-0019's recorded provenance. It lists added,
+its literal Python mirrors and ADR-0019's recorded SDK version, CLI stamp and
+roster digest. It lists added,
 changed, unchanged and absent rows, explains compatibility retention without
 claiming account eligibility, and distinguishes backend catalog drift from a pin
 change. Auto's documented, deliberately unpopulated model-dependent tier is shown
@@ -60,6 +65,11 @@ vocabulary, existing unrelated edits and documented compatibility rows. New IDs
 are appended in sorted order. Unexplained absences are also preserved and
 reported, not silently deleted. Auto's documented tier omission stays intact.
 This operation does not upgrade the SDK or alter its lockfile.
+
+When upgrading the SDK separately, run the roster repair with a new authenticated
+capture from the prepared SDK, even if it pins the same CLI. Include its
+verified outputs in the upgrade. For the capture and no-change comparison,
+see [prerequisites and operations](../skills/model-roster/references/operations.md).
 
 Config changes require explicit requested values, one scope and the repository
 whose effective configuration should be inspected:

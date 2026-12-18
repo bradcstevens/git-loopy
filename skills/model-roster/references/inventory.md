@@ -23,16 +23,23 @@ start, or require the other harness.
 
 ## Identity and reuse
 
-`copilot-cli` resolves `copilot` on `PATH`. `sdk` resolves only the complete,
-already-cached runtime for the installed SDK's `CLI_VERSION`. Each uses an
-explicit stdio connection to that executable, regardless of inherited
-`COPILOT_CLI_PATH` or SDK default-transport overrides. The executable's version
-must agree with the connected runtime's `status.get` response, and the SDK
-runtime must agree with the SDK pin.
+`copilot-cli` resolves `copilot` on `PATH` and checks its `--version`.
+`sdk` uses the installed SDK's `CLI_VERSION` and its complete cached runtime.
+On SDKs with a hostless bundle, it selects `copilot-runtime` directly. The
+optional `copilot` alias is neither required nor created. The wrapper serves
+stdio but does not support `--version`. Older SDKs use their cached CLI entry
+point. Neither path provisions a runtime or substitutes the other harness.
+
+Each connection explicitly selects that executable over stdio, regardless of
+inherited `COPILOT_CLI_PATH` or default-transport overrides. Before listing or
+reusing models, `status.get` must match the standalone version for `copilot-cli`
+or the SDK pin for `sdk`. The two harnesses need not match each other.
 
 Pass `--reuse <artifact>` to reuse a single observation or an observations map.
 The option is repeatable. For each requested harness, the helper rechecks
-authentication, account fingerprint, executable identity and version. Only a
+authentication, account fingerprint, executable identity and version. For `sdk`,
+the SDK package version must also match, even if the CLI pin stayed the same.
+Recapture older SDK artifacts that lack this field. Only a
 matching observation between zero and 24 hours old is reusable. Its original
 timestamp and capability data remain unchanged; `models.list` and built-in
 discovery are not called again. A requested harness absent from the saved
@@ -61,9 +68,10 @@ Each observation contains:
 | --- | --- |
 | `source` | `authenticated models.list`; no public-catalog or Config fallback |
 | `harness` | `copilot-cli` or `sdk`, never interchangeable |
+| `sdk_version` | Prepared SDK package version (`sdk` observations only) |
 | `captured_at` | Timezone-qualified UTC observation time |
 | `cli_identity` | Resolved executable path and SHA-256 digest |
-| `cli_version` | Observed executable and connected-runtime version |
+| `cli_version` | Connected runtime version verified against the selected harness |
 | `account` | Authenticated flag and SHA-256 fingerprint of host, case-normalized login and authentication type |
 | `builtin_agents` | Sorted shipped names from explicit recorded evidence, or `[]` when discovery is unavailable |
 | `builtin_discovery` | Explicit `unavailable` status, or `recorded` with the supplied source and matching runtime identity |

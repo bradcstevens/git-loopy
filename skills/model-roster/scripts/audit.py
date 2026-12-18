@@ -59,7 +59,13 @@ def mirrors(source: Path, fixture: dict) -> dict:
     return {"status": "drift" if differences else "consistent", "differences": differences}
 
 
+def fixture_digest(fixture: dict) -> str:
+    return hashlib.sha256(json.dumps(fixture, sort_keys=True).encode()).hexdigest()
+
+
 def provenance(source: Path, fixture: dict, version: str) -> dict:
+    from copilot import __version__ as sdk_version
+
     text = (source / ADR).read_text()
     records = [
         (heading, body) for heading, body in
@@ -67,18 +73,25 @@ def provenance(source: Path, fixture: dict, version: str) -> dict:
         if re.search(r"record|refresh", heading, re.I) and not body.lstrip().startswith("**Historical:")
     ]
     heading, record = records[-1] if records else ("", "")
+    sdk_stamps = re.findall(r"\bSDK\s+`?([0-9][\w.+-]*)", heading)
+    recorded_sdk = sdk_stamps[0] if len(sdk_stamps) == 1 else None
     stamps = re.findall(r'CLI_VERSION\s*=\s*["\'](\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?)', record)
     if not stamps:
         stamps = re.findall(r"\bCLI\s+`?(\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?)", record)
     stamps = sorted(set(stamps))
     fixture_recorded = stamps == [fixture["cli_version"]]
+    digests = re.findall(r"^Roster SHA-256: `([^`]+)`", record, re.M)
+    roster_recorded = digests == [fixture_digest(fixture)]
     return {
         "path": str(ADR), "sha256": hashlib.sha256(text.encode()).hexdigest(),
         "record": heading or None,
+        "sdk_version": sdk_version,
+        "recorded_sdk_version": recorded_sdk,
         "recorded_cli_versions": stamps,
         "fixture_stamp_recorded": fixture_recorded,
+        "fixture_digest_matches": roster_recorded,
         "observed_stamp_matches_fixture": version == fixture["cli_version"],
-        "status": "consistent" if fixture_recorded else "unverified",
+        "status": "consistent" if fixture_recorded and roster_recorded and recorded_sdk == sdk_version else "unverified",
     }
 
 
@@ -120,14 +133,15 @@ async def report(source: Path, saved: dict | None = None) -> dict:
             unchanged.append(model.model)
     absent = sorted(set(fixture["roster"]) - {model.model for model in models})
     recorded = provenance(source, fixture, observation["cli_version"])
+    pin_changed = (not recorded["observed_stamp_matches_fixture"]
+                   or recorded["recorded_sdk_version"] not in (None, recorded["sdk_version"]))
     policy = bool(re.search(r"(?:retain\w*|preserv\w*)[^.]*compatibility",
                            adr_text, re.I | re.S))
     compatibility = [name for name in absent
                      if policy and name != "auto" and name not in fixture["context_tiers"]]
     unexplained = sorted(set(absent) - set(compatibility))
     drift = bool(added or changed or unexplained or mirror["differences"]
-                 or recorded["status"] != "consistent"
-                 or observation["cli_version"] != fixture["cli_version"])
+                 or recorded["status"] != "consistent" or pin_changed)
     return {
         "status": "drift" if drift else "clean", "source_checkout": str(source),
         "source": observation["source"], "harness": observation["harness"],
@@ -139,7 +153,7 @@ async def report(source: Path, saved: dict | None = None) -> dict:
                 json.dumps(observation["raw_models"], sort_keys=True).encode()).hexdigest(),
         },
         "fixture_cli_version": fixture["cli_version"],
-        "drift_kind": ("pin-change" if observation["cli_version"] != fixture["cli_version"] else
+        "drift_kind": ("pin-change" if pin_changed else
                        "backend-catalog" if added or changed or unexplained else
                        "local-fallback" if drift else "none"),
         "observed": {model.model: {

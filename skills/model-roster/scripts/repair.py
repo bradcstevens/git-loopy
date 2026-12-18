@@ -16,7 +16,7 @@ import subprocess
 import tomllib
 import uuid
 
-from audit import ADR, CONFIG, FIXTURE, PYTHON, literal, mirrors, provenance, report
+from audit import ADR, CONFIG, FIXTURE, PYTHON, fixture_digest, literal, mirrors, provenance, report
 from list_models import InventoryGate, load_reuse
 
 TASKS = {"planning", "review", "implementation", "test", "docs", "chore", "bugfix"}
@@ -371,10 +371,11 @@ async def run(source, args):
             or planned[source / CONFIG] != before[source / CONFIG][0]
             or audit["provenance"]["status"] != "consistent"):
         record = (
-            "\n\n## Roster refresh: authenticated pinned harness\n\n"
+            f'\n\n## Roster refresh: SDK {audit["provenance"]["sdk_version"]}\n\n'
             f'Captured `CLI_VERSION = "{audit["cli_version"]}"` from authenticated `models.list`.\n'
-            f'Drift classification: {audit["drift_kind"]}. No SDK upgrade.\n'
+            f'Drift classification: {audit["drift_kind"]}.\n'
             f'Retained absent rows (not entitlement): {", ".join(retained) or "none"}.\n'
+            f'Roster SHA-256: `{fixture_digest(fixture)}`.\n'
             f'Pinned executable SHA-256: `{audit["cli_identity"]["sha256"]}`.\n'
             f'Observed at: `{audit["capture"]["captured_at"]}`. '
             f'Listing SHA-256: `{audit["capture"]["raw_models_sha256"]}`.\n'
