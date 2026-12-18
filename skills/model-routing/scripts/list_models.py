@@ -17,8 +17,10 @@ import re
 import shutil
 import subprocess
 import sys
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 
 class InventoryGate(Exception):
@@ -72,8 +74,17 @@ def describe(model: dict) -> dict:
     default_cap = prompt_cap(prices) or prompt_cap(limits, "max_prompt_tokens")
     long_cap = prompt_cap(prices.get("longContext"))
     raw_efforts = model.get("supportedReasoningEfforts")
-    policy = (model.get("policy") or {}).get("state")
-    eligible = policy != "disabled"
+    block = model.get("policy")
+    policy = block.get("state") if isinstance(block, dict) else None
+    eligible = policy in ("enabled", "unconfigured")
+    issue = None
+    if not eligible and policy != "disabled":
+        if block is None or (isinstance(block, dict) and "state" not in block):
+            issue = "missing policy state"
+        elif not isinstance(policy, str) or not policy.strip():
+            issue = "malformed policy state"
+        else:
+            issue = "unrecognized policy state"
     excluded = (
         model["id"] == "auto" or model.get("isRouter") is True
         or model.get("isAlias") is True or bool(model.get("aliasFor"))
@@ -93,7 +104,8 @@ def describe(model: dict) -> dict:
         "long_cap": long_cap,
         "context_tiers": ["default", "long_context"] if prices.get("longContext") is not None else ["default"],
         "tier_prompt_caps": caps,
-        "policy": policy,
+        "policy": policy if isinstance(policy, str) else None,
+        **({"policy_issue": issue} if issue else {}),
         "eligible": eligible,
         "selectable": eligible and not excluded,
         "fixed_choice": not excluded,
@@ -108,7 +120,7 @@ def validate_models(rows: list, *, purpose: str = "routing") -> list[dict]:
             raise InventoryGate("model identity unavailable; repair the harness listing and recapture")
         if model_id in models and models[model_id] != row:
             raise InventoryGate("conflicting duplicate models; resolve the harness listing and recapture")
-        eligible = row["policy"] != "disabled"
+        eligible = row["policy"] in ("enabled", "unconfigured")
         if (type(row["fixed_choice"]) is not bool or type(row["eligible"]) is not bool
                 or type(row["selectable"]) is not bool or row["eligible"] != eligible
                 or row["selectable"] != (eligible and row["fixed_choice"])
@@ -126,23 +138,23 @@ def validate_models(rows: list, *, purpose: str = "routing") -> list[dict]:
                 or row["long_cap"] != caps.get("long_context")
                 or set(caps) - set(row["context_tiers"])):
             raise InventoryGate("context capability is inconsistent; recapture the harness listing")
-        if row["fixed_choice"] and purpose == "routing":
-            if row["policy"] not in ("enabled", "disabled", "unconfigured"):
-                raise InventoryGate("model policy unavailable; check account entitlement and recapture")
-            if row["selectable"]:
-                if row["effort_control"] == "unavailable":
-                    raise InventoryGate("effort capability unavailable; check the prepared CLI and recapture")
-                for tier in row["context_tiers"]:
-                    if not prompt_cap(row["tier_prompt_caps"], tier):
-                        raise InventoryGate("prompt capacity unavailable for a context tier; check the prepared CLI and recapture")
+        if row["selectable"] and purpose == "routing":
+            if row["effort_control"] == "unavailable":
+                raise InventoryGate("effort capability unavailable; check the prepared CLI and recapture")
+            for tier in row["context_tiers"]:
+                if not prompt_cap(row["tier_prompt_caps"], tier):
+                    raise InventoryGate("prompt capacity unavailable for a context tier; check the prepared CLI and recapture")
         models[model_id] = row
     if not models or (purpose == "routing" and not any(row["selectable"] for row in models.values())):
-        raise InventoryGate("no selectable fixed models; check account entitlement and recapture")
+        raise InventoryGate("no selectable fixed models with verified policy; check account entitlement and recapture")
     return sorted(models.values(), key=lambda row: row["id"])
 
 
 def validate_reuse(saved: dict, harness: str, identity: dict, version: str, account: dict,
                    *, purpose: str = "routing") -> None:
+    protocol = saved.get("protocol_version")
+    if type(protocol) is not int or protocol not in ((3, 4) if harness == "copilot-cli" else (2, 3)):
+        raise InventoryGate(f"{harness}: missing or unsupported protocol; capture again without --reuse")
     expected = {"schema_version": 1, "source": "authenticated models.list", "harness": harness,
                 "cli_identity": identity, "cli_version": version, "account": account}
     for field, value in expected.items():
@@ -179,6 +191,88 @@ def validate_builtins(record: dict, harness: str, identity: dict, version: str) 
                             "verify shipped names and supply matching --builtin-agents evidence")
 
 
+async def rpc(process, method, params):
+    payload = json.dumps({"jsonrpc": "2.0", "id": method, "method": method, "params": params}).encode()
+    process.stdin.write(f"Content-Length: {len(payload)}\r\n\r\n".encode() + payload)
+    await process.stdin.drain()
+    while True:
+        headers = await process.stdout.readuntil(b"\r\n\r\n")
+        length = re.search(rb"(?im)^content-length: *([0-9]+)\r$", headers)
+        if not length or int(length[1]) > 16 * 1024 * 1024:
+            raise ValueError("invalid RPC frame")
+        response = json.loads(await process.stdout.readexactly(int(length[1])))
+        if response.get("jsonrpc") != "2.0":
+            raise ValueError("invalid RPC response")
+        if "method" in response and "id" not in response:
+            continue  # Unsolicited runtime notification.
+        if response.get("id") != method:
+            raise ValueError("unexpected RPC response")
+        if method == "connect" and response.get("error", {}).get("code") == -32601:
+            return None
+        if "error" in response or not isinstance(response.get("result"), dict):
+            raise ValueError("RPC request failed")
+        return response["result"]
+
+
+@asynccontextmanager
+async def installed_reader(path):
+    """Only the read-only inventory subset shared by installed CLI protocols 3 and 4."""
+    process = await asyncio.create_subprocess_exec(
+        path, "--headless", "--no-auto-update", "--stdio", "--log-level", "none",
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+
+    async def request(method, params):
+        return await asyncio.wait_for(rpc(process, method, params), timeout=30)
+
+    try:
+        handshake = await request("connect", {})
+        if handshake is None:
+            handshake = await request("ping", {"message": "inventory"})
+        elif handshake.get("ok") is not True or not handshake.get("version"):
+            raise ValueError("connection refused")
+        protocol = handshake.get("protocolVersion")
+        if type(protocol) is not int or protocol not in (3, 4):
+            raise InventoryGate("copilot-cli: unsupported protocol; select an installed protocol 3 or 4 CLI and recapture")
+        status = await request("status.get", {})
+        if (type(status.get("protocolVersion")) is not int or status["protocolVersion"] != protocol
+                or handshake.get("version", status["version"]) != status["version"]):
+            raise InventoryGate("copilot-cli: handshake and status disagree; verify the installed CLI and recapture")
+        auth = await request("auth.getStatus", {})
+        yield SimpleNamespace(**auth), status["version"], protocol, request
+    finally:
+        process.stdin.close()
+        try:
+            await asyncio.wait_for(process.wait(), timeout=2)
+        except asyncio.TimeoutError:
+            process.kill()
+            await process.wait()
+
+
+@asynccontextmanager
+async def sdk_reader(path):
+    from copilot import CopilotClient, RuntimeConnection
+
+    async with CopilotClient(connection=RuntimeConnection.for_stdio(path=path)) as client:
+        status = await client.get_status()
+        protocol = getattr(status, "protocol_version", getattr(status, "protocolVersion", None))
+        yield await client.get_auth_status(), status.version, protocol, client.rpc._client.request
+
+
+@asynccontextmanager
+async def reader(harness, path):
+    try:
+        async with (installed_reader if harness == "copilot-cli" else sdk_reader)(path) as connection:
+            yield connection
+    except InventoryGate:
+        raise
+    except Exception:
+        # SDK and RPC errors may include authentication responses.
+        target = "pinned CLI" if harness == "sdk" else "installed CLI"
+        raise InventoryGate(f"{harness}: authenticated {target} reader failed; verify the prepared "
+                            "reader, protocol compatibility and sign-in, then retry") from None
+
+
 async def observe(harness: str, saved: dict | None = None, builtin_record: dict | None = None,
                   require_builtins: bool = False, *, purpose: str = "routing") -> dict:
     identity, version = resolve_cli(harness)
@@ -191,13 +285,10 @@ async def observe(harness: str, saved: dict | None = None, builtin_record: dict 
         sdk["sdk_version"] = sdk_version
     if builtin_record is not None:
         validate_builtins(builtin_record, harness, identity, version)
-    # Pin both clients explicitly. An inherited override must not choose either
-    # harness, and SDK resolution must never trigger its download fallback.
-    from copilot import CopilotClient, RuntimeConnection
-
-    async with CopilotClient(connection=RuntimeConnection.for_stdio(path=identity["path"])) as client:
-        auth = await client.get_auth_status()
-        if not auth.isAuthenticated:
+    async with reader(harness, identity["path"]) as (auth, running, protocol, request):
+        if harness == "sdk" and (type(protocol) is not int or protocol not in (2, 3)):
+            raise InventoryGate("sdk: unsupported runtime protocol; verify the pinned SDK and cached runtime")
+        if auth.isAuthenticated is not True:
             raise InventoryGate(f"{harness}: authentication required; sign in to this harness and retry")
         host, login = getattr(auth, "host", None), getattr(auth, "login", None)
         if not host or not login:
@@ -205,11 +296,12 @@ async def observe(harness: str, saved: dict | None = None, builtin_record: dict 
         account = {"fingerprint": digest(json.dumps(
             [host.lower(), login.lower(), getattr(auth, "authType", None)]
         ).encode()), "authenticated": True}
-        status = await client.get_status()
-        if status.version != version:
+        if running != version:
             raise InventoryGate(f"{harness}: running CLI version differs from {version}; "
                                 "repair the prepared runtime and retry")
         if saved is not None:
+            if saved.get("protocol_version") != protocol:
+                raise InventoryGate(f"{harness}: saved protocol changed; capture again without --reuse")
             validate_reuse(saved, harness, identity, version, account, purpose=purpose)
             if builtin_record is not None:
                 raise InventoryGate(f"{harness}: do not replace saved built-ins; recapture without --reuse")
@@ -220,9 +312,11 @@ async def observe(harness: str, saved: dict | None = None, builtin_record: dict 
             raise InventoryGate(f"{harness}: built-in discovery is unavailable in this SDK; "
                                 "supply verified --builtin-agents evidence")
         # Retain exact wire metadata without creating a model session.
-        transport = client.rpc._client
-        listing = await transport.request("models.list", {})
-    models = validate_models([describe(row) for row in listing["models"]], purpose=purpose)
+        listing = await request("models.list", {})
+    try:
+        models = validate_models([describe(row) for row in listing["models"]], purpose=purpose)
+    except InventoryGate as error:
+        raise InventoryGate(f"{harness}: {error}") from None
     return {
         "schema_version": 1,
         "source": "authenticated models.list",
@@ -230,6 +324,7 @@ async def observe(harness: str, saved: dict | None = None, builtin_record: dict 
         **sdk,
         "cli_identity": identity,
         "cli_version": version,
+        "protocol_version": protocol,
         "account": account,
         "captured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "builtin_agents": sorted(set(builtin_record["names"])) if builtin_record else [],

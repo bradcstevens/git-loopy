@@ -48,6 +48,13 @@ tests. Planning is not rubber-duck; docs is not research; chore is not task.
 For new shipped built-ins record their actual work and access rather than
 silently assigning the nearest familiar name.
 
+Only the installed CLI's recorded built-ins determine whether to bind `task`.
+Without it, use `general-purpose` for build and CI commands, not test authoring.
+The catalog maps `ask` to exploration, `capacity` to research, `ghcp-handoff`
+to documentation, `model-scorecard` to maintenance and `playwright-cli` to
+general-purpose automation. These bindings do not depend on `task`. Full
+decisions freeze both the skill roles and the profiles they resolve to.
+
 ## Fresh and recorded scorecards
 
 The scorecard uses the same current-contract investigation for fresh capture

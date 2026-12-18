@@ -80,7 +80,7 @@ def main() -> int:
     try:
         constraint_data = json.loads((inputs / "role-constraints.json" if args.run_dir
                                       else args.role_constraints).read_text())
-        validate_constraints(constraint_data, json.loads(profiles.read_text()))
+        validate_constraints(constraint_data, json.loads(profiles.read_text()), before_inventory=True)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         parser.error(f"role constraints not verified: {error}; record current runtime access/escalation rules")
     report = skills_repo / "skills/model-scorecard/references/scorecard.md"
