@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Validates that every skill in this repo is installable by `npx skills add`:
-#   - lives at skills/<name>/SKILL.md
-#   - has YAML frontmatter with a name and a description
-#   - has a frontmatter name matching its directory name
-#   - names its GitHub Copilot model, effort and context in that frontmatter
-#   - writes no unbraced positional parameter ($1), which the skill loader rewrites
-# Also checks docs links and alignment of scorecard roles with profiles/.
+# Runs offline YAML, packaged-link and positional-parameter checks, docs link
+# checks, scorecard projections and script suites.
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
+
+if ! command -v ruby >/dev/null 2>&1; then
+  echo "error [tool/dependency]: Ruby with Psych is required for skill linting." >&2
+  exit 2
+fi
+ruby scripts/lint-skills.rb
 
 fail=0
 err() {
@@ -29,37 +30,6 @@ while IFS= read -r skill_md; do
   fi
 
   count=$((count + 1))
-
-  if [ "$(head -1 "$skill_md")" != "---" ]; then
-    err "$skill_md does not start with YAML frontmatter"
-    continue
-  fi
-
-  frontmatter="$(awk 'NR==1 && $0=="---" {next} /^---$/ {exit} {print}' "$skill_md")"
-  name="$(printf '%s\n' "$frontmatter" | sed -n 's/^name:[[:space:]]*//p' | head -1)"
-  description="$(printf '%s\n' "$frontmatter" | sed -n 's/^description:[[:space:]]*//p' | head -1)"
-
-  [ -n "$name" ] || err "$skill_md frontmatter is missing 'name'"
-  [ -n "$description" ] || err "$skill_md frontmatter is missing 'description'"
-
-  # Nested skills are addressed by their own directory name, so the check applies
-  # at every level, not just to top-level skills.
-  expected="$(basename "$dir")"
-  if [ -n "$name" ] && [ "$name" != "$expected" ]; then
-    err "$skill_md frontmatter name '$name' does not match directory '$expected'"
-  fi
-
-  # Every skill names the GitHub Copilot model, reasoning effort and context size
-  # to run it with. /model-scorecard and /model-routing share the projection.
-  model="$(printf '%s\n' "$frontmatter" | sed -n 's/^model:[[:space:]]*//p' | head -1)"
-  effort="$(printf '%s\n' "$frontmatter" | sed -n 's/^effort:[[:space:]]*//p' | head -1)"
-  context="$(printf '%s\n' "$frontmatter" | sed -n 's/^context:[[:space:]]*//p' | head -1)"
-  [[ "$model" =~ ^[a-z0-9][a-z0-9.-]*$ ]] ||
-    err "$skill_md frontmatter 'model' must be a GitHub Copilot model id, not '$model'"
-  [[ "$effort" =~ ^(null|none|minimal|low|medium|high|xhigh|max)$ ]] ||
-    err "$skill_md frontmatter 'effort' must be an advertised effort or null for no control, not '$effort'"
-  [[ "$context" =~ ^[0-9]+[KM]$ || ( "$model" == auto && -z "$context" ) ]] ||
-    err "$skill_md frontmatter 'context' must be a context size such as 200K or 1M, not '$context'"
 
   # Before an agent reads a SKILL.md, the skill loader replaces $0, $1, ... with the
   # words typed after the slash command, or with nothing when there are none, so a
@@ -95,6 +65,7 @@ if [ "$fail" -eq 0 ]; then
 fi
 
 python3 skills/model-scorecard/scripts/sync_skill_headers.py --skills-repo "$REPO" --check || fail=1
+python3 scripts/test-lint-skills.py || fail=1
 scripts/test-chain.sh || fail=1
 python3 scripts/test-chain-entry.py || fail=1
 bash scripts/test-sweep.sh || fail=1

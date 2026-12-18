@@ -12,7 +12,18 @@ relative to the repository root and resolve their tools through `PATH`.
 | Loop | Command | When to run |
 | --- | --- | --- |
 | Skill validation and script suites | `scripts/validate-skills.sh` | Any change under `skills/`, `profiles/`, `docs/`, `scripts/`, `.github/agents/` or `.github/hooks/`, or edits `.gitignore` |
-| README skill index | `node scripts/build-readme.mjs --check` | Any change that adds, removes, renames or re-describes a skill, changes its invocation mode, adds or removes `docs/<skill>.md`, or edits `scripts/build-readme.mjs`, `.gitignore` or `README.md` |
+| README skill index | `node scripts/build-readme.mjs --check` | Any change that adds, removes, renames or re-describes a skill, changes its invocation mode, adds or removes `docs/<skill>.md`, or edits `scripts/build-readme.mjs`, `scripts/lint-skills.rb`, `.gitignore` or `README.md` |
+
+Skill lint and the README index use Ruby's bundled Psych parser. Neither gate
+installs packages. Lint validates YAML, Copilot headers and packaged local links;
+`scripts/test-lint-skills.py` exercises both CLIs in disposable local repositories.
+Metadata values are strings, with one compatibility extension: the upstream
+`metadata.credits` attribution record can map strings to strings. Preserve that
+record in pinned skills. `scripts/skill-link-exceptions.json` lists exact,
+repository-relative targets for intentional cross-skill links. Projected headers
+may use `effort: null` for no effort control; `model: auto` may omit `context`.
+The offline Markdown subset accepts next-line link titles and skips comments,
+code spans and fenced/indented examples; it is not a full Markdown renderer.
 
 Hook suites must invoke the resolver from a throwaway fixture repository, not this
 checkout. The invocation logger uses the process working directory to find the
