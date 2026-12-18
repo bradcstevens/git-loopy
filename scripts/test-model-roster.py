@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline public-command examples for an independently installed roster audit."""
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -73,14 +74,15 @@ class ModelInfo:
             "roster": {"beta-2": ["none", "high"]},
             "context_tiers": {"beta-2": ["default", "long_context"]},
         }
-        self.adr.write_text("# Roster provenance\n\n## Upgrade record: fixture\n\n"
-                            'Captured CLI `4.5.6` from authenticated `models.list`.\n')
         (self.source / "git-loopy/config.toml").write_text('model = "untouched"\n')
         (self.python / "uv.lock").write_text("# must not be synced or edited\n")
         self.write_fallback()
 
     def write_fallback(self):
-        self.fixture.write_text(json.dumps(self.baseline))
+        self.fixture.write_text(json.dumps(self.baseline, sort_keys=True))
+        self.adr.write_text("# Roster provenance\n\n## Upgrade record: SDK 1.2.3\n\n"
+                            f'Captured CLI `{self.baseline["cli_version"]}` from authenticated `models.list`.\n'
+                            f'Roster SHA-256: `{hashlib.sha256(self.fixture.read_bytes()).hexdigest()}`.\n')
         self.config.write_text(
             'REASONING_EFFORT_ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max")\n'
             f'MODEL_ROSTER_CLI_VERSION = {self.baseline["cli_version"]!r}\n'
@@ -201,6 +203,55 @@ class ModelInfo:
         })
         self.assertFalse(report["provenance"]["fixture_stamp_recorded"])
         self.assertEqual(report["provenance"]["recorded_cli_versions"], ["4.5.6"])
+
+    def test_pin_change_repairs_both_stamps_and_the_sdk_record_from_one_capture(self):
+        self.capture.hostless_runtime()
+        self.baseline["cli_version"] = "4.5.5"
+        self.write_fallback()
+        self.adr.write_text('## Upgrade record: SDK 1.2.2\n\n`CLI_VERSION = "4.5.5"`\n')
+        before = self.snapshot()
+        captured = self.capture.run_inventory(harness="sdk")
+        self.assertEqual(captured.returncode, 0, captured.stderr)
+        reuse = ("--reuse", str(self.capture.output))
+        result = self.repair(*reuse, "--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        after = self.snapshot()
+        self.assertEqual({path for path in after if before.get(path) != after[path]}, {
+            "git-loopy/conformance/model-roster.json", "git-loopy/python/git_loopy/config.py",
+            "docs/adr/0019-roster-derived-from-the-pinned-harness.md",
+        })
+        report = json.loads(self.audit(*reuse).stdout)
+        self.assertEqual(report["status"], "clean")
+        self.assertEqual(report["fixture_cli_version"], "4.5.6")
+        self.assertEqual(report["provenance"]["recorded_cli_versions"], ["4.5.6"])
+        self.assertIn("SDK 1.2.3", report["provenance"]["record"])
+        self.assertNotIn("No SDK upgrade", self.adr.read_text())
+        self.assertEqual(json.loads(self.repair(*reuse, "--apply").stdout)["changes"], [])
+        self.assertEqual(self.snapshot(), after)
+        self.assertEqual(self.capture.capture_counts(), {"copilot-cli": 0, "sdk": 1})
+
+    def test_sdk_upgrade_keeping_the_same_cli_only_refreshes_provenance(self):
+        self.adr.write_text('## Upgrade record: SDK 1.2.2\n\n`CLI_VERSION = "4.5.6"`\n')
+        plan = self.repair()
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        report = json.loads(plan.stdout)
+        self.assertEqual(report["roster_plan"]["drift_kind"], "pin-change")
+        self.assertEqual(report["changes"], [str(self.adr)])
+        result = self.repair("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.audit().stdout)["status"], "clean")
+
+    def test_stale_record_is_detected_even_when_both_versions_and_mirrors_match(self):
+        previous = self.adr.read_bytes()
+        self.capture.responses["sdk"]["models"][0]["supportedReasoningEfforts"] = ["high"]
+        result = self.repair("--apply")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.adr.write_bytes(previous)
+        plan = self.repair()
+        self.assertEqual(plan.returncode, 0, plan.stderr)
+        report = json.loads(plan.stdout)
+        self.assertEqual(report["changes"], [str(self.adr)])
+        self.assertEqual(report["roster_plan"]["provenance"]["status"], "unverified")
 
     def test_divergent_harnesses_and_duplicate_wire_rows_do_not_replace_pinned_authority(self):
         self.capture.responses["sdk"]["models"] *= 2

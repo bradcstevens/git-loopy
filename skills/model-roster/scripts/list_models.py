@@ -34,19 +34,31 @@ def resolve_cli(harness: str) -> tuple[dict, str]:
         path = shutil.which("copilot")
         expected = None
     else:
-        from copilot._cli_download import get_cached_cli_path
-        from copilot._cli_version import CLI_VERSION
+        from copilot import _cli_download, _cli_version
 
-        expected = CLI_VERSION
-        path = get_cached_cli_path(CLI_VERSION)
+        expected = _cli_version.CLI_VERSION
+        if not expected:
+            raise InventoryGate("sdk: missing CLI_VERSION; prepare the pinned SDK wheel first")
+        # The SDK's hostless bundle needs neither the optional copilot alias nor
+        # a --version flag. Check its cache without calling a provisioning API.
+        if hasattr(_cli_download, "_runtime_bundle_is_complete"):
+            folder = _cli_download.get_cache_dir(expected) / "prebuilds" / _cli_version.get_runtime_platform()
+            name = "copilot-runtime.exe" if sys.platform == "win32" else "copilot-runtime"
+            path = folder / name
+            if not _cli_download._runtime_bundle_is_complete(folder, name) or not os.access(path, os.X_OK):
+                raise InventoryGate(f"sdk: incomplete or unusable runtime at {folder}; prepare CLI {expected} first")
+        else:
+            path = _cli_download.get_cached_cli_path(expected)
     if not path or not Path(path).is_file():
         raise InventoryGate(f"{harness}: CLI unavailable; prepare the existing harness environment first")
     binary = Path(path).resolve()
-    result = subprocess.run([str(binary), "--version"], capture_output=True, text=True, timeout=15)
-    found = re.search(r"\b\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?\b", result.stdout)
-    if result.returncode or not found or (expected and found.group() != expected):
-        raise InventoryGate(f"{harness}: uncertain CLI version; repair the prepared runtime without upgrading it")
-    return {"path": str(binary), "sha256": digest(binary.read_bytes())}, found.group()
+    if expected is None:
+        result = subprocess.run([str(binary), "--version"], capture_output=True, text=True, timeout=15)
+        found = re.search(r"\b\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?\b", result.stdout)
+        if result.returncode or not found:
+            raise InventoryGate(f"{harness}: uncertain CLI version; repair the prepared runtime without upgrading it")
+        expected = found.group()
+    return {"path": str(binary), "sha256": digest(binary.read_bytes())}, expected
 
 
 def prompt_cap(block: dict | None, key: str = "maxPromptTokens") -> int | None:
@@ -170,6 +182,13 @@ def validate_builtins(record: dict, harness: str, identity: dict, version: str) 
 async def observe(harness: str, saved: dict | None = None, builtin_record: dict | None = None,
                   require_builtins: bool = False, *, purpose: str = "routing") -> dict:
     identity, version = resolve_cli(harness)
+    sdk = {}
+    if harness == "sdk":
+        from copilot import __version__ as sdk_version
+
+        if saved is not None and saved.get("sdk_version") != sdk_version:
+            raise InventoryGate("sdk: saved SDK version missing or changed; capture again without --reuse")
+        sdk["sdk_version"] = sdk_version
     if builtin_record is not None:
         validate_builtins(builtin_record, harness, identity, version)
     # Pin both clients explicitly. An inherited override must not choose either
@@ -188,7 +207,8 @@ async def observe(harness: str, saved: dict | None = None, builtin_record: dict 
         ).encode()), "authenticated": True}
         status = await client.get_status()
         if status.version != version:
-            raise InventoryGate(f"{harness}: running CLI version differs; repair the prepared runtime and retry")
+            raise InventoryGate(f"{harness}: running CLI version differs from {version}; "
+                                "repair the prepared runtime and retry")
         if saved is not None:
             validate_reuse(saved, harness, identity, version, account, purpose=purpose)
             if builtin_record is not None:
@@ -207,6 +227,7 @@ async def observe(harness: str, saved: dict | None = None, builtin_record: dict 
         "schema_version": 1,
         "source": "authenticated models.list",
         "harness": harness,
+        **sdk,
         "cli_identity": identity,
         "cli_version": version,
         "account": account,

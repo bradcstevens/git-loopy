@@ -35,8 +35,10 @@ python3 "<skill-dir>/scripts/audit.py" audit --source "<git-loopy-source>"
 ```
 
 The prepared SDK's cached `CLI_VERSION` runtime is the sole roster authority.
-The inventory pins its stdio executable, checks authentication and runtime
-identity, and captures `models.list` once. PATH-installed CLI results and public
+For a hostless bundle, use the SDK's cached `copilot-runtime` directly. No
+`copilot` alias or `--version` probe is needed. The inventory pins the stdio
+executable, checks authentication and the server's `status.get` version against
+`CLI_VERSION`, and captures `models.list` once. PATH-installed CLI results and public
 catalogs are not substitutes. The source checkout's actual
 `HarnessModel.from_model_info` interprets SDK `ModelInfo` objects from that
 capture; scorecard routing-suitability gates do not reinterpret the roster.
@@ -56,12 +58,15 @@ recorded evidence; see [the inventory contract](inventory.md).
 
 ## Audit: explain the report and stop
 
-The JSON report includes the CLI stamp, executable identity and capture source;
+The JSON report includes the SDK version, CLI stamp, executable identity and capture source;
 added, changed, unchanged and absent IDs; exact effort/tier differences; Python
 mirror differences; and ADR provenance. A pin change is reported separately from
-backend-catalog drift through an unchanged pin. Provenance is unverified when a
-current record cannot be identified unambiguously; a historical version mention
-is not proof of the current stamp.
+backend-catalog drift through an unchanged pin. The latest non-historical
+ADR-0019 record must identify the prepared SDK version, the fixture's CLI stamp
+and its roster digest. The digest covers the parsed fixture serialized with
+`json.dumps(fixture, sort_keys=True)` in UTF-8, not the raw account listing.
+A missing or ambiguous record, including an old record without a digest, is
+unverified. An earlier matching version cannot prove the current record.
 
 Absent fallback effort rows without tier claims are identified under the ADR's
 documented compatibility-retention policy. The report states that this structural
@@ -120,6 +125,11 @@ schema and contract versions. Absent rows remain: documented compatibility is no
 entitlement, and unexplained absent rows remain explicitly unresolved. Auto's
 documented tier omission remains. No SDK, lockfile, routing policy or unrequested
 default changes are permitted.
+
+After a separately authorized SDK upgrade, use a fresh capture from the newly
+prepared environment even if the CLI pin did not change. In that case only the
+ADR record may need to move. Pass the capture to preview, apply and repeat with
+`--reuse`. Never use the previous SDK's capture to attest the upgrade.
 
 Requested values must fit the repaired roster without substituting a model,
 effort, tier or scope. The command verifies the repaired representations and

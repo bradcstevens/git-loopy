@@ -129,6 +129,8 @@ class InventoryCommand(unittest.TestCase):
 from pathlib import Path
 from types import SimpleNamespace
 
+__version__ = os.environ.get("FIXTURE_SDK_VERSION", "1.2.3")
+
 class RuntimeConnection:
     @staticmethod
     def for_stdio(*, path):
@@ -197,6 +199,81 @@ class CopilotClient:
         calls = [json.loads(line) for line in self.calls.read_text().splitlines()]
         return {harness: sum(call["method"] == "models.list" and call["harness"] == harness
                              for call in calls) for harness in self.responses}
+
+    def hostless_runtime(self):
+        cache = self.root / "cache/4.5.6/prebuilds/darwin-arm64"
+        cache.mkdir(parents=True)
+        wrapper = cache / "copilot-runtime"
+        wrapper.write_text("#!/bin/sh\nexit 1\n")
+        wrapper.chmod(0o755)
+        (cache / "runtime.node").write_bytes(b"runtime")
+        (cache / ".hostless-runtime-assets-v2").write_text("1\n")
+        self.env["FIXTURE_PINNED"] = str(wrapper)
+        (self.root / "copilot/_cli_version.py").write_text(
+            "CLI_VERSION = '4.5.6'\ndef get_runtime_platform(): return 'darwin-arm64'\n"
+        )
+        (self.root / "copilot/_cli_download.py").write_text(
+            """from pathlib import Path
+def get_cache_dir(version):
+    return Path(__file__).parent.parent / 'cache' / version
+def get_cached_cli_path(version):
+    return None
+def _runtime_bundle_is_complete(folder, name):
+    return all((folder / item).is_file() and (folder / item).stat().st_size
+               for item in (name, 'runtime.node', '.hostless-runtime-assets-v2'))
+"""
+        )
+        return wrapper
+
+    def test_sdk_accepts_a_cached_hostless_runtime_without_a_cli_alias_or_version_flag(self):
+        wrapper = self.hostless_runtime()
+        result = self.run_inventory(harness="sdk")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        saved = json.loads(self.output.read_text())
+        self.assertEqual(saved["cli_version"], "4.5.6")
+        self.assertEqual(saved["cli_identity"], {
+            "path": str(wrapper), "sha256": hashlib.sha256(wrapper.read_bytes()).hexdigest()})
+        self.assertEqual(self.capture_counts(), {"copilot-cli": 0, "sdk": 1})
+        self.assertFalse((wrapper.parent / "copilot").exists())
+
+    def test_sdk_rejects_a_running_version_other_than_the_pin_before_listing(self):
+        self.hostless_runtime()
+        self.responses["sdk"]["version"] = "4.5.7"
+        self.output.write_bytes(b"previous inventory")
+        result = self.run_inventory(harness="sdk")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("4.5.6", result.stderr)
+        self.assertEqual(self.capture_counts(), {"copilot-cli": 0, "sdk": 0})
+        self.assertEqual(self.output.read_bytes(), b"previous inventory")
+
+    def test_a_new_sdk_cannot_reuse_an_older_capture_of_the_same_cli(self):
+        self.hostless_runtime()
+        self.assertEqual(self.run_inventory(harness="sdk").returncode, 0)
+        original = self.output.read_bytes()
+        self.env["FIXTURE_SDK_VERSION"] = "1.2.4"
+        result = self.run_inventory("--reuse", str(self.output), harness="sdk")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("without --reuse", result.stderr)
+        self.assertEqual(self.output.read_bytes(), original)
+        self.assertEqual(self.capture_counts(), {"copilot-cli": 0, "sdk": 1})
+
+    def test_unusable_sdk_bundle_never_falls_back_to_the_installed_cli(self):
+        wrapper = self.hostless_runtime()
+        for file in (wrapper, wrapper.parent / "runtime.node", wrapper.parent / ".hostless-runtime-assets-v2"):
+            with self.subTest(file=file.name):
+                mode = file.stat().st_mode
+                data = file.read_bytes()
+                if file == wrapper:
+                    file.chmod(0o600)
+                else:
+                    file.write_bytes(b"")
+                result = self.run_inventory(harness="sdk")
+                file.write_bytes(data)
+                file.chmod(mode)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(str(wrapper.parent), result.stderr)
+                self.assertFalse(self.calls.exists())
+                self.assertFalse(self.output.exists())
 
     def test_separate_authenticated_harnesses_capture_once_and_ignore_inherited_override(self):
         result = self.run_inventory("--harness", "sdk")
