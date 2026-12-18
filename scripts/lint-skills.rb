@@ -20,13 +20,38 @@ module SkillMarkdown
     <(?<angled>(?:\\.|[^<>\\\n])*)> |
     (?<bare>(?:\\.|[^\s<>\\()]|(?<group>\((?:\\.|[^\s<>\\()]|\g<group>)*\)))*)
   )/x
-  TITLE = /(?:[ \t]+(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\([^)\n]*\)))?/
+  TITLE = /(?:(?:[ \t]+|[ \t]*\n[ \t]*)(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\([^)\n]*\)))?/
   INLINE_LINK = /(?<!\\)#{LABEL}\([ \t\n]*#{DESTINATION}#{TITLE}[ \t\n]*\)/
   LINK_DEFINITION = /^ {0,3}(?!\[\^)#{LABEL}:[ \t]*(?:\n[ \t]*)?#{DESTINATION}#{TITLE}[ \t]*$/
   CODE_SPAN = /(?<![\\`])(`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\1(?!`)/
 
   def self.mask_code_spans(text)
     text.gsub(CODE_SPAN) { |span| span.gsub(/[^\n]/, " ") }
+  end
+
+  def self.mask_inline(lines, index, offset, original)
+    content = lines[index][offset..-1]
+    # A masked code continuation still belongs to its paragraph.
+    has_code = content != original
+    continuation = lines.drop(index + 1).take_while do |line|
+      !line.strip.empty? &&
+        !line.match?(/\A[ \t>]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?(?:`{3,}|~{3,})/)
+    end
+    comment = false
+    # Match comments and code in source order; a marker inside code is literal.
+    masked = (content + continuation.join).gsub(/<!--.*?(?:-->|\z)|#{CODE_SPAN}/m) do |span|
+      next span if Regexp.last_match.begin(0) >= content.length
+
+      if span.start_with?("<!--")
+        comment = true unless span.lines.first.include?("-->")
+      else
+        has_code = true
+      end
+      span.gsub(/[^\n]/, " ")
+    end
+    current, *following = masked.lines
+    following.each_with_index { |line, number| lines[index + number + 1] = line }
+    [current || "", comment, has_code]
   end
 
   def self.visible_lines(body)
@@ -36,9 +61,11 @@ module SkillMarkdown
     indented = false
     blank = true
     list_indent = 0
+    lines = body.gsub("\r\n", "\n").lines
+    inline_lines = lines.dup
 
     # Preserve the newlines in skipped blocks for source diagnostics.
-    body.gsub("\r\n", "\n").lines.map do |line|
+    lines.each_with_index.map do |line, index|
       content = line.sub(/\A(?: {0,3}>[ \t]?)+/, "")
       quoted = content != line
       fence = nil if fence && quoted_fence && !quoted
@@ -82,12 +109,8 @@ module SkillMarkdown
         next "\n"
       end
 
-      content = mask_code_spans(content).gsub(/<!--.*?-->/, " ")
-      if (opening = content.index("<!--"))
-        comment = true
-        content = content[0...opening] + "\n"
-      end
-      blank = content.strip.empty?
+      content, comment, has_code = mask_inline(inline_lines, index, line.length - content.length, content)
+      blank = content.strip.empty? && !has_code
       indented = false unless blank
       content
     end.join

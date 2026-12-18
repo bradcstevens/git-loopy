@@ -183,6 +183,51 @@ class SkillLintTest(unittest.TestCase):
         ):
             self.assertIn(f"SKILL.md:{line}: error [repo/{rule}]", result.stderr)
 
+    def test_link_title_on_next_line_does_not_hide_missing_target(self):
+        for title in ('"Guide"', "'Guide'", "(Guide)"):
+            with self.subTest(title=title):
+                self.skill("links", f"[Guide](references/missing.md\n  {title})\n")
+                result = self.lint()
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("SKILL.md:8: error [repo/reference-missing]", result.stderr)
+
+    def test_multiline_code_comment_marker_does_not_hide_following_link(self):
+        examples = (
+            ("`example\n<!--`\n\n[Guide](references/missing.md)\n", 11),
+            ("`example\n    <!--` [Guide](references/missing.md)\n", 9),
+        )
+        for body, line in examples:
+            with self.subTest(body=body):
+                self.skill("links", body)
+                result = self.lint()
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"SKILL.md:{line}: error [repo/reference-missing]", result.stderr)
+
+    def test_multiline_masking_preserves_real_comments_code_and_fences(self):
+        examples = (
+            "`example\n<!-- [Hidden](hidden.md)`\n",
+            "<!-- `example\n[Hidden](hidden.md)\n` -->\n",
+            "<!--\n```md\n[Hidden](hidden.md)\n```\n-->\n",
+            "```md\n`example\n<!--\n[Hidden](hidden.md)\n```\n",
+            "```md\n`unmatched\n[Hidden](hidden.md)\n```\n",
+        )
+        for example in examples:
+            with self.subTest(example=example):
+                body = example + "\n[Guide](references/missing.md) `\n"
+                self.skill("links", body)
+                result = self.lint()
+                self.assertEqual(result.returncode, 1, result.stderr)
+                line = 8 + example.count("\n") + 1
+                self.assertIn(f"SKILL.md:{line}: error [repo/reference-missing]", result.stderr)
+                self.assertEqual(result.stderr.count("error [repo/reference-missing]"), 1)
+                target = self.write("skills/links/references/missing.md", "Guide")
+                result = self.lint()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                target.unlink()
+        self.skill("links", "<!--\n[Hidden](hidden.md)\n-->")
+        result = self.lint()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_exceptions_approve_only_the_exact_source_and_target(self):
         self.skill("approved", "[Guide](../../docs/guide.md)\n")
         target = self.write("docs/guide.md", "Repo guide")

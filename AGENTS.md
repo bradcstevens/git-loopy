@@ -22,6 +22,8 @@ Metadata values are strings, with one compatibility extension: the upstream
 record in pinned skills. `scripts/skill-link-exceptions.json` lists exact,
 repository-relative targets for intentional cross-skill links. Projected headers
 may use `effort: null` for no effort control; `model: auto` may omit `context`.
+The offline Markdown subset accepts next-line link titles and skips comments,
+code spans and fenced/indented examples; it is not a full Markdown renderer.
 
 Hook suites must invoke the resolver from a throwaway fixture repository, not this
 checkout. The invocation logger uses the process working directory to find the
