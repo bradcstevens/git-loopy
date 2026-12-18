@@ -125,6 +125,12 @@ os.execv(os.environ["REAL_MKDIR"], ["mkdir", *sys.argv[1:]])
                         child.communicate(timeout=10)
 
     def test_stale_check_cannot_reclaim_a_successors_lock(self):
+        self.check_handoff(bash_writer=False)
+
+    def test_stale_check_cannot_reclaim_a_bash_successors_lock(self):
+        self.check_handoff(bash_writer=True)
+
+    def check_handoff(self, bash_writer):
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory).resolve()
             ledger = fixture / "subagents.jsonl"
@@ -169,13 +175,26 @@ lock.rmdir()
             try:
                 wait_for("holder-ready")
                 owner = (lock / "pid").read_text().rstrip("\n").split("\t", 1)
-                ledger.write_text(json.dumps({
+                rows = [{
                     "route": "/research", "target": "issue-42",
                     "spawn_time": "2026-08-22T00:00:00Z",
                     "worktree": str(fixture), "chain_depth": 1,
                     "parent_pid": int(owner[0]), "parent_start": owner[1],
                     "finish_time": "", "outcome": "", "in_place": True,
-                }) + "\n")
+                }]
+                if bash_writer:
+                    start = " ".join(subprocess.check_output(
+                        ["ps", "-o", "lstart=", "-p", str(os.getpid())],
+                        text=True, env={**os.environ, "TZ": "UTC"},
+                    ).split())
+                    rows.append({
+                        "route": "/research", "target": "issue-43",
+                        "spawn_time": "2026-08-22T00:00:00Z",
+                        "worktree": str(fixture / "other"), "chain_depth": 1,
+                        "parent_pid": os.getpid(), "parent_start": start,
+                        "finish_time": "", "outcome": "", "in_place": True,
+                    })
+                ledger.write_text("".join(json.dumps(row) + "\n" for row in rows))
                 commands = fixture / "bin"
                 commands.mkdir()
                 wrapper = commands / "wrapper"
@@ -209,8 +228,7 @@ import time
 original_flock = fcntl.flock
 def scheduled_flock(fd, operation):
     root = Path(os.environ["LOCK_FIXTURE"])
-    if (os.environ.get("PAUSE_CONTENDER") and len(sys.argv) > 1
-            and sys.argv[1] == "recovery-acquire"
+    if (os.environ.get("PAUSE_CONTENDER")
             and not (root / "contender-ready").exists()):
         (root / "contender-ready").touch()
         while not (root / "acquire-contender").exists():
@@ -218,16 +236,24 @@ def scheduled_flock(fd, operation):
     return original_flock(fd, operation)
 fcntl.flock = scheduled_flock
 original_kill = os.kill
+original_replace = os.replace
+def scheduled_replace(source, destination, *args, **kwargs):
+    root = Path(os.environ["LOCK_FIXTURE"])
+    if (os.environ.get("PAUSE_CONTENDER")
+            and os.fspath(destination) == os.environ["LEDGER_PATH"]):
+        (root / "contender-writing").touch()
+        while not (root / "finish-contender").exists():
+            time.sleep(0.01)
+    return original_replace(source, destination, *args, **kwargs)
 def scheduled_kill(pid, number):
-    if (number == 0 and pid == int(os.environ["HOLDER_PID"])
-            and len(sys.argv) > 2 and sys.argv[1] == "claim-stale"
-            and sys.argv[2] == os.environ["LOCK_PATH"]):
+    if number == 0 and pid == int(os.environ["HOLDER_PID"]):
         root = Path(os.environ["LOCK_FIXTURE"])
         (root / "owner-read").touch()
         while not (root / "check-owner").exists():
             time.sleep(0.01)
     return original_kill(pid, number)
 os.kill = scheduled_kill
+os.replace = scheduled_replace
 """)
                 env = {
                     **os.environ, "LOCK_FIXTURE": str(fixture),
@@ -240,7 +266,15 @@ os.kill = scheduled_kill
                     str(CHAIN), "recover", "--ledger", str(ledger),
                     "--stale-after-seconds", "3600", "--now", "2026-08-22T00:00:01Z",
                 ]
-                contender = launch(arguments, {
+                contender_arguments = arguments
+                if bash_writer:
+                    contender_arguments = [
+                        str(CHAIN), "bind", "--ledger", str(ledger),
+                        "--worktree", str(fixture / "other"), "--session-id", "parent",
+                        "--agent-id", "child", "--agent-type", "research-agent",
+                        "--agent-name", "research",
+                    ]
+                contender = launch(contender_arguments, {
                     **env, "PATH": str(commands) + os.pathsep + env["PATH"],
                     "PYTHONPATH": str(schedule), "PAUSE_CONTENDER": "1",
                 })
@@ -269,11 +303,17 @@ os.kill = scheduled_kill
                     contender_output, contender_error = contender_done.result()
                 self.assertEqual(reclaimer.returncode, 0, reclaimer_error)
                 self.assertEqual(contender.returncode, 0, contender_error)
-                results = [json.loads(reclaimer_output), json.loads(contender_output)]
-                self.assertEqual(sorted(row["recovered"] for row in results), [0, 1])
+                if bash_writer:
+                    self.assertEqual(json.loads(reclaimer_output)["recovered"], 1)
+                else:
+                    results = [json.loads(reclaimer_output), json.loads(contender_output)]
+                    self.assertEqual(sorted(row["recovered"] for row in results), [0, 1])
                 rows = [json.loads(line) for line in ledger.read_text().splitlines()]
-                self.assertEqual(len(rows), 1)
+                self.assertEqual(len(rows), 2 if bash_writer else 1)
                 self.assertEqual(rows[0]["outcome"], "reclaimed")
+                if bash_writer:
+                    self.assertEqual(rows[1]["agent_id"], "child")
+                    self.assertFalse(rows[1]["finish_time"])
                 self.assertFalse(lock.exists())
                 self.assertFalse(Path(str(lock) + ".recovery").exists())
             finally:

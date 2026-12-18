@@ -165,6 +165,21 @@ index. The judge does not re-acquire recovery's ledger lock or count its own ope
 reservation as a competing owner.
 A completed reservation remains `chain.sh complete`'s responsibility,
 inside its ledger lock; completion keeps its existing clean-only removal rule.
+`chain.sh complete` and `chain.sh recover` dispatch to the bundled Python modules
+using `CHAIN_PYTHON` (Python 3.9 or newer, standard library only). They share the
+ledger lock and pending-transaction rollback with the remaining Bash commands.
+Cleanup failures retain the worktree without preventing slot release; an
+interrupted owner-record write releases its newly created ledger lock.
+Both commands handle SIGINT and SIGTERM from repository discovery through result
+output with exit status 130. Ownership updates and cleanup defer these signals
+until marker restoration, temporary-file cleanup and lock release can finish.
+Marker unlink and temporary-file allocation transfer cleanup responsibility
+before signals are unmasked, so interruption cannot strand either handoff.
+Recovery-guard creation and owner publication roll back partial acquisition under
+the stable advisory guard, including synchronous I/O failures. Ledger rollback
+precedes recovery-guard release, and cleanup ownership transfers before signals
+are unmasked. Advisory-lock attempts remain nonblocking, and `reenter` keeps its
+bounded `ledger-busy` path and deferred-owner reuse.
 
 After recovery, the sweep lists worktrees again. An open ledger row or a pending
 transaction record makes a worktree `ledger-owned`, including another spelling

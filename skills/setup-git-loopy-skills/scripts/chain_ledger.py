@@ -1,11 +1,13 @@
 """Repository lookup, ledger storage and interoperable ledger locks."""
 
 import datetime
+from contextlib import ExitStack, contextmanager
 import fcntl
 import glob
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import tempfile
 import time
@@ -175,42 +177,82 @@ def recovery_guard(command, directory, pid, start, stale_after_seconds):
             (recovery / "pid").unlink(missing_ok=True)
             recovery.rmdir()
         if command == "recovery-acquire":
-            recovery.mkdir()
-            (recovery / "pid").write_text(owner)
+            created = False
+            try:
+                with defer_interrupts():
+                    try:
+                        recovery.mkdir()
+                    except FileExistsError:
+                        raise
+                    except BaseException:
+                        release_lock(str(recovery))
+                        raise
+                    created = True
+                    (recovery / "pid").write_text(owner)
+            except BaseException:
+                # Roll back before releasing the stable guard, never a successor's directory.
+                with defer_interrupts():
+                    if created:
+                        release_lock(str(recovery))
+                raise
         return True
 
 
-def try_acquire_lock(lock_dir: str) -> bool:
+def try_acquire_lock(lock_dir: str, on_acquired=None) -> bool:
     """Serialize creation and stale checks so a successor cannot be reclaimed."""
     start = process_start(os.getpid())
     try:
         stale_after = int(os.environ.get("CHAIN_LOCK_STALE_SECONDS", "300"))
     except ValueError:
         stale_after = -1
-    if not recovery_guard("recovery-acquire", lock_dir, os.getpid(), start, stale_after):
-        return False
+    recovery_pending = False
+    created = False
+    transferred = False
     try:
+        with defer_interrupts():
+            recovery_pending = True
+            guarded = recovery_guard("recovery-acquire", lock_dir, os.getpid(), start, stale_after)
+        if not guarded:
+            return False
         try:
-            os.mkdir(lock_dir)
+            with defer_interrupts():
+                try:
+                    os.mkdir(lock_dir)
+                except FileExistsError:
+                    raise
+                except BaseException:
+                    release_lock(lock_dir)
+                    raise
+                created = True
         except FileExistsError:
             if lock_is_stale(lock_dir):
                 reclaim(lock_dir)
             return False
-        try:
-            write_owner(lock_dir)
-        except (OSError, subprocess.CalledProcessError):
-            release_lock(lock_dir)
-            raise
+        write_owner(lock_dir)
+        with defer_interrupts():
+            recovery_guard("recovery-release", lock_dir, os.getpid(), start, stale_after)
+            recovery_pending = False
+            if on_acquired is not None:
+                # The command must own cleanup before a pending signal can be delivered.
+                on_acquired()
+                transferred = True
         return True
+    except BaseException:
+        with defer_interrupts():
+            if created and not transferred:
+                release_lock(lock_dir)
+        raise
     finally:
-        recovery_guard("recovery-release", lock_dir, os.getpid(), start, stale_after)
+        with defer_interrupts():
+            if recovery_pending:
+                recovery_guard("recovery-release", lock_dir, os.getpid(), start, stale_after)
 
 
-def acquire_lock(lock_dir: str, timeout: Optional[float] = 1) -> bool:
+def acquire_lock(lock_dir: str, timeout: Optional[float] = 1, on_acquired=None) -> bool:
     """Create under the shared recovery guard; None waits indefinitely."""
     deadline = None if timeout is None else time.monotonic() + timeout
     while True:
-        if try_acquire_lock(lock_dir):
+        if try_acquire_lock(lock_dir, on_acquired):
             return True
         if deadline is not None and time.monotonic() >= deadline:
             return False
@@ -227,30 +269,79 @@ def cleanup_replacements(ledger_path: str) -> None:
 
 def read_ledger(ledger_path: str) -> Optional[list]:
     try:
-        with open(ledger_path, encoding="utf-8") as ledger:
-            return [json.loads(line) for line in ledger if line.strip()]
+        return load_ledger(ledger_path, missing_ok=False)
     except (OSError, json.JSONDecodeError):
         return None
 
 
-def write_ledger(ledger_path: str, rows: list) -> bool:
+def load_ledger(ledger_path: str, missing_ok: bool = True) -> list:
+    """Strict command-side load; unlike reenter, missing ledgers start empty."""
+    if missing_ok and not os.path.exists(ledger_path):
+        return []
+    with open(ledger_path, encoding="utf-8") as ledger:
+        return [json.loads(line) for line in ledger if line.strip()]
+
+
+@contextmanager
+def defer_interrupts():
+    """Deliver graceful interrupts after ownership updates or cleanup finish."""
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
+@contextmanager
+def locked_ledger(ledger_path: str):
+    lock_dir = ledger_path + ".lock"
+    os.makedirs(os.path.dirname(ledger_path) or ".", exist_ok=True)
+    acquired = False
+
+    def own_lock():
+        nonlocal acquired
+        acquired = True
+
+    try:
+        acquire_lock(lock_dir, timeout=None, on_acquired=own_lock)
+        yield
+    finally:
+        with defer_interrupts():
+            if acquired:
+                release_lock(lock_dir)
+
+
+@contextmanager
+def ledger_rewrite(ledger_path: str, rows: list):
+    """Stage rows before worktree cleanup, then publish under the caller's lock."""
     replacement = None
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=os.path.dirname(ledger_path),
-            prefix=".subagents.", delete=False,
-        ) as temporary:
-            replacement = temporary.name
+        with ExitStack() as resources:
+            with defer_interrupts():
+                temporary = resources.enter_context(tempfile.NamedTemporaryFile(
+                    mode="w", encoding="utf-8", dir=os.path.dirname(ledger_path) or ".",
+                    prefix=".subagents.", delete=False,
+                ))
+                replacement = temporary.name
             for row in rows:
                 temporary.write(json.dumps(row, separators=(",", ":")) + "\n")
+        yield
         os.replace(replacement, ledger_path)
+    finally:
+        with defer_interrupts():
+            if replacement is not None:
+                try:
+                    os.unlink(replacement)
+                except FileNotFoundError:
+                    pass
+
+
+def write_ledger(ledger_path: str, rows: list) -> bool:
+    try:
+        with ledger_rewrite(ledger_path, rows):
+            pass
         return True
     except OSError:
-        if replacement is not None:
-            try:
-                os.unlink(replacement)
-            except FileNotFoundError:
-                pass
         return False
 
 
