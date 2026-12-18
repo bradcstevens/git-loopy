@@ -1,12 +1,12 @@
 ---
 name: code-review
 description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
-model: claude-opus-5.5
-effort: high
-context: 200K
+model: gpt-6.2-sol
+effort: medium
+context: 272K
 ---
 
-Two-axis review of the diff between `HEAD` and a fixed point the user supplies:
+Two-axis review of the changes since a fixed point the user supplies:
 
 - **Standards**: does the code conform to this repo's documented coding standards?
 - **Spec**: does the code faithfully implement the originating issue / spec?
@@ -21,13 +21,24 @@ The issue tracker should have been provided to you. If not, tell the user to run
 
 Whatever the user said is the fixed point (a commit SHA, branch name, tag, `main`, `HEAD~5`, etc.). If they didn't specify one, ask for it.
 
-Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so the comparison is against the merge-base). Also note the list of commits via `git log <fixed-point>..HEAD --oneline`.
+Resolve both endpoints before dispatch:
 
-Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here, not inside two parallel sub-agents.
+```bash
+fixed_point="$(git rev-parse --verify '<fixed-point>^{commit}')"
+reviewed_head="$(git rev-parse HEAD)"
+git diff --merge-base "$fixed_point" "$reviewed_head"
+git log "$fixed_point..$reviewed_head" --oneline
+```
+
+Pass both SHAs to the reviewers; verify any supplied candidate SHA matches.
+For an explicit work-in-progress review, use `git diff --merge-base "$fixed_point"`
+and include untracked files (`git ls-files --others --exclude-standard`).
+Untracked files count as changes. Reject a bad ref or empty scope before dispatch.
 
 ### 2. Identify the spec source
 
-Look for the originating spec, in this order:
+Use the originating ticket, spec, or scoped user brief if the caller supplies
+it. Otherwise, look for the originating spec in this order:
 
 1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
 2. A path the user passed as an argument.
@@ -64,23 +75,51 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 **Standards sub-agent prompt** should include:
 
-- The full diff command and commit list.
+- Both diff commands and the commit list.
 - The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
 
 **Spec sub-agent prompt** should include:
 
-- The diff command and commit list.
+- Both diff commands and the commit list.
 - The path or fetched contents of the spec.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
+
+For Microsoft changes, have one reviewer verify the relevant claims.
+Call the Skill tool with "microsoft-docs" for behavior and limits.
+Call the Skill tool with "microsoft-code-reference" for SDK calls. Cite the primary sources.
 
 ### 5. Aggregate
 
 Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
 
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
+
+### 6. Record the reviewed candidate
+
+In **read-only** mode, return the reports, checks, fixed point and reviewed SHA to the caller.
+Neither reviewer nor coordinator modifies files, refs or tracker state.
+
+For a tracked review, capture `current_head="$(git rev-parse HEAD)"`; it must equal the captured `reviewed_head`.
+When reviewing a published PR, also verify it with
+`gh pr view <pr-number> --json headRefOid --jq .headRefOid`. An older PR for the
+same branch is context, not the target of a review that names a local candidate.
+If the reviewed target moved, report the findings against the old SHA without certifying the new one.
+
+Only a committed candidate with both axes complete and no blocking findings earns
+clean evidence. A skipped Spec axis or work-in-progress review does not. For a
+tracked clean candidate, set `SETUP_SKILL_DIR` to the installed `setup-git-loopy-skills` directory or its source
+directory and include the output of
+`python3 "$SETUP_SKILL_DIR/scripts/review-clean-record.py" emit "$reviewed_head"`
+in the evidence comment. If the helper cannot emit, report
+`review-clean-helper-unavailable` and no clean verdict.
+
+Post one evidence comment naming the fixed point, SHA, checks and verdict, or return
+the same to the user when there is no ticket. Mark local candidates as unpublished.
+Name `/push` as the succeeding skill for a clean candidate; otherwise return the
+findings for remediation. A new head needs a fresh review.
 
 ## Why two axes
 

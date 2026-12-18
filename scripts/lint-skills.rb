@@ -200,7 +200,7 @@ class SkillLint
         raise HeaderError.new(line, "Write fields directly instead of using a YAML merge key.", rule: "repo/frontmatter-data")
       end
       lines[key.value] = line
-      field_lines(value) if key.value == "metadata" && value.is_a?(Psych::Nodes::Mapping)
+      field_lines(value) if %w[metadata credits].include?(key.value) && value.is_a?(Psych::Nodes::Mapping)
     end
   end
 
@@ -288,8 +288,13 @@ class SkillLint
     end
     if fields.key?("metadata")
       metadata = fields["metadata"]
-      valid = metadata.is_a?(Hash) && metadata.all? { |key, value| key.is_a?(String) && value.is_a?(String) }
-      field(path, header, "spec", "metadata", valid, "Use a mapping of strings to strings for metadata.")
+      valid = metadata.is_a?(Hash) && metadata.all? do |key, value|
+        key.is_a?(String) && (value.is_a?(String) ||
+          (key == "credits" && value.is_a?(Hash) &&
+            value.all? { |credit, text| credit.is_a?(String) && text.is_a?(String) }))
+      end
+      field(path, header, "spec", "metadata", valid,
+            "Use string metadata values; the upstream credits record may map strings to strings.")
     end
     if fields.key?("allowed-tools")
       tools = fields["allowed-tools"]
@@ -312,8 +317,9 @@ class SkillLint
     model = fields["model"]
     field(path, header, "copilot", "model", model.is_a?(String) && model.match?(/\A[a-z0-9][a-z0-9.-]*\z/),
           "Project the Copilot model ID from the scorecard.")
-    field(path, header, "copilot", "effort", EFFORTS.include?(fields["effort"]),
-          "Project a Copilot reasoning effort: #{EFFORTS.join(', ')}.")
+    effort_ok = fields.key?("effort") && (fields["effort"].nil? || EFFORTS.include?(fields["effort"]))
+    field(path, header, "copilot", "effort", effort_ok,
+          "Project a Copilot reasoning effort: #{EFFORTS.join(', ')}, or null for no control.")
     return if model == "auto" && !fields.key?("context")
 
     context = fields["context"]

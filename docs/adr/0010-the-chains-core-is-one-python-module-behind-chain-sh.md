@@ -1,5 +1,10 @@
 # The chain's core is one Python module behind chain.sh
 
+**Bundle location updated:** after the [router retirement](../next.md), the
+shared chain commands and the review-clean helper ship with
+[`setup-git-loopy-skills`](../setup-git-loopy-skills.md). The helper still
+delegates to `chain.sh reenter`.
+
 The chain's deterministic core moves into a flat set of Python modules shipped inside `/next`,
 behind the existing `chain.sh` CLI. The embedded programs duplicated repository lookup, ledger
 storage and liveness across bash and Python, allowing a non-UTC hook to reclaim a live ledger lock

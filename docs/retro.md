@@ -94,4 +94,4 @@ Run it after a build worth learning from, in the same session or pointed at that
 - [code-review](./code-review.md) is the reviewer agent that `retro` most often tunes. New coding standards go where its Standards axis reads them.
 - [writing-for-agents](./writing-for-agents.md) sets the writing style for every steering file and skill that `retro` proposes, and `retro` loads it before it starts.
 
-The retrospective ends with the candidate list; it does not automatically call another skill or apply the changes. Choose which findings to pursue, then invoke [next](./next.md) when you want to route the follow-up work.
+The retrospective ends with the candidate list; it does not automatically call another skill or apply the changes. Choose which findings to pursue. Use [/ask](../skills/ask/SKILL.md) if you need help choosing a workflow for them.

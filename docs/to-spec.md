@@ -18,7 +18,7 @@ It does not interview you. When you reach for it, the deciding is already done. 
 
 ## When to reach for it
 
-You can invoke this by typing `/to-spec`, or the workflow can call it through the Skill tool. This repo keeps it model-invocable.
+Invoke `/to-spec` when you are ready to publish the decisions. It is user-invoked only.
 
 Reach for it when the build is too big for one agent [session](https://www.aihero.dev/ai-coding-dictionary/session) and must be split across several. That is the whole trigger:
 
@@ -94,6 +94,17 @@ A tracker response may truncate a very large spec. The fresh Planner must read t
 
 ### Decomposition handoff
 
+The published artifact has a `Spec:` title, a mapped human-ready role, and an exact
+issue URL or local `.scratch/<feature>/spec.md` path. Its evidence is a tracker
+comment, note, or local `## Comments` entry rather than a GitHub-only operation.
+
+The file/PATH readiness probe does not prove tracker compatibility. Confirm the
+installed Planner supports the configured tracker and identifier from its local
+help/configuration. Unknown or unsupported support is a reported limit; switching
+to `/to-tickets` requires human approval. A local spec path is not a GitHub URL.
+The fallback also checks that `/to-tickets` is available. Both modes require a
+human review of the proposed graph before publication.
+
 When `docs/agents/issue-tracker.md` and `.github/hooks/git-loopy-chain.json` exist
 and `git-loopy` is on `PATH`, the closing step gives you
 `git-loopy plan <spec>` with the published spec issue URL. Run it from the
@@ -102,8 +113,8 @@ Routing chooses its runtime; the Planner relies on the durable spec alone.
 Every decision needed for decomposition must therefore be published before
 the handoff. A launch failure is reported rather than silently bypassed.
 
-Elsewhere, the closing step calls [to-tickets](./to-tickets.md) through the Skill tool in
-the same conversation. `to-spec` and `wayfinder` retain their interactive personas;
+Elsewhere, invoke [/to-tickets](./to-tickets.md) yourself with the published spec
+in the same conversation. `to-spec` and `wayfinder` retain their interactive personas;
 the `to-tickets` persona and shell wrapper are retired, not the Skill.
 
 `to-spec` is a step in the main build chain, but only on the multi-session branch of it:
@@ -112,4 +123,4 @@ the `to-tickets` persona and shell wrapper are retired, not the Skill.
 grill-with-docs → to-spec → to-tickets → implement → code-review → retro
 ```
 
-Upstream, [grill-with-docs](./grill-with-docs.md) makes the decisions that this skill only records, and a finished [wayfinder](./wayfinder.md) map joins the chain here. Downstream, [to-tickets](./to-tickets.md) cuts the spec into tracer-bullet tickets for [implement](./implement.md) to build. When you're unsure which skill or flow fits, [next](./next.md) routes you.
+Upstream, [grill-with-docs](./grill-with-docs.md) makes the decisions that this skill only records, and a finished [wayfinder](./wayfinder.md) map joins the chain here. Downstream, [to-tickets](./to-tickets.md) cuts the spec into tracer-bullet tickets for [implement](./implement.md) to build. When you're unsure which skill or flow fits, `/ask` can help.

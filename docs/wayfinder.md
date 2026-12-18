@@ -34,7 +34,18 @@ Greenfield is not a requirement. People use wayfinder routinely on legacy and ha
 
 ## Prerequisites
 
-The map and its tickets live on the repo's issue tracker, so wayfinder needs the tracker setup from [setup-git-loopy-skills](./setup-git-loopy-skills.md). That step writes a "Wayfinding operations" section. The section describes how to express the map, its child tickets, blocking edges, and frontier queries on GitHub, GitLab, or local markdown. Wayfinder finds that doc through the pointer in your `AGENTS.md` or `.github/copilot-instructions.md`, not at a fixed path. With no tracker configured, it falls back to local markdown files.
+The map and its tickets live on the configured tracker.
+[Setup](./setup-git-loopy-skills.md) writes "Wayfinding operations" into
+`docs/agents/issue-tracker.md`: how to store maps, children, blocking edges, and
+frontier queries. Missing configuration stops the skill; it does not silently
+switch to local markdown. Unsupported operations need an approved fallback,
+while API errors are blockers.
+
+Before creating a map, the human approves the destination, question graph,
+ticket types, missing-label creation, and any research dispatch. The completion
+report returns real map/ticket URLs or local paths, the draft-to-published ID
+mapping, blocker-to-dependent edges, and frontier. Partial writes retain their
+IDs for a resumable retry.
 
 The tracker does real work. Its native blocking links show the frontier in the tracker's own UI. On a tracker without native dependency links (a self-hosted Gitea, say), wayfinder infers blockers from the map text. That works, but you must supervise it more closely.
 
@@ -103,15 +114,20 @@ It is this skill. Upstream's v1.1 renamed it to `wayfinder`; this repo has only 
 - The destination is written down and agreed before a single ticket exists.
 - Every open ticket reads as a question. Any ticket that reads "build the X" is either mis-typed or belongs downstream of the map.
 - You can look at your tracker and see which tickets are takeable without opening the map, because native blocking shows the frontier.
-- A session resolves one ticket, posts the answer as a resolution comment, closes it, and adds one line to the map's *Decisions so far*. Then it posts its progress comment on the map and ends by calling `next`, unless it has just handed a finished map to `to-spec`.
+- A session resolves one ticket, posts the answer as a resolution comment, closes it, and adds one line to the map's *Decisions so far*. It records progress on the map and reports its frontier, or hands a finished specification map to `to-spec`.
 - **Not yet specified** shrinks over time. When fog graduates into a ticket, it leaves that section and does not appear in both places.
 - When the opening breadth-first grill finds no fog at all, the skill stops and tells you the effort is small enough to skip the map.
 - The session that finishes the map closes it and never opens a pull request. When something is left to specify or build, it normally points you toward a spec.
 
 ## Where it fits
 
+After recording the selected ticket, report the remaining frontier and stop.
+When the specification destination is ready, recommend that the human invoke
+[to-spec](./to-spec.md) with the durable map, rather than automatically starting
+another ticket or a build.
+
 `wayfinder` is a **situational on-ramp**, not the default starting point. Most work still starts on the grill-led idea → ship chain. You use wayfinder when the idea is too big to hold in one session. It normally rejoins that chain at [to-spec](./to-spec.md) whenever something is left to build, because a cleared map hands off and does not build.
 
-Most of the work happens in other skills that wayfinder schedules. [grilling](./grilling.md) and [domain-modeling](./domain-modeling.md) resolve the default ticket type, [prototype](./prototype.md) resolves the tickets that talk cannot settle, and [research](./research.md) runs as a subagent so its reading stays out of your session. This repo's [handoff](./handoff.md) is a background launcher for `/next` recommendations, not upstream's document-writing handoff, so it does not bridge work into or out of a map. For anything else, [next](./next.md) routes over the whole set.
+Most of the work happens in other skills. [grilling](./grilling.md) and [domain-modeling](./domain-modeling.md) resolve the default ticket type, [prototype](./prototype.md) resolves the tickets that talk cannot settle, and [research](./research.md) runs as a subagent. Use [handoff](./handoff.md) if you need to carry the decision context to another workspace.
 
-Here, wayfinder adds two steps to upstream's skill. After charting the map or resolving a ticket, once the change exists on the tracker, it posts one short comment on the map saying what the session changed and what the map still needs (*Record progress on the map*). And it decides when the map is done (*Reaching the destination*). Until no decision ticket is open and no fog remains, each session keeps working the frontier and ends by calling [next](./next.md). Then the session closes the map with a summary comment. A spec destination goes to [to-spec](./to-spec.md), and a decision destination has already arrived. An in-place change or a proof of concept still has to be built, so the session ends with `next`, which routes the build, normally to [to-spec](./to-spec.md) unless the effort proved small.
+After charting or resolving a ticket, Wayfinder records what changed and what remains. A later session works the new frontier. Once no decision ticket is open and no fog remains, close the map with a summary comment. A specification destination goes to [to-spec](./to-spec.md); a decision destination is complete. For a remaining build, invoke [to-spec](./to-spec.md) or, for a small agreed change, [implement](./implement.md).

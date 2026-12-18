@@ -13,10 +13,5 @@
   ],
   "skills/microsoft-foundry/models/deploy-model/preset/SKILL.md": [
     "skills/microsoft-foundry/quota/quota.md"
-  ],
-  "skills/next/SKILL.md": [
-    "docs/adr/0008-a-route-is-confirmed-not-assumed.md",
-    "docs/adr/0009-a-route-is-owed-to-the-session-that-launched-the-run.md",
-    "scripts/review-clean-record.py"
   ]
 }

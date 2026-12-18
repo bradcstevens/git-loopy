@@ -85,6 +85,6 @@ More than for most skills. Grilling depends on the [model](https://www.aihero.de
 
 Portability is the only difference from [grill-with-docs](./grill-with-docs.md). That skill runs the same interview, but reads a codebase to align against and records what it learns as `GLOSSARY.md` and ADRs. Both use the [grilling](./grilling.md) skill underneath. `grill-me` is the user-invoked entry point that keeps no state.
 
-If what you grilled does turn out to be software, you can hand the same conversation to [to-spec](./to-spec.md) and carry on into the build flow (an option, not the point of the skill). When you're unsure which flow fits, [next](./next.md) routes you.
+If what you grilled does turn out to be software, you can hand the same conversation to [to-spec](./to-spec.md) and carry on into the build flow (an option, not the point of the skill). When you're unsure which flow fits, [/ask](../skills/ask/SKILL.md) can help.
 
-The nested `grilling` session returns here rather than routing on its own. Only a direct, standalone `/grilling` session calls `next` at the conclusion; `/grill-me` leaves the choice of what follows with you.
+The nested `grilling` session returns here. You choose what follows.

@@ -14,6 +14,15 @@ relative to the repository root and resolve their tools through `PATH`.
 | Skill validation and script suites | `scripts/validate-skills.sh` | Any change under `skills/`, `profiles/`, `docs/`, `scripts/`, `.github/agents/` or `.github/hooks/`, or edits `.gitignore` |
 | README skill index | `node scripts/build-readme.mjs --check` | Any change that adds, removes, renames or re-describes a skill, changes its invocation mode, adds or removes `docs/<skill>.md`, or edits `scripts/build-readme.mjs`, `scripts/lint-skills.rb`, `.gitignore` or `README.md` |
 
+Skill lint and the README index use Ruby's bundled Psych parser. Neither gate
+installs packages. Lint validates YAML, Copilot headers and packaged local links;
+`scripts/test-lint-skills.py` exercises both CLIs in disposable local repositories.
+Metadata values are strings, with one compatibility extension: the upstream
+`metadata.credits` attribution record can map strings to strings. Preserve that
+record in pinned skills. `scripts/skill-link-exceptions.json` lists exact,
+repository-relative targets for intentional cross-skill links. Projected headers
+may use `effort: null` for no effort control; `model: auto` may omit `context`.
+
 Hook suites must invoke the resolver from a throwaway fixture repository, not this
 checkout. The invocation logger uses the process working directory to find the
 primary checkout's `.git-loopy/hook-invocations.jsonl`; a fixture payload's `cwd`
@@ -39,10 +48,17 @@ context: 1M
 These values are generated, so do not hand-tune them. `skills/model-scorecard/profiles.json`
 maps each skill to the role whose work it is, `/model-scorecard` scores that role and fits
 the context to the skill's measured runs (`references/skill-headers.json`), and its build
-automatically runs `skills/set-task-models/sync_skill_headers.py --write` to update the
-headers and `.github/agents/<skill>.agent.md`. `/set-task-models` uses that same projection
+automatically runs `skills/model-scorecard/scripts/sync_skill_headers.py --write` to update the
+headers and `.github/agents/<skill>.agent.md`. `/model-routing` uses that same projection
 with its decision map. A new skill needs a `skills` entry in `profiles.json`, a header and
 a generated same-named agent. Run the projection rather than hand-tuning them.
+
+The public model family is `model-roster`, `model-scorecard` and `model-routing`.
+The scorecard owns inventory and projection helpers; routing owns the decision
+guard, current-role guide and optional reviewer. Standalone installs use bundled
+copies, not sibling-skill imports. After changing shared resources, run
+`python3 scripts/sync-model-inventory.py --write`; validation checks for drift.
+Do not restore retired skills or helper owners as dependencies.
 
 Explicit user selections can be recorded in `references/skill-headers.json` with
 `selection_source: "user"` and a supported `tier`, then projected normally.
@@ -57,6 +73,14 @@ Agent `model` and `reasoning-effort` are runtime fields. Context is advisory met
 not an agent runtime setting: each agent includes an exact CLI launch command applying
 all three settings. Preserve hand-written agent instructions outside the generated
 `model-scorecard` block. The `*-agent` chain carriers remain independently managed.
+
+## Positional parameters in `SKILL.md`
+
+Before an agent reads a `SKILL.md`, the skill loader replaces `$0`, `$1`, ... with the
+words typed after the slash command, or with nothing when there are none, and
+`$ARGUMENTS` with all of them. Shell in a `SKILL.md` must therefore write a positional
+parameter braced, as `"${1}"`, which the loader leaves alone, or live in a bundled
+script the skill copies. `scripts/validate-skills.sh` rejects an unbraced `$1`.
 
 ## Agent skills
 

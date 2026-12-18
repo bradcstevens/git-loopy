@@ -11,7 +11,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-COMMAND = ROOT / "skills/next/scripts/target-holders.py"
+COMMAND = ROOT / "skills/setup-git-loopy-skills/scripts/target-holders.py"
 
 
 class TargetHolderTests(unittest.TestCase):

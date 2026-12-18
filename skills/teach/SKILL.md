@@ -1,7 +1,7 @@
 ---
 name: teach
 description: Teach the user a new skill or concept, within this workspace.
-model: gpt-6-astra
+model: gpt-6.2-sol
 effort: low
 context: 272K
 disable-model-invocation: true

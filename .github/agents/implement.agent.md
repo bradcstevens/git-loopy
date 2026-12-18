@@ -1,11 +1,11 @@
 ---
 name: implement
 description: Run the /implement skill.
-model: gpt-6.1-terra
-reasoning-effort: low
+model: gemini-4-hydrogen
+reasoning-effort: high
 disable-model-invocation: true
 metadata:
-  scorecard-context: "272K"
+  scorecard-context: "983K"
   scorecard-context-tier: "default"
 ---
 
@@ -16,7 +16,7 @@ If the skill is not installed, read and follow [SKILL.md](../../skills/implement
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent implement --model gpt-6.1-terra --reasoning-effort low --context default -i 'Invoke the /implement skill.'
+copilot --agent implement --model gemini-4-hydrogen --reasoning-effort high --context default -i 'Invoke the /implement skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

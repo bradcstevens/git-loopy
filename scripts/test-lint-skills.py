@@ -16,7 +16,7 @@ HEADER = "model: gpt-6.1-sol\neffort: low\ncontext: 272K\n"
 
 class SkillLintTest(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
+        temporary = tempfile.TemporaryDirectory(dir=SCRIPTS.parent)
         self.addCleanup(temporary.cleanup)
         self.repo = Path(temporary.name) / "repo"
         self.repo.mkdir()
@@ -87,6 +87,46 @@ class SkillLintTest(unittest.TestCase):
             self.assertIn(f"skills/wrong-folder/SKILL.md:{line}: error [{rule}]", result.stderr)
         self.assertIn("skills/name-mismatch/SKILL.md:2: error [spec/name]", result.stderr)
         self.assertNotIn("copilot/context", result.stderr)
+
+    def test_upstream_attribution_metadata_is_preserved_and_validated(self):
+        skill = self.skill(
+            "pr", fields="metadata:\n  credits:\n    author: Dex Horthy\n"
+            "    skill: show-me\n    organisation: Humanlayer\n"
+            "    url: https://example.test/credits\n",
+        )
+        result = self.lint()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        skill.write_text(
+            skill.read_text(encoding="utf-8").replace(
+                "author: Dex Horthy", "author: [not, a, string]",
+            ), encoding="utf-8",
+        )
+        result = self.lint()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("[spec/metadata]", result.stderr)
+
+    def test_projected_header_variants_preserve_missing_field_checks(self):
+        skill = self.skill("projected")
+        original = skill.read_text(encoding="utf-8")
+        for header in (
+            "model: auto\neffort: low\n",
+            "model: gpt-6.1-sol\neffort: null\ncontext: 1M\n",
+            "model: auto\neffort: null\n",
+        ):
+            with self.subTest(header=header):
+                skill.write_text(original.replace(HEADER, header), encoding="utf-8")
+                result = self.lint()
+                self.assertEqual(result.returncode, 0, result.stderr)
+        for header, rule in (
+            ("model: auto\n", "effort"),
+            ("model: gpt-6.1-sol\neffort: low\n", "context"),
+            ("model: auto\neffort: low\ncontext: null\n", "context"),
+        ):
+            with self.subTest(header=header):
+                skill.write_text(original.replace(HEADER, header), encoding="utf-8")
+                result = self.lint()
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"[copilot/{rule}]", result.stderr)
 
     def test_local_links_and_images_not_examples_or_remote_urls(self):
         self.skill(
@@ -177,6 +217,8 @@ class SkillLintTest(unittest.TestCase):
             fields="disable-model-invocation: true\n",
         )
         self.skill("bundle/nested")
+        self.write(".gitignore", "skills/private/\n")
+        self.write("skills/private/SKILL.md", "not a skill")
         self.write("README.md", "<!-- skills:start -->\n<!-- skills:end -->\n")
         scripts = self.repo / "scripts"
         scripts.mkdir()
@@ -188,6 +230,7 @@ class SkillLintTest(unittest.TestCase):
         readme = (self.repo / "README.md").read_text(encoding="utf-8")
         self.assertIn("| top | `/top` | Finds the next useful task. |", readme)
         self.assertNotIn("| nested |", readme)
+        self.assertNotIn("| private |", readme)
         subprocess.run([*command, "--check"], check=True, capture_output=True, text=True)
 
 

@@ -1,9 +1,9 @@
 ---
 name: git-workflow-and-versioning
-description: Structures git workflow practices. Use when making any code change. Use when committing, branching, resolving conflicts, splitting uncommitted work in a messy working tree into clean atomic commits, opening or reviewing a pull request (PR), pushing to a remote, or when you need to organize work across multiple parallel streams. Use when cutting a release, choosing a semantic version bump, tagging, or writing a changelog. Use when asked to write a commit message or a changelog entry for a change, or to split a change into commits, even when the diff is pasted inline and the message seems easy to write from it.
-model: gpt-6.1-sol
-effort: low
-context: 272K
+description: Git workflow for code changes, branches, atomic commits, conflict resolution, parallel worktrees, pull requests, pushes, and versioning. Use for commit messages and changelog entries too.
+model: claude-sonnet-5.5
+effort: medium
+context: 200K
 ---
 
 # Git Workflow and Versioning
@@ -113,7 +113,8 @@ git commit -m "refactor validation and add phone number field"
 
 ### 5. Size Your Changes
 
-Target ~100 lines per commit/PR. Changes over ~1000 lines should be split. See the splitting strategies in `code-review-and-quality` for how to break down large changes.
+Target ~100 lines per commit/PR. Split changes over ~1000 lines along independently testable behaviors.
+Use `/code-review` when you need a review against a known base and an originating requirement.
 
 ```
 ~100 lines  → Easy to review, easy to revert
@@ -173,7 +174,7 @@ git worktree remove ../project-feature-a
 Benefits:
 - Multiple agents can work on different features simultaneously
 - No branch switching needed (each directory has its own branch)
-- If one experiment fails, delete the worktree — nothing is lost
+- A failed experiment stays isolated. Inspect its changes before removing the worktree.
 - Changes are isolated until explicitly merged
 
 ## The Save Point Pattern
@@ -183,16 +184,17 @@ Agent starts work
     │
     ├── Makes a change
     │   ├── Test passes? → Commit → Continue
-    │   └── Test fails? → Revert to last commit → Investigate
+    │   └── Test fails? → Inspect the uncommitted diff → Investigate
     │
     ├── Makes another change
     │   ├── Test passes? → Commit → Continue
-    │   └── Test fails? → Revert to last commit → Investigate
+    │   └── Test fails? → Inspect the uncommitted diff → Investigate
     │
     └── Feature complete → All commits form a clean history
 ```
 
-This pattern means you never lose more than one increment of work. If an agent goes off the rails, `git reset --hard HEAD` takes you back to the last successful state.
+Compare with the last save point before undoing an increment. Preserve edits outside that
+increment, and get approval before discarding any uncommitted user changes.
 
 ## Change Summaries
 
@@ -226,18 +228,10 @@ git diff --staged
 
 # 2. Ensure no secrets (lists matching file names only — any output means review them)
 git diff --staged -i -G'password|secret|api_key|token' --name-only
-
-# 3. Run tests
-npm test
-
-# 4. Run linting
-npm run lint
-
-# 5. Run type checking
-npx tsc --noEmit
 ```
 
-Automate this with git hooks:
+Run the repository's documented tests, linters, and type checks that cover the staged change.
+Use the project's existing hook tooling. For example, in a Node project using lint-staged:
 
 ```json
 // package.json (using lint-staged + husky)
@@ -289,7 +283,9 @@ For anything with consumers, version `MAJOR.MINOR.PATCH` and let the number carr
   PATCH  bug fix, backward-compatible — safe to upgrade
 ```
 
-The number is a promise, so make the code match it. A "patch" that changes behavior consumers relied on is a major change wearing a disguise (Hyrum's Law — see the `api-and-interface-design` skill). When unsure whether a change is breaking, assume it is; a surprise major is far cheaper than a broken consumer.
+The number is a promise, so make the code match it. Consider behavior consumers rely on, not just
+declared interfaces. When unsure whether a change is breaking, check those consumers before
+calling it a patch.
 
 ### Tag the release, and let the tag be the source of truth
 
@@ -316,7 +312,9 @@ A changelog is not `git log`. It's the curated, consumer-facing answer to "what 
 - `GET /v1/tasks/all` — use the paginated `GET /v1/tasks` (removal in 2.0)
 ```
 
-Write the entry in the same change that makes the change, while the impact is fresh — not reconstructed from commit archaeology at release time. Breaking changes get a migration note and a deprecation window (follow the `deprecation-and-migration` skill); shipping the actual release is the `shipping-and-launch` skill's job — this section is the versioning contract that feeds it.
+Write the entry with the change while the impact is fresh. Breaking changes get a migration
+note and a deprecation window. Use the target repository's documented release process
+to publish.
 
 ## Common Rationalizations
 
