@@ -23,6 +23,13 @@ start, or require the other harness.
 
 ## Identity and reuse
 
+The installed CLI reader uses the read-only stdio JSON-RPC subset for protocols
+3 and 4. It checks `connect` (legacy `ping` only for method-not-found) against
+`status.get` before using `auth.getStatus` and `models.list`. The prepared SDK
+keeps its own handshake and protocol checks for the pinned runtime. A mismatch
+never switches executables. Reuse and saved-decision preflight check the same
+readers; recapture older observations without protocol evidence.
+
 `copilot-cli` resolves `copilot` on `PATH` and checks its `--version`.
 `sdk` uses the installed SDK's `CLI_VERSION` and its complete cached runtime.
 On SDKs with a hostless bundle, it selects `copilot-runtime` directly. The
@@ -70,6 +77,7 @@ Each observation contains:
 | `harness` | `copilot-cli` or `sdk`, never interchangeable |
 | `sdk_version` | Prepared SDK package version (`sdk` observations only) |
 | `captured_at` | Timezone-qualified UTC observation time |
+| `protocol_version` | Runtime protocol verified by the selected reader |
 | `cli_identity` | Resolved executable path and SHA-256 digest |
 | `cli_version` | Connected runtime version verified against the selected harness |
 | `account` | Authenticated flag and SHA-256 fingerprint of host, case-normalized login and authentication type |
@@ -83,10 +91,13 @@ Each model contains `id`, `name`, `policy`, `eligible`, `fixed_choice`,
 `context_tiers`, and `tier_prompt_caps`. The existing scorecard fields
 `default_cap` and `long_cap` remain available.
 
-- Policy must explicitly be `enabled`, `unconfigured`, or `disabled`.
-  Disabled models are ineligible. Only eligible fixed choices are selectable.
-  This completeness gate applies to the default `--purpose routing`. The raw
-  contract treats any state other than `disabled` as eligible, like git-loopy.
+- Only explicit `policy.state` values `enabled` and `unconfigured` establish
+  routing eligibility for this authenticated harness and account. `disabled`
+  is a denial. A missing, malformed or unrecognized state is not a denial or
+  a grant: retain the raw row and private `policy_issue`, but exclude it from
+  selection. Research lists these IDs and reasons privately by harness.
+  If no verified fixed choice remains, check entitlement and recapture.
+  Roster reporting interprets the raw rows separately, not as routing grants.
 - `auto` and rows marked by the listing as aliases, routers or
   compatibility-only are not fixed choices. The helper does not synthesize
   aliases or load saved compatibility rows from a catalog.

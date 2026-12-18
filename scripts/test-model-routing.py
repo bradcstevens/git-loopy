@@ -56,9 +56,6 @@ class RefreshCommand(unittest.TestCase):
         self.runtime.write_text(f"#!/bin/sh\necho '{json.dumps({'sessions': sessions})}'\n")
         self.runtime.chmod(0o755)
         capture = r.capture
-        capture.cli.write_text(
-            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'Copilot CLI 1.2.3'; else\n"
-            "echo '{\"explore\":{\"model\":\"alpha-1\",\"contextTier\":\"default\"}}'; fi\n")
         builtins = r.root / "builtins.json"
         builtins.write_text(json.dumps({
             "harness": "copilot-cli", "cli_version": "1.2.3", "names": ["explore"],
@@ -931,10 +928,47 @@ class RoutingCommand(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.data["observations"] = json.loads(self.capture.output.read_text())["observations"]
 
+    def installed_roles(self, names):
+        path = self.root / "copilot-cli-builtins.json"
+        record = json.loads(path.read_text())
+        path.write_text(json.dumps({**record, "names": sorted(names)}))
+        for role in set(self.data["copilot"]) - names:
+            del self.data["copilot"][role]
+            for key in ("constraints", "current"):
+                del self.data[key]["copilot:" + role]
+        self.recapture()
+
+    def test_real_catalog_uses_only_installed_roles_with_or_without_task(self):
+        profiles = ROOT / "skills/model-scorecard/profiles.json"
+        shutil.copy2(profiles, self.catalog / "skills/model-scorecard/profiles.json")
+        names = {"explore", "general-purpose", "rubber-duck", "code-review", "research", "security-review"}
+        for installed in (names | {"task"}, names):
+            with self.subTest(installed=installed):
+                self.run = self.private / str(len(installed))
+                self.installed_roles(installed)
+                result = self.research()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                saved = json.loads((self.run / "decision.json").read_text())
+                self.assertEqual(set(saved["copilot"]), installed)
+                self.assertEqual(set(saved["git_loopy"]), decisions.guard.TASK_TYPES)
+                self.assertEqual(set(saved["catalog_bindings"]), set(json.loads(profiles.read_text())["skills"]))
+                self.assertTrue({"ask", "capacity", "ghcp-handoff", "model-scorecard", "playwright-cli"}
+                                <= saved["catalog_bindings"].keys())
+
     def test_standalone_research_without_reviewer_records_new_builtin_and_changes_nothing(self):
+        for harness, name in (("copilot-cli", "installed-only"), ("sdk", "pinned-only")):
+            self.capture.responses[harness]["models"].append(self.capture.model(name))
+            self.data["coverage_gaps"][name] = "Not independently evaluated."
+        self.recapture()
+        counts = self.capture.capture_counts()
         result = self.research()
         self.assertEqual(result.returncode, 0, result.stderr)
         saved = json.loads((self.run / "decision.json").read_text())
+        self.assertEqual(self.capture.capture_counts(), counts)
+        for harness, name in (("copilot-cli", "installed-only"), ("sdk", "pinned-only")):
+            listing = saved["observations"][harness]
+            self.assertEqual({row["id"] for row in listing["models"]}, {"fixture-model", name})
+            self.assertEqual(listing["raw_models"], self.capture.responses[harness]["models"])
         self.assertEqual(saved["review"]["status"], "not-requested")
         self.assertEqual(saved["target_scope"], "full")
         self.assertEqual(saved["copilot"]["new-shipped-agent"], "shared")
@@ -959,6 +993,38 @@ class RoutingCommand(unittest.TestCase):
         self.assertIn("git_loopy:implementation", result.stderr)
         self.assertEqual(json.loads((self.run / "decision.json").read_text())["status"], "blocked")
         self.assertEqual(self.snapshot(), self.before)
+
+    def test_partial_policy_is_private_and_never_borrowed_from_the_other_harness(self):
+        models = self.capture.responses["copilot-cli"]["models"]
+        models[0]["policy"] = {"state": "unconfigured"}
+        missing = self.capture.model("unknown-1")
+        del missing["policy"]
+        models.extend([missing, self.capture.model("unknown-2", policy="enabled"),
+                       self.capture.model("unknown-3", policy={"state": "future"}),
+                       self.capture.model("denied", policy={"state": "disabled"})])
+        self.recapture()
+        result = self.research()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        saved = json.loads((self.run / "decision.json").read_text())
+        observation = saved["observations"]["copilot-cli"]
+        self.assertEqual(observation["raw_models"], models)
+        self.assertEqual([m["id"] for m in observation["models"] if m["selectable"]], ["fixture-model"])
+        report = (self.run / "findings.md").read_text()
+        for model, reason in (("unknown-1", "missing"), ("unknown-2", "malformed"), ("unknown-3", "unrecognized")):
+            self.assertIn(f"copilot-cli: {model}: {reason}", report)
+            self.assertNotIn(model, result.stdout + result.stderr)
+        reused = self.capture.run_inventory("--reuse", str(self.capture.output))
+        self.assertEqual(reused.returncode, 0, reused.stderr)
+        self.assertEqual(self.capture.capture_counts(), {"copilot-cli": 2, "sdk": 2})
+        models[0].pop("policy")
+        models.append(self.capture.model("other"))
+        self.data["coverage_gaps"]["other"] = "No benchmark."
+        self.run = self.private / "blocked"
+        self.recapture()
+        result = self.research()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("no common choice", result.stderr)
+        self.assertIn("refresh capabilities", result.stderr)
 
     def test_selected_tier_must_fit_recorded_working_set(self):
         self.data["constraints"]["copilot:task"]["need_tokens"] = 210000

@@ -114,10 +114,13 @@ def _benchmark(row: dict, name: str) -> float | None:
     return (row.get("scores") or {}).get(_SCORE_KEYS[name]) if value is None else value
 
 
+def selectable(model: dict) -> bool:
+    return model.get("policy") in ("enabled", "unconfigured") and model.get("selectable", True)
+
+
 def build_candidates(rows: list[dict], listing: dict) -> list[dict]:
     """Leaderboard variants the harness can select, one per (model id, effort)."""
-    models = {model["id"]: model for model in listing["models"]
-              if model.get("policy") != "disabled" and model.get("selectable", True)}
+    models = {model["id"]: model for model in listing["models"] if selectable(model)}
     chosen: dict[tuple[str, str | None], dict] = {}
     for row in rows:
         if row.get("deprecated") or row.get("intelligenceIndex") is None:
@@ -328,13 +331,15 @@ def vendor_of(model_id: str | None, pools: list[list[dict]]) -> str | None:
     return _PREFIX_VENDORS.get(model_id.split("-")[0])
 
 
-def validate_constraints(constraints: dict, profiles: dict) -> None:
+def validate_constraints(constraints: dict, profiles: dict, *, before_inventory=False) -> None:
     observed = datetime.fromisoformat(constraints["captured_at"])
     age = (datetime.now(timezone.utc) - observed).total_seconds()
     if (constraints["schema_version"] != 1 or not constraints["source"].strip()
             or not 0 <= age <= 86400):
         raise ValueError("record dated runtime access/escalation constraints within 24 hours")
     for role_id in profiles["roles"]:
+        if before_inventory and role_id == "copilot:task" and role_id not in constraints["roles"]:
+            continue
         allowed = constraints["roles"][role_id]["allowed"]
         if not isinstance(allowed, list) or not all(
             set(choice) == {"model", "effort", "context"}
@@ -418,8 +423,7 @@ def recommend_skills(profiles: dict, picks: dict, working_sets: dict, listing: d
     the fit rule whatever its role's context policy.
     """
     ratio = (working_sets.get("compaction") or {}).get("ratio")
-    models = {model["id"]: model for model in listing["models"]
-              if model.get("policy") != "disabled" and model.get("selectable", True)}
+    models = {model["id"]: model for model in listing["models"] if selectable(model)}
     measured = working_sets.get("skills") or {}
     headers = {}
     for name, role_id in profiles.get("skills", {}).items():
@@ -485,8 +489,7 @@ def headers_document(skills: dict, listing: dict, meta: dict) -> dict:
         "compaction_ratio": meta["ratio"],
         "models": {
             model["id"]: {key: model[key] for key in ("efforts", "default_cap", "long_cap")}
-            for model in listing["models"]
-            if model.get("policy") != "disabled" and model.get("selectable", True)
+            for model in listing["models"] if selectable(model)
         },
         "skills": {
             name: {key: entry[key] for key in ("role", "model", "effort", "context", "tier", "need", "need_source")}
@@ -746,7 +749,7 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
 
 def coverage(listings: list[dict], pools: list[list[dict]], rows: list[dict]) -> dict:
     scored = {candidate["id"] for pool in pools for candidate in pool}
-    listed = {model["id"] for listing in listings for model in listing["models"]}
+    listed = {model["id"] for listing in listings for model in listing["models"] if selectable(model)}
     retired = set()
     for row in rows:
         parsed = parse_variant(row.get("shortName") or "")
@@ -818,6 +821,12 @@ def main() -> int:
         print(f"inventory not verified: {error}; recapture the required harness", file=sys.stderr)
         return 2
     working_sets = load("working-sets.json")
+    installed = listings["copilot-cli"]
+    if installed["builtin_discovery"]["status"] == "recorded" and "task" not in installed["builtin_agents"]:
+        profiles["roles"].pop("copilot:task", None)
+        for entry in profiles["sdlc"]:
+            if entry["role"] == "copilot:task":
+                entry["role"] = "copilot:general-purpose"
     try:
         constraints = load("role-constraints.json")
         validate_constraints(constraints, profiles)

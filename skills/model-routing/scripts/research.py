@@ -81,15 +81,16 @@ def prepare(data, source, catalog, now):
         decision["catalog_bindings"] = {}
         if decision["target_scope"] == "full":
             role_map = read(catalog / "skills/model-scorecard/profiles.json")["skills"]
+            decision["catalog_roles"] = role_map
             cli_models = {row["id"]: row for row in installed["models"]}
             for name, role in role_map.items():
-                namespace, role_name = role.replace("git-loopy:", "git_loopy:").split(":", 1)
+                namespace, _, role_name = role.replace("git-loopy:", "git_loopy:").partition(":")
                 require(namespace in {"copilot", "git_loopy"} and role_name in decision[namespace],
                         f"catalog skill {name}: unresolved role {role}; refresh role bindings")
                 binding = decision[namespace][role_name]
                 profile = decision["profiles"][binding]
                 model = cli_models.get(profile["model"])
-                require(model is not None and model["selectable"] and (
+                require(model is not None and model["selectable"] and profile["context"] in model["context_tiers"] and (
                     profile["effort"] in model["efforts"] if model["efforts"]
                     else profile["effort"] is None
                 ), f"catalog skill {name}: profile is not selectable in the installed CLI; "
@@ -120,6 +121,11 @@ def report(decision):
             profile = decision["profiles"][binding]
             lines.append(f"| {key} | {triple(decision['current'][key])} | {triple(profile)} | "
                          f"{profile['confidence']} | {cell(profile['rationale'])} |")
+    unresolved = [f"- {harness}: {model['id']}: {model['policy_issue']}"
+                  for harness, observation in decision["observations"].items()
+                  for model in observation["models"] if model.get("policy_issue")]
+    if unresolved:
+        lines.extend(["", "## Unverified policy (excluded)", *unresolved])
     lines.extend(["", "## Coverage gaps"])
     lines.extend(f"- {cell(model)}: {cell(gap)}" for model, gap in sorted(decision["coverage_gaps"].items()))
     if not decision["coverage_gaps"]:

@@ -69,7 +69,7 @@ def observation(harness, models, version="1.2.3"):
                            "context_tiers": list(caps), "tier_prompt_caps": caps,
                            "eligible": model["policy"] != "disabled",
                            "selectable": model["policy"] != "disabled" and fixed, "fixed_choice": fixed})
-    return {"schema_version": 1, "harness": harness, "cli_version": version,
+    return {"schema_version": 1, "harness": harness, "cli_version": version, "protocol_version": 3,
             "source": "authenticated models.list", "captured_at": datetime.now(timezone.utc).isoformat(),
             "cli_identity": {"path": f"/recorded/{harness}", "sha256": "a" * 64},
             "account": {"authenticated": True, "fingerprint": "b" * 64},
@@ -114,8 +114,10 @@ class InventoryCommand(unittest.TestCase):
         self.bin.mkdir()
         self.cli = self.bin / "copilot"
         self.pinned = self.bin / "pinned"
-        for path, version in ((self.cli, "1.2.3"), (self.pinned, "4.5.6")):
-            path.write_text(f"#!/bin/sh\nprintf 'Copilot CLI {version}\\n'\n")
+        self.pinned.write_text("#!/bin/sh\nprintf 'Copilot CLI 4.5.6\\n'\n")
+        fixture = REPO / "scripts/fixtures/model-inventory-cli.py"
+        self.cli.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{fixture}" "$@"\n')
+        for path in (self.cli, self.pinned):
             path.chmod(0o755)
         package = self.root / "copilot"
         package.mkdir()
@@ -143,6 +145,8 @@ class CopilotClient:
         self.path = connection.path if connection else os.environ.get('COPILOT_CLI_PATH')
     async def __aenter__(self):
         self.harness = 'sdk' if self.path == os.environ.get('FIXTURE_PINNED') else 'copilot-cli'
+        if self.record('connect')['protocol'] != 3:
+            raise RuntimeError('SDK protocol version mismatch: credential-canary')
         self.rpc = SimpleNamespace(_client=self)
         return self
     async def __aexit__(self, *args):
@@ -155,7 +159,8 @@ class CopilotClient:
     async def get_auth_status(self):
         return SimpleNamespace(**self.record('auth.getStatus')['auth'])
     async def get_status(self):
-        return SimpleNamespace(version=self.record('status.get')['version'])
+        data = self.record('status.get')
+        return SimpleNamespace(version=data['version'], protocol_version=data['protocol'])
     async def request(self, method, params):
         data = self.record(method)
         if data.get('failure') == method:
@@ -166,6 +171,7 @@ class CopilotClient:
         self.responses = {
             harness: {
                 "version": version,
+                "protocol": 4 if harness == "copilot-cli" else 3,
                 "auth": {"isAuthenticated": True, "host": "https://github.example.test",
                          "login": "fixture-user", "authType": "token",
                          "statusMessage": "credential-canary must never be printed"},
@@ -299,6 +305,21 @@ def _runtime_bundle_is_complete(folder, name):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.capture_counts(), {"copilot-cli": 1, "sdk": 1})
 
+    def test_installed_protocol_is_checked_independently_on_capture_and_reuse(self):
+        for protocol, legacy in ((4, False), (3, False), (3, True)):
+            with self.subTest(protocol=protocol, legacy=legacy):
+                self.responses["copilot-cli"].update(protocol=protocol, legacy=legacy)
+                self.calls.unlink(missing_ok=True)
+                result = self.run_inventory()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                saved = json.loads(self.output.read_text())["observations"]
+                self.assertEqual(saved["copilot-cli"]["protocol_version"], protocol)
+                self.assertEqual(saved["sdk"]["protocol_version"], 3)
+                result = self.run_inventory("--reuse", str(self.output))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.capture_counts(), {"copilot-cli": 1, "sdk": 1})
+                self.assertEqual(json.loads(self.output.read_text())["observations"], saved)
+
     def test_unsupported_builtin_rpc_cannot_block_pinned_model_capture(self):
         self.responses["sdk"]["failure"] = "agents.getBuiltins"
         result = self.run_inventory(harness="sdk")
@@ -368,7 +389,8 @@ def _runtime_bundle_is_complete(folder, name):
                 if case == "account":
                     self.responses["copilot-cli"]["auth"]["login"] = "different-user"
                 elif case == "version":
-                    self.cli.write_text("#!/bin/sh\nprintf 'Copilot CLI 1.2.4\\n'\n")
+                    self.cli.write_text(baseline_cli.replace("#!/bin/sh\n", "#!/bin/sh\n"
+                                        "if [ \"$1\" = --version ]; then echo 1.2.4; exit; fi\n"))
                     self.responses["copilot-cli"]["version"] = "1.2.4"
                 elif case == "identity":
                     observation["cli_identity"]["sha256"] = "different-binary"
@@ -595,6 +617,33 @@ class BuildCommand(unittest.TestCase):
         )
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
 
+    def test_recorded_six_agent_scorecard_needs_no_task_permission_or_override(self):
+        path = self.recorded / "models-copilot.json"
+        data = json.loads(path.read_text())
+        data["builtin_agents"] = ["code-review", "explore", "general-purpose", "research",
+                                  "rubber-duck", "security-review"]
+        data["builtin_discovery"] = {"status": "recorded", "source": "Installed picker",
+                                     "harness": "copilot-cli", "cli_version": data["cli_version"],
+                                     "cli_sha256": data["cli_identity"]["sha256"]}
+        path.write_text(json.dumps(data))
+        constraints = self.recorded / "role-constraints.json"
+        policy = json.loads(constraints.read_text())
+        del policy["roles"]["copilot:task"]
+        constraints.write_text(json.dumps(policy))
+        (self.skill / "profiles.json").write_text(json.dumps(PROFILES))
+        self.plan.unlink()
+        for name in PROFILES["skills"]:
+            skill = self.repo / f"skills/{name}/SKILL.md"
+            skill.parent.mkdir(exist_ok=True)
+            skill.write_text(f"---\nname: {name}\ndescription: Example.\n---\n")
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = (self.skill / "references/scorecard.md").read_text()
+        self.assertNotIn("copilot:task", report)
+        self.assertIn("Build, test and CI runs", report)
+        picks = json.loads((self.skill / "references/skill-headers.json").read_text())
+        self.assertEqual({key: row["role"] for key, row in picks["skills"].items()}, PROFILES["skills"])
+
     def test_uncontrolled_effort_is_null_not_advertised_none_through_projection_and_repeat(self):
         leaderboard = json.loads((self.recorded / "leaderboard.json").read_text())
         leaderboard["models"][0]["shortName"] = "Alpha 1"
@@ -776,6 +825,28 @@ class BuildCommand(unittest.TestCase):
         self.assertIn("incumbent ineligible", (self.recorded / "scorecard.md").read_text())
         self.assertEqual(self.build().returncode, 0)
         self.assertIn("model: alpha-1", self.plan.read_text())
+
+    def test_partial_inventory_never_promotes_an_unknown_or_denied_choice(self):
+        source = InventoryCommand()
+        source.setUp()
+        self.addCleanup(source.doCleanups)
+        path = self.skill / "profiles.json"
+        profiles = json.loads(path.read_text())
+        profiles.update(roles={"git-loopy:planning": profiles["roles"]["git-loopy:planning"]}, sdlc=[])
+        path.write_text(json.dumps(profiles))
+        for harness, filename in (("copilot-cli", "models-copilot.json"), ("sdk", "models-git-loopy.json")):
+            source.responses[harness]["models"] = [
+                source.model("alpha-1", policy=None), source.model("beta-2", policy={"state": "unconfigured"}),
+                source.model("delta-4", policy={"state": "disabled"})]
+            result = source.run_inventory(harness=harness)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            shutil.copy2(source.output, self.recorded / filename)
+        result = self.build(main_model="beta-2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = (self.recorded / "scorecard.md").read_text()
+        self.assertNotIn("delta-4", report)
+        self.assertNotIn("alpha-1", report)
+        self.assertIn("model: beta-2", self.plan.read_text())
 
     def test_recorded_role_access_overrules_supported_incumbent_and_speed(self):
         path = self.skill / "profiles.json"
@@ -1477,7 +1548,7 @@ class Scoring(unittest.TestCase):
                 {**row("Gamma 3 (high)", 49), "deprecated": True}, row("Delta 4 (high)", 49)]
         pool = self.pool(rows, [("alpha-1", ["low", "high"], "enabled"), ("beta-2", ["low"], None),
                                 ("gamma-3", ["high"], "enabled"), ("delta-4", ["high"], "disabled")])
-        self.assertEqual(sorted((c["id"], c["effort"]) for c in pool), [("alpha-1", "high"), ("beta-2", "low")])
+        self.assertEqual(sorted((c["id"], c["effort"]) for c in pool), [("alpha-1", "high")])
 
     def test_build_candidates_reads_the_current_dataset_shape(self):
         current = {"shortName": "Alpha 1 (high)", "deprecated": False, "modelCreatorName": "Vendor A",

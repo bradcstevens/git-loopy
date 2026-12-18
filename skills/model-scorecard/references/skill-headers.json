@@ -272,21 +272,21 @@
   },
   "skills": {
     "ask": {
-      "role": "copilot:task",
-      "need": 70000,
-      "need_source": "copilot:task profile estimate",
-      "model": "claude-sonnet-5.5",
-      "effort": "medium",
-      "context": "200K",
+      "role": "copilot:explore",
+      "need": 82000,
+      "need_source": "copilot:explore profile estimate",
+      "model": "gpt-6.2-sol",
+      "effort": "low",
+      "context": "272K",
       "tier": "default"
     },
     "capacity": {
-      "role": "copilot:task",
-      "need": 70000,
-      "need_source": "copilot:task profile estimate",
-      "model": "claude-sonnet-5.5",
+      "role": "copilot:research",
+      "need": 182869,
+      "need_source": "copilot:research p95 of 50 runs",
+      "model": "gpt-6.2-sol",
       "effort": "medium",
-      "context": "200K",
+      "context": "272K",
       "tier": "default"
     },
     "chief-of-staff": {
@@ -353,12 +353,12 @@
       "tier": "default"
     },
     "ghcp-handoff": {
-      "role": "copilot:task",
-      "need": 70000,
-      "need_source": "copilot:task profile estimate",
-      "model": "claude-sonnet-5.5",
-      "effort": "medium",
-      "context": "200K",
+      "role": "git-loopy:docs",
+      "need": 100997,
+      "need_source": "git-loopy:docs p95 of 11 runs",
+      "model": "gpt-6.2-sol",
+      "effort": "low",
+      "context": "272K",
       "tier": "default"
     },
     "git-workflow-and-versioning": {
@@ -506,9 +506,9 @@
       "tier": "default"
     },
     "model-scorecard": {
-      "role": "copilot:task",
-      "need": 70000,
-      "need_source": "copilot:task profile estimate",
+      "role": "git-loopy:chore",
+      "need": 72309,
+      "need_source": "git-loopy:chore p95 of 16 runs",
       "model": "claude-sonnet-5.5",
       "effort": "medium",
       "context": "200K",
@@ -524,12 +524,12 @@
       "tier": "default"
     },
     "playwright-cli": {
-      "role": "copilot:task",
-      "need": 70000,
-      "need_source": "copilot:task profile estimate",
-      "model": "claude-sonnet-5.5",
-      "effort": "medium",
-      "context": "200K",
+      "role": "copilot:general-purpose",
+      "need": 219281,
+      "need_source": "copilot:general-purpose p95 of 254 runs",
+      "model": "gemini-4-hydrogen",
+      "effort": "high",
+      "context": "983K",
       "tier": "default"
     },
     "pr": {

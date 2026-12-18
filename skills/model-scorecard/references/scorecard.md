@@ -66,8 +66,8 @@ Each git-loopy-skills skill inherits its role's pick and names it in its `SKILL.
 
 | Skill | Role | Model | Effort | Context | Score | Working set | Now |
 |---|---|---|---|---|---|---|---|
-| ask | copilot:task | `claude-sonnet-5.5` | medium | 200K default | 74 | 70K (copilot:task profile estimate) | gpt-6.1-sol low 272K |
-| capacity | copilot:task | `claude-sonnet-5.5` | medium | 200K default | 74 | 70K (copilot:task profile estimate) | gpt-6.1-sol low 272K |
+| ask | copilot:explore | `gpt-6.2-sol` | low | 272K default | 82 | 82K (copilot:explore profile estimate) | gpt-6.1-sol low 272K |
+| capacity | copilot:research | `gpt-6.2-sol` | medium | 272K default | 74 | 183K (copilot:research p95 of 50 runs) | gpt-6.1-sol low 272K |
 | chief-of-staff | git-loopy:planning | `gpt-6.2-sol` | medium | 1050K long_context | 80 | 707K (p95 of 6 /chief-of-staff runs) | auto max |
 | code-review | copilot:code-review | `gpt-6.2-sol` | medium | 272K default | 78 | 102K (copilot:code-review p95 of 277 runs) | — |
 | codebase-design | git-loopy:planning | `gpt-6.2-sol` | medium | 272K default | 80 | 170K (git-loopy:planning profile estimate) | claude-opus-5.5 high 1050K |
@@ -75,7 +75,7 @@ Each git-loopy-skills skill inherits its role's pick and names it in its `SKILL.
 | deploy-model | git-loopy:chore | `claude-sonnet-5.5` | medium | 200K default | 74 | 72K (git-loopy:chore p95 of 16 runs) | gpt-6.1-sol low 272K |
 | diagnosing-bugs | git-loopy:bugfix | `gpt-6.2-sol` | medium | 272K default | 81 | 174K (git-loopy:bugfix p95 of 20 runs) | claude-opus-5.5 xhigh 1050K |
 | domain-modeling | git-loopy:planning | `gpt-6.2-sol` | medium | 272K default | 80 | 170K (git-loopy:planning profile estimate) | gpt-6-astra medium 272K |
-| ghcp-handoff | copilot:task | `claude-sonnet-5.5` | medium | 200K default | 74 | 70K (copilot:task profile estimate) | gpt-6.1-sol low 272K |
+| ghcp-handoff | git-loopy:docs | `gpt-6.2-sol` | low | 272K default | 82 | 101K (git-loopy:docs p95 of 11 runs) | gpt-6.1-sol low 272K |
 | git-workflow-and-versioning | git-loopy:chore | `claude-sonnet-5.5` | medium | 200K default | 74 | 72K (git-loopy:chore p95 of 16 runs) | gpt-6.1-sol low 272K |
 | github-repo-setup | git-loopy:chore | `claude-sonnet-5.5` | medium | 200K default | 74 | 72K (git-loopy:chore p95 of 16 runs) | gpt-6.1-sol low 272K |
 | grill-me | git-loopy:planning | `gpt-6.2-sol` | medium | 272K default | 80 | 170K (git-loopy:planning profile estimate) | gpt-6.1-terra low 272K |
@@ -90,9 +90,9 @@ Each git-loopy-skills skill inherits its role's pick and names it in its `SKILL.
 | microsoft-code-reference | copilot:research | `gpt-6.2-sol` | medium | 272K default | 74 | 183K (copilot:research p95 of 50 runs) | gpt-6.1-terra low 272K |
 | microsoft-docs | copilot:research | `gpt-6.2-sol` | medium | 272K default | 74 | 183K (copilot:research p95 of 50 runs) | gpt-6.1-terra low 922K |
 | microsoft-foundry | copilot:general-purpose | `gemini-4-hydrogen` | high | 983K default | 69 | 219K (copilot:general-purpose p95 of 254 runs) | gpt-6.1-sol medium 272K |
-| model-scorecard | copilot:task | `claude-sonnet-5.5` | medium | 200K default | 74 | 70K (copilot:task profile estimate) | gpt-6.1-sol low 272K |
+| model-scorecard | git-loopy:chore | `claude-sonnet-5.5` | medium | 200K default | 74 | 72K (git-loopy:chore p95 of 16 runs) | gpt-6.1-sol low 272K |
 | perfect-docs | git-loopy:docs | `gpt-6.2-sol` | low | 272K default | 82 | 101K (git-loopy:docs p95 of 11 runs) | gpt-6-astra low 272K |
-| playwright-cli | copilot:task | `claude-sonnet-5.5` | medium | 200K default | 74 | 70K (copilot:task profile estimate) | gpt-6.1-sol low 272K |
+| playwright-cli | copilot:general-purpose | `gemini-4-hydrogen` | high | 983K default | 69 | 219K (copilot:general-purpose p95 of 254 runs) | gpt-6.1-sol low 272K |
 | pr | git-loopy:docs | `gpt-6.2-sol` | low | 272K default | 82 | 101K (git-loopy:docs p95 of 11 runs) | gpt-6.1-terra low 272K |
 | preset | git-loopy:chore | `claude-sonnet-5.5` | medium | 200K default | 74 | 72K (git-loopy:chore p95 of 16 runs) | gpt-6.1-sol low 272K |
 | prototype | git-loopy:implementation | `gemini-4-hydrogen` | high | 983K default | 69 | 201K (git-loopy:implementation p95 of 320 runs) | gpt-6.1-sol medium 272K |

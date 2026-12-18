@@ -140,9 +140,8 @@ class RuntimeReplay(unittest.TestCase):
         f.env.update(f.capture.env)
         f.env.update({"HOME": str(self.home), "XDG_CONFIG_HOME": str(self.config),
                       "COPILOT_HOME": str(self.copilot), "COPILOT_AUTO_UPDATE": "false"})
-        # Retain the real CLI settings reader; replace only external SDK transport.
-        f.capture.cli.unlink()
-        f.capture.cli.symlink_to(Path(CLI).resolve())
+        # Use the real version and settings reader, but recorded stdio responses.
+        f.env["FIXTURE_SETTINGS_CLI"] = str(Path(CLI).resolve())
         version = subprocess.run([CLI, "--version"], env=f.env, cwd=self.root,
                                  capture_output=True, text=True, check=True).stdout
         import re
@@ -214,12 +213,12 @@ class RuntimeReplay(unittest.TestCase):
             *(["--skills-repo", str(f.catalog)] if getattr(self, "scope", "") == "full" else []), *extra,
         ], cwd=self.root, env=env or f.env, capture_output=True, text=True, timeout=90)
 
-    def full_catalog(self):
+    def full_catalog(self, roles=None):
         f = self.fixture
         self.scope = "full"
         subprocess.run(["git", "init", "-q", str(f.catalog)], check=True)
-        roles = {"fixture": "git-loopy:implementation", "review": "copilot:code-review",
-                 "large": "git-loopy:docs"}
+        roles = roles or {"fixture": "git-loopy:implementation", "review": "copilot:code-review",
+                          "large": "git-loopy:docs"}
         (f.catalog / "skills/model-scorecard/profiles.json").write_text(json.dumps({"skills": roles}))
         headers = {
             "schema_version": 1, "generated": "recorded", "compaction_ratio": 0.8,
@@ -251,6 +250,39 @@ class RuntimeReplay(unittest.TestCase):
         shutil.rmtree(self.run)
         self.assertEqual(f.research().returncode, 0)
         self.initial = self.snapshot()
+
+    def test_six_builtins_apply_real_bindings_and_reject_same_profile_role_drift(self):
+        f = self.fixture
+        names = {"explore", "general-purpose", "rubber-duck", "code-review", "research", "security-review"}
+        f.installed_roles(names)
+        settings = json.loads(self.settings.read_text())
+        del settings["subagents"]["agents"]["task"]
+        self.settings.write_text(json.dumps(settings))
+        roles = json.loads((ROOT / "skills/model-scorecard/profiles.json").read_text())["skills"]
+        self.full_catalog(roles)
+        profiles = f.catalog / "skills/model-scorecard/profiles.json"
+        picks = f.catalog / "skills/model-scorecard/references/skill-headers.json"
+        previous = picks.read_bytes()
+        changed = json.loads(previous)
+        changed["skills"]["ask"]["role"] = "copilot:research"
+        picks.write_text(json.dumps(changed))
+        profiles.write_text(json.dumps({"skills": {**roles, "ask": "copilot:research"}}))
+        before = self.snapshot()
+        failed = self.apply("--write")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("current role binding", failed.stderr)
+        self.assertEqual(self.snapshot(), before)
+        picks.write_bytes(previous)
+        profiles.write_text(json.dumps({"skills": roles}))
+        result = self.apply("--write")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        actual = json.loads(self.settings.read_text())["subagents"]["agents"]
+        self.assertNotIn("task", actual)
+        self.assertEqual(actual["custom-fixture"], settings["subagents"]["agents"]["custom-fixture"])
+        self.assertEqual({k: v["role"] for k, v in json.loads(picks.read_text())["skills"].items()}, roles)
+        again = self.apply("--write")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(json.loads(again.stdout)["status"], "unchanged")
 
     def test_full_scope_projects_current_caps_and_reproduces_without_private_decision(self):
         self.full_catalog()
@@ -517,7 +549,7 @@ os.replace = edit
         self.assertEqual(self.snapshot(), applied)
         self.assertEqual((self.run / "decision.json").read_bytes(), decision)
         requests = [json.loads(line)["method"] for line in self.fixture.capture.calls.read_text().splitlines()]
-        self.assertTrue(set(requests) <= {"auth.getStatus", "status.get", "models.list"})
+        self.assertTrue(set(requests) <= {"connect", "auth.getStatus", "status.get", "models.list"})
 
     def test_interrupted_replay_recovers_only_owned_changes_without_stale_lock(self):
         hook = self.root / "sitecustomize.py"
@@ -567,6 +599,37 @@ os.replace = interrupt
         self.assertEqual(self.global_.stat().st_mode & 0o777, 0o640)
         self.assertIn("// preserve main selection", linked.read_text())
         self.assertIn("# preserve per-route source note", source.read_text())
+
+    def test_selected_policy_loss_blocks_even_with_a_verified_alternative(self):
+        capture = self.fixture.capture
+        for policy in (None, {"state": "disabled"}):
+            capture.responses["copilot-cli"]["models"][0]["policy"] = policy
+            capture.fixture.write_text(json.dumps(capture.responses))
+            result = self.apply("--write")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("copilot-cli", result.stderr)
+            self.assertIn("new run", result.stderr)
+            self.assertEqual(self.snapshot(), self.initial)
+
+    def test_reader_refusal_or_protocol_drift_blocks_without_leaking_or_writing(self):
+        capture = self.fixture.capture
+        original = capture.responses["copilot-cli"]
+        for change in ({"protocol": 5}, {"protocol": 3}, {"status_protocol": 3}, {"failure": "connect"}):
+            with self.subTest(change=change):
+                capture.responses["copilot-cli"] = {**original, **change}
+                capture.fixture.write_text(json.dumps(capture.responses))
+                result = self.apply("--write")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("copilot-cli", result.stderr)
+                self.assertRegex(result.stderr, "protocol|handshake")
+                self.assertNotIn("credential-canary", result.stderr + result.stdout)
+                self.assertEqual(self.snapshot(), self.initial)
+
+    def test_different_sdk_reader_with_same_pinned_runtime_blocks_replay(self):
+        result = self.apply("--write", env={**self.fixture.env, "FIXTURE_SDK_VERSION": "1.2.4"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("sdk_version", result.stderr)
+        self.assertEqual(self.snapshot(), self.initial)
 
     def test_changed_account_refuses_without_writes_or_research(self):
         response = self.fixture.capture.responses

@@ -114,8 +114,9 @@ async def identities(decision):
         discovery = saved["builtin_discovery"]
         record = {**discovery, "names": saved["builtin_agents"]}
         current = await observe(harness, builtin_record=record if discovery["status"] == "recorded" else None)
-        for field in ("cli_identity", "cli_version", "account", "models", "builtin_agents"):
-            require(current[field] == saved[field],
+        for field in ("cli_identity", "cli_version", "protocol_version", "sdk_version",
+                      "account", "models", "builtin_agents"):
+            require(current.get(field) == saved.get(field),
                     f"{harness}: current {field} changed; capture capabilities and research a new run")
 
 
@@ -202,7 +203,8 @@ def catalog_plan(decision, catalog, run):
     require(set(saved) == set(roles), "catalog role map changed; research the current catalog")
     for name, role in roles.items():
         namespace, _, role_name = role.replace("git-loopy:", "git_loopy:").partition(":")
-        require(namespace in {"copilot", "git_loopy"} and role_name in decision[namespace]
+        require(decision.get("catalog_roles", {}).get(name) == role
+                and namespace in {"copilot", "git_loopy"} and role_name in decision[namespace]
                 and saved[name] == decision[namespace][role_name],
                 f"catalog skill {name}: current role binding changed; research a new run")
         if name in files:
