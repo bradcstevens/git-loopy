@@ -121,6 +121,11 @@ It is this skill. Upstream's v1.1 renamed it to `wayfinder`; this repo has only 
 
 ## Where it fits
 
+After recording the selected ticket, report the remaining frontier and stop.
+When the specification destination is ready, recommend that the human invoke
+[to-spec](./to-spec.md) with the durable map, rather than automatically starting
+another ticket or a build.
+
 `wayfinder` is a **situational on-ramp**, not the default starting point. Most work still starts on the grill-led idea → ship chain. You use wayfinder when the idea is too big to hold in one session. It normally rejoins that chain at [to-spec](./to-spec.md) whenever something is left to build, because a cleared map hands off and does not build.
 
 Most of the work happens in other skills. [grilling](./grilling.md) and [domain-modeling](./domain-modeling.md) resolve the default ticket type, [prototype](./prototype.md) resolves the tickets that talk cannot settle, and [research](./research.md) runs as a subagent. Use [handoff](./handoff.md) if you need to carry the decision context to another workspace.

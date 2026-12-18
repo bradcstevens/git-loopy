@@ -206,6 +206,7 @@
     "setup-git-loopy-skills": "git-loopy:chore",
     "show-me": "git-loopy:docs",
     "software-factory": "git-loopy:planning",
+    "sync-branch": "git-loopy:chore",
     "tdd": "git-loopy:test",
     "teach": "git-loopy:docs",
     "to-questionnaire": "git-loopy:planning",

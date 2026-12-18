@@ -31,6 +31,10 @@ approved location rather than bypassing that restriction.
 
 ## It's working if
 
+Suggested successors reflect observed state. Running background work remains
+unfinished in the document; writing a handoff does not launch more work while
+waiting or after returning its path.
+
 - The file exists and the returned absolute path opens it.
 - The successor can identify its goal, source artifacts and unresolved gates.
 - Mutable claims carry a refresh instruction.

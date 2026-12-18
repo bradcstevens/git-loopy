@@ -22,3 +22,8 @@ If the user passed arguments, treat them as a description of what the next sessi
 
 Return the document's absolute path after verifying the file exists and is redacted.
 The human takes it to the destination. For a detached launch, they invoke `/ghcp-handoff`.
+
+Base suggested successors on the observed state, not the outcome a background
+agent was meant to reach. Mark running work as unfinished. Do not launch more
+work while waiting or after returning the document; the human selects the
+destination.

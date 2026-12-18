@@ -97,4 +97,8 @@ People have proposed those. [Issue #180](https://github.com/mattpocock/skills/is
 
 ## Where it fits
 
+A design conversation can end with a recommendation for [to-spec](./to-spec.md)
+or already scoped [implement](./implement.md) work. That recommendation leaves
+the choice to the human; loading the vocabulary does not start another process.
+
 `codebase-design` is a **reach-for-it-anytime standalone**, and the vocabulary layer underneath the engineering skills rather than a step in any chain. Its closest neighbour is [domain-modeling](./domain-modeling.md), the parallel reference for the *problem domain*'s words rather than the module's shape. The two are usually wanted together, since naming a deep module well needs both. [improve-codebase-architecture](./improve-codebase-architecture.md) is the other: it surveys a codebase for deepening candidates and writes every one of them in this glossary, so it finds the module and you design it in this skill's words. When you're unsure which skill or flow fits, [/ask](../skills/ask/SKILL.md) can help.

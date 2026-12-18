@@ -108,6 +108,7 @@ python3 scripts/test-skill-runtime.py || fail=1
 python3 scripts/test-plan-handoff.py || fail=1
 python3 scripts/test-planning-guidance.py || fail=1
 python3 scripts/test-execution-contracts.py || fail=1
+python3 scripts/test-sync-branch.py || fail=1
 python3 scripts/test-model-decisions.py || fail=1
 python3 scripts/test-model-family.py || fail=1
 python3 scripts/test-model-scorecard.py || fail=1

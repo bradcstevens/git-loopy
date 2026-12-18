@@ -613,6 +613,15 @@
       "context": "272K",
       "tier": "default"
     },
+    "sync-branch": {
+      "role": "git-loopy:chore",
+      "need": 72309,
+      "need_source": "git-loopy:chore p95 of 16 runs",
+      "model": "claude-sonnet-5.5",
+      "effort": "medium",
+      "context": "200K",
+      "tier": "default"
+    },
     "tdd": {
       "role": "git-loopy:test",
       "need": 161743,
