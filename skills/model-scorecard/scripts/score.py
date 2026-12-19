@@ -114,13 +114,9 @@ def _benchmark(row: dict, name: str) -> float | None:
     return (row.get("scores") or {}).get(_SCORE_KEYS[name]) if value is None else value
 
 
-def selectable(model: dict) -> bool:
-    return model.get("policy") in ("enabled", "unconfigured") and model.get("selectable", True)
-
-
 def build_candidates(rows: list[dict], listing: dict) -> list[dict]:
     """Leaderboard variants the harness can select, one per (model id, effort)."""
-    models = {model["id"]: model for model in listing["models"] if selectable(model)}
+    models = {model["id"]: model for model in listing["models"] if model["selectable"]}
     chosen: dict[tuple[str, str | None], dict] = {}
     for row in rows:
         if row.get("deprecated") or row.get("intelligenceIndex") is None:
@@ -423,7 +419,7 @@ def recommend_skills(profiles: dict, picks: dict, working_sets: dict, listing: d
     the fit rule whatever its role's context policy.
     """
     ratio = (working_sets.get("compaction") or {}).get("ratio")
-    models = {model["id"]: model for model in listing["models"] if selectable(model)}
+    models = {model["id"]: model for model in listing["models"] if model["selectable"]}
     measured = working_sets.get("skills") or {}
     headers = {}
     for name, role_id in profiles.get("skills", {}).items():
@@ -489,7 +485,7 @@ def headers_document(skills: dict, listing: dict, meta: dict) -> dict:
         "compaction_ratio": meta["ratio"],
         "models": {
             model["id"]: {key: model[key] for key in ("efforts", "default_cap", "long_cap")}
-            for model in listing["models"] if selectable(model)
+            for model in listing["models"] if model["selectable"]
         },
         "skills": {
             name: {key: entry[key] for key in ("role", "model", "effort", "context", "tier", "need", "need_source")}
@@ -749,7 +745,7 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
 
 def coverage(listings: list[dict], pools: list[list[dict]], rows: list[dict]) -> dict:
     scored = {candidate["id"] for pool in pools for candidate in pool}
-    listed = {model["id"] for listing in listings for model in listing["models"] if selectable(model)}
+    listed = {model["id"] for listing in listings for model in listing["models"] if model["selectable"]}
     retired = set()
     for row in rows:
         parsed = parse_variant(row.get("shortName") or "")
@@ -815,8 +811,8 @@ def main() -> int:
                     or not re.fullmatch(r"[a-f0-9]{64}", account.get("fingerprint", ""))
                     or not listing["cli_version"]):
                 raise ValueError(f"{harness}: missing recorded CLI or authenticated account provenance")
-            inventory["validate_reuse"](listing, "sdk" if harness == "git-loopy" else harness,
-                                        identity, listing["cli_version"], account)
+            listings[harness] = inventory["validate_reuse"](
+                listing, "sdk" if harness == "git-loopy" else harness, identity, listing["cli_version"], account)
     except (inventory["InventoryGate"], ValueError, KeyError, TypeError, AttributeError) as error:
         print(f"inventory not verified: {error}; recapture the required harness", file=sys.stderr)
         return 2

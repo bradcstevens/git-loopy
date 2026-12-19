@@ -43,7 +43,8 @@ def row(short_name, ii, *, creator="Vendor A", ttfa=5.0, e2e=10.0, tps=100.0, co
 
 def listing(*models):
     return {"models": [
-        {"id": model_id, "efforts": efforts, "default_cap": 200000, "long_cap": 900000, "policy": policy}
+        {"id": model_id, "efforts": efforts, "default_cap": 200000, "long_cap": 900000,
+         "policy": policy, "selectable": policy in ("enabled", "unconfigured")}
         for model_id, efforts, policy in models
     ]}
 
@@ -60,7 +61,7 @@ def observation(harness, models, version="1.2.3"):
         wire = {"id": model["id"], "name": model["id"],
                 "supportedReasoningEfforts": model["efforts"], "policy": {"state": model["policy"]},
                 "billing": {"tokenPrices": prices}}
-        fixed = model.get("selectable", True)
+        fixed = model.get("fixed_choice", True)
         if not fixed:
             wire["isAlias"] = True
         raw.append(wire)
@@ -438,6 +439,29 @@ def _runtime_bundle_is_complete(folder, name):
         self.assertEqual(rows["gamma-3"]["default_cap"], 128000)
         self.assertFalse(rows["blocked-4"]["eligible"])
         self.assertEqual(self.capture_counts(), {"copilot-cli": 1, "sdk": 0})
+
+    def test_only_an_omitted_policy_can_use_the_authenticated_listing_on_capture_and_reuse(self):
+        models = self.responses["copilot-cli"]["models"]
+        del models[0]["policy"]
+        models.extend([
+            {**models[0], "id": "auto"}, {**models[0], "id": "alias", "isAlias": True},
+            self.model("null-policy", policy=None), self.model("missing-state", policy={}),
+            self.model("malformed", policy="enabled"), self.model("unknown", policy={"state": "future"}),
+        ])
+        self.responses["sdk"]["models"].append(self.model("alpha-1", policy={"state": "disabled"}))
+        result = self.run_inventory()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        before = self.output.read_bytes()
+        observations = json.loads(before)["observations"]
+        self.assertEqual({h: [m["id"] for m in obs["models"] if m["selectable"]]
+                          for h, obs in observations.items()}, {"copilot-cli": ["alpha-1"], "sdk": ["beta-2"]})
+        cli = observations["copilot-cli"]
+        self.assertEqual(cli["raw_models"], models)
+        self.assertIsNone(next(m["policy"] for m in cli["models"] if m["id"] == "alpha-1"))
+        reused = self.run_inventory("--reuse", str(self.output))
+        self.assertEqual(reused.returncode, 0, reused.stderr)
+        self.assertEqual(self.output.read_bytes(), before)
+        self.assertEqual(self.capture_counts(), {"copilot-cli": 1, "sdk": 1})
 
     def test_incomplete_or_conflicting_capture_gates_without_leaking_or_replacing_output(self):
         baseline = json.dumps(self.responses)
@@ -847,6 +871,28 @@ class BuildCommand(unittest.TestCase):
         self.assertNotIn("delta-4", report)
         self.assertNotIn("alpha-1", report)
         self.assertIn("model: beta-2", self.plan.read_text())
+
+    def test_recorded_preview_reinterprets_only_an_exact_prior_omitted_policy_capture(self):
+        path = self.recorded / "models-copilot.json"
+        saved = json.loads(path.read_text())
+        # A prior roster capture could have no selectable rows under the old rule.
+        for row in saved["raw_models"]:
+            del row["policy"]
+        for model in saved["models"]:
+            model.update(policy=None, policy_issue="missing policy state", eligible=False, selectable=False)
+        path.write_text(json.dumps(saved))
+        before = path.read_bytes()
+        command = ["bash", str(self.skill / "scripts/build.sh"), "report-only", "--git-loopy", str(self.loopy),
+                   "--main-model", "alpha-1", "--run-dir", str(self.recorded)]
+        result = subprocess.run(command, capture_output=True, text=True, env=self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("| general-purpose | `beta-2` |", (self.recorded / "scorecard.md").read_text())
+        self.assertEqual(path.read_bytes(), before)
+        saved["models"][1]["efforts"] = ["low"]
+        path.write_text(json.dumps(saved))
+        rejected = subprocess.run(command, capture_output=True, text=True, env=self.env)
+        self.assertEqual(rejected.returncode, 2)
+        self.assertIn("inventory not verified", rejected.stderr)
 
     def test_recorded_role_access_overrules_supported_incumbent_and_speed(self):
         path = self.skill / "profiles.json"
@@ -1346,7 +1392,7 @@ class BuildCommand(unittest.TestCase):
         profiles = json.loads(path.read_text())
         profiles.update(roles={"git-loopy:planning": profiles["roles"]["git-loopy:planning"]}, sdlc=[])
         path.write_text(json.dumps(profiles))
-        self.models["models"][0]["selectable"] = False
+        self.models["models"][0]["fixed_choice"] = False
         for harness, name in (("copilot-cli", "models-copilot.json"), ("sdk", "models-git-loopy.json")):
             (self.recorded / name).write_text(json.dumps(observation(harness, self.models)))
         result = self.build(main_model="beta-2")

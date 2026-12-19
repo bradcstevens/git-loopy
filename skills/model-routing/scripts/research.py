@@ -55,8 +55,9 @@ def prepare(data, source, catalog, now):
             "record separate copilot-cli and sdk observations")
     models = {}
     for harness, observation in observations.items():
-        validate_reuse(observation, harness, observation["cli_identity"], observation["cli_version"],
-                       observation["account"])
+        observation = validate_reuse(observation, harness, observation["cli_identity"], observation["cli_version"],
+                                     observation["account"])
+        observations[harness] = observation
         require(observation["account"]["authenticated"] is True, f"{harness}: authentication evidence missing")
         for model in observation["models"]:
             previous = models.setdefault(model["id"], {
@@ -121,9 +122,16 @@ def report(decision):
             profile = decision["profiles"][binding]
             lines.append(f"| {key} | {triple(decision['current'][key])} | {triple(profile)} | "
                          f"{profile['confidence']} | {cell(profile['rationale'])} |")
-    unresolved = [f"- {harness}: {model['id']}: {model['policy_issue']}"
-                  for harness, observation in decision["observations"].items()
-                  for model in observation["models"] if model.get("policy_issue")]
+    listed, unresolved = [], []
+    for harness, observation in decision["observations"].items():
+        for model in observation["models"]:
+            label = f"- {harness}: {model['id']}"
+            if model.get("policy_issue"):
+                unresolved.append(f"{label}: {model['policy_issue']}")
+            elif model.get("policy_omitted") and model["selectable"]:
+                listed.append(f"{label}: policy omitted")
+    if listed:
+        lines.extend(["", "## Eligible by authenticated listing, not an explicit policy grant", *listed])
     if unresolved:
         lines.extend(["", "## Unverified policy (excluded)", *unresolved])
     lines.extend(["", "## Coverage gaps"])

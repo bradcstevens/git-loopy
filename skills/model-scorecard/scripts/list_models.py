@@ -68,6 +68,11 @@ def prompt_cap(block: dict | None, key: str = "maxPromptTokens") -> int | None:
     return value if type(value) is int and value > 0 else None
 
 
+def policy_allows(state: str | None, *, omitted: bool) -> bool:
+    # Only omission of the entire optional block can rely on the authenticated listing.
+    return (omitted and state is None) or state in ("enabled", "unconfigured")
+
+
 def describe(model: dict) -> dict:
     prices = (model.get("billing") or {}).get("tokenPrices") or {}
     limits = (model.get("capabilities") or {}).get("limits") or {}
@@ -76,7 +81,8 @@ def describe(model: dict) -> dict:
     raw_efforts = model.get("supportedReasoningEfforts")
     block = model.get("policy")
     policy = block.get("state") if isinstance(block, dict) else None
-    eligible = policy in ("enabled", "unconfigured")
+    omitted = "policy" not in model
+    eligible = policy_allows(policy, omitted=omitted)
     issue = None
     if not eligible and policy != "disabled":
         if block is None or (isinstance(block, dict) and "state" not in block):
@@ -105,6 +111,7 @@ def describe(model: dict) -> dict:
         "context_tiers": ["default", "long_context"] if prices.get("longContext") is not None else ["default"],
         "tier_prompt_caps": caps,
         "policy": policy if isinstance(policy, str) else None,
+        **({"policy_omitted": True} if omitted else {}),
         **({"policy_issue": issue} if issue else {}),
         "eligible": eligible,
         "selectable": eligible and not excluded,
@@ -120,7 +127,7 @@ def validate_models(rows: list, *, purpose: str = "routing") -> list[dict]:
             raise InventoryGate("model identity unavailable; repair the harness listing and recapture")
         if model_id in models and models[model_id] != row:
             raise InventoryGate("conflicting duplicate models; resolve the harness listing and recapture")
-        eligible = row["policy"] in ("enabled", "unconfigured")
+        eligible = policy_allows(row["policy"], omitted=row.get("policy_omitted") is True)
         if (type(row["fixed_choice"]) is not bool or type(row["eligible"]) is not bool
                 or type(row["selectable"]) is not bool or row["eligible"] != eligible
                 or row["selectable"] != (eligible and row["fixed_choice"])
@@ -146,12 +153,13 @@ def validate_models(rows: list, *, purpose: str = "routing") -> list[dict]:
                     raise InventoryGate("prompt capacity unavailable for a context tier; check the prepared CLI and recapture")
         models[model_id] = row
     if not models or (purpose == "routing" and not any(row["selectable"] for row in models.values())):
-        raise InventoryGate("no selectable fixed models with verified policy; check account entitlement and recapture")
+        raise InventoryGate("no selectable fixed models in the authenticated listing; check account policy and recapture")
     return sorted(models.values(), key=lambda row: row["id"])
 
 
 def validate_reuse(saved: dict, harness: str, identity: dict, version: str, account: dict,
-                   *, purpose: str = "routing") -> None:
+                   *, purpose: str = "routing") -> dict:
+    """Verify the original observation and return its current routing interpretation."""
     protocol = saved.get("protocol_version")
     if type(protocol) is not int or protocol not in ((3, 4) if harness == "copilot-cli" else (2, 3)):
         raise InventoryGate(f"{harness}: missing or unsupported protocol; capture again without --reuse")
@@ -168,14 +176,23 @@ def validate_reuse(saved: dict, harness: str, identity: dict, version: str, acco
     if not 0 <= age <= 24 * 60 * 60:
         raise InventoryGate(f"{harness}: observation is stale or undated; capture again without --reuse")
     try:
-        validate_models(saved["models"], purpose=purpose)
         discovery = saved["builtin_discovery"]
         if discovery["status"] == "recorded":
             validate_builtins({**discovery, "names": saved["builtin_agents"]}, harness, identity, version)
         elif discovery["status"] != "unavailable" or saved["builtin_agents"] != []:
             raise InventoryGate("unverified built-ins")
-        if validate_models([describe(row) for row in saved["raw_models"]], purpose=purpose) != saved["models"]:
+        raw = saved["raw_models"]
+        models = validate_models([describe(row) for row in raw], purpose=purpose)
+        if models == saved["models"]:
+            validate_models(saved["models"], purpose=purpose)
+            return saved
+        # Older v1 captures projected an omitted block exactly like an explicit null.
+        # Only the current projection above must qualify for routing.
+        validate_models(saved["models"], purpose="roster")
+        prior = validate_models([describe({"policy": None, **row}) for row in raw], purpose="roster")
+        if prior != saved["models"]:
             raise InventoryGate("raw listing differs")
+        return {**saved, "models": models}
     except (InventoryGate, KeyError, TypeError, AttributeError):
         raise InventoryGate(f"{harness}: saved capabilities are incomplete or inconsistent; capture again without --reuse") from None
 
@@ -302,7 +319,7 @@ async def observe(harness: str, saved: dict | None = None, builtin_record: dict 
         if saved is not None:
             if saved.get("protocol_version") != protocol:
                 raise InventoryGate(f"{harness}: saved protocol changed; capture again without --reuse")
-            validate_reuse(saved, harness, identity, version, account, purpose=purpose)
+            saved = validate_reuse(saved, harness, identity, version, account, purpose=purpose)
             if builtin_record is not None:
                 raise InventoryGate(f"{harness}: do not replace saved built-ins; recapture without --reuse")
             if require_builtins and not saved["builtin_agents"]:

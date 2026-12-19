@@ -110,7 +110,8 @@ def restore(rows):
 
 async def identities(decision):
     for harness, saved in decision["observations"].items():
-        validate_reuse(saved, harness, saved["cli_identity"], saved["cli_version"], saved["account"])
+        checked = validate_reuse(saved, harness, saved["cli_identity"], saved["cli_version"], saved["account"])
+        require(checked == saved, f"{harness}: inventory interpretation changed; research a new run")
         discovery = saved["builtin_discovery"]
         record = {**discovery, "names": saved["builtin_agents"]}
         current = await observe(harness, builtin_record=record if discovery["status"] == "recorded" else None)

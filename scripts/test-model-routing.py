@@ -122,6 +122,22 @@ class RefreshCommand(unittest.TestCase):
         self.assertEqual((settings.read_bytes(), recipe.read_bytes()), before)
         self.assertEqual(self.roster.capture.capture_counts(), {"copilot-cli": 1, "sdk": 1})
 
+    def test_refresh_pairs_vendors_when_the_only_qualifying_reviewer_omits_policy(self):
+        capture = self.roster.capture
+        for response in capture.responses.values():
+            reviewer = next(m for m in response["models"] if m["id"] == "alpha-1")
+            del reviewer["policy"]
+        capture.fixture.write_text(json.dumps(capture.responses))
+        self.command[self.command.index("--main-model") + 1] = "gamma-3"
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = (self.run / "scorecard/scorecard.md").read_text()
+        for role in ("general-purpose", "implementation"):
+            self.assertIn(f"| {role} | `beta-2` |", report)
+        for role in ("code-review", "review"):
+            self.assertIn(f"| {role} | `alpha-1` |", report)
+        self.assertEqual(self.roster.capture.capture_counts(), {"copilot-cli": 1, "sdk": 1})
+
     def test_incomplete_runtime_reader_stops_before_roster_or_scorecard(self):
         self.runtime.write_text("#!/bin/sh\necho '{\"sessions\": {}}'\n")
         result = self.prepare()
@@ -996,29 +1012,30 @@ class RoutingCommand(unittest.TestCase):
 
     def test_partial_policy_is_private_and_never_borrowed_from_the_other_harness(self):
         models = self.capture.responses["copilot-cli"]["models"]
-        models[0]["policy"] = {"state": "unconfigured"}
-        missing = self.capture.model("unknown-1")
-        del missing["policy"]
-        models.extend([missing, self.capture.model("unknown-2", policy="enabled"),
+        del models[0]["policy"]
+        models.extend([self.capture.model("other", policy={"state": "unconfigured"}),
+                       self.capture.model("unknown-1", policy={}),
+                       self.capture.model("unknown-2", policy="enabled"),
                        self.capture.model("unknown-3", policy={"state": "future"}),
                        self.capture.model("denied", policy={"state": "disabled"})])
+        self.data["coverage_gaps"]["other"] = "No benchmark."
         self.recapture()
         result = self.research()
         self.assertEqual(result.returncode, 0, result.stderr)
         saved = json.loads((self.run / "decision.json").read_text())
         observation = saved["observations"]["copilot-cli"]
         self.assertEqual(observation["raw_models"], models)
-        self.assertEqual([m["id"] for m in observation["models"] if m["selectable"]], ["fixture-model"])
+        self.assertEqual([m["id"] for m in observation["models"] if m["selectable"]], ["fixture-model", "other"])
         report = (self.run / "findings.md").read_text()
+        self.assertIn("copilot-cli: fixture-model: policy omitted", report)
+        self.assertNotIn("sdk: fixture-model: policy omitted", report)
         for model, reason in (("unknown-1", "missing"), ("unknown-2", "malformed"), ("unknown-3", "unrecognized")):
             self.assertIn(f"copilot-cli: {model}: {reason}", report)
             self.assertNotIn(model, result.stdout + result.stderr)
         reused = self.capture.run_inventory("--reuse", str(self.capture.output))
         self.assertEqual(reused.returncode, 0, reused.stderr)
         self.assertEqual(self.capture.capture_counts(), {"copilot-cli": 2, "sdk": 2})
-        models[0].pop("policy")
-        models.append(self.capture.model("other"))
-        self.data["coverage_gaps"]["other"] = "No benchmark."
+        models[0]["policy"] = None
         self.run = self.private / "blocked"
         self.recapture()
         result = self.research()

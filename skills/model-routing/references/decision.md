@@ -75,7 +75,8 @@ Equivalent groups must share one profile and a nonempty permitted intersection.
 The selected tier must fit the recorded need in each harness. Run-wide
 git-loopy context cannot express different tiers for different task types.
 
-The output preserves the input and adds derived `inventory`, checkout paths,
+The output preserves the raw observations and timestamps, uses the current
+[inventory interpretation](inventory.md) and adds derived `inventory`, checkout paths,
 `created_at` and `status` (`research-complete` or `blocked` with `blockers`).
 It also records catalog role bindings for full-scope proposals. Both the
 decision and its generated current/proposed report stay private. A complete

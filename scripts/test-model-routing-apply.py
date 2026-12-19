@@ -600,6 +600,26 @@ os.replace = interrupt
         self.assertIn("// preserve main selection", linked.read_text())
         self.assertIn("# preserve per-route source note", source.read_text())
 
+    def test_omitted_policy_allows_runtime_updates_but_a_policy_change_stops_replay(self):
+        f = self.fixture
+        for response in f.capture.responses.values():
+            del response["models"][0]["policy"]
+        f.recapture()
+        result = self.ordinary()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout.splitlines()[-1])
+        self.assertEqual(report["status"], "applied")
+        self.assertEqual(report["effective"]["copilot"]["general-purpose"]["model"], "gpt-6.1-sol")
+        self.assertEqual(report["effective"]["sessions"]["implementation"]["effort"], "high")
+
+        applied = self.snapshot()
+        f.capture.responses["sdk"]["models"][0]["policy"] = {"state": "enabled"}
+        f.capture.fixture.write_text(json.dumps(f.capture.responses))
+        changed = self.apply("--write")
+        self.assertEqual(changed.returncode, 2, changed.stderr)
+        self.assertIn("sdk: current models changed", changed.stderr)
+        self.assertEqual(self.snapshot(), applied)
+
     def test_selected_policy_loss_blocks_even_with_a_verified_alternative(self):
         capture = self.fixture.capture
         for policy in (None, {"state": "disabled"}):

@@ -63,6 +63,13 @@ its input JSON and does not capture again. Saved routing application is a new
 revalidation invocation: it captures current capabilities once per harness to
 detect changes, but never repeats research or reviewer requests.
 
+Older schema-1 observations recorded an omitted `policy` as a missing state.
+Reuse, scorecard replay and new research accept that interpretation only if
+the entire old model list matches the raw rows under the old rule. They
+recompute eligibility without changing the raw listing or timestamp. A saved
+routing decision is frozen: if its interpretation or live policy changes,
+start new research rather than applying it.
+
 A stale, changed, or incomplete saved observation stops the command. Inspect
 the reported prerequisite, then deliberately recapture without `--reuse`.
 The helper does not silently refresh a saved decision's evidence.
@@ -91,13 +98,15 @@ Each model contains `id`, `name`, `policy`, `eligible`, `fixed_choice`,
 `context_tiers`, and `tier_prompt_caps`. The existing scorecard fields
 `default_cap` and `long_cap` remain available.
 
-- Only explicit `policy.state` values `enabled` and `unconfigured` establish
-  routing eligibility for this authenticated harness and account. `disabled`
-  is a denial. A missing, malformed or unrecognized state is not a denial or
-  a grant: retain the raw row and private `policy_issue`, but exclude it from
-  selection. Research lists these IDs and reasons privately by harness.
-  If no verified fixed choice remains, check entitlement and recapture.
-  Roster reporting interprets the raw rows separately, not as routing grants.
+- If the raw row omits the entire optional `policy` key, use the authenticated
+  listing for **that harness and account only**. Record `policy: null` and
+  `policy_omitted: true`, not an explicit grant. All fixed-choice, capability,
+  role, quality and diversity checks still apply.
+- If `policy` is present, only `state: enabled` or `state: unconfigured` passes.
+  `disabled` is a denial. An explicit null, a malformed block, or a missing,
+  malformed or unrecognized state stays excluded with a private `policy_issue`.
+  Research reports omissions separately from unresolved rows by harness.
+  Never infer access from another harness, a roster, a picker or Config.
 - `auto` and rows marked by the listing as aliases, routers or
   compatibility-only are not fixed choices. The helper does not synthesize
   aliases or load saved compatibility rows from a catalog.
@@ -154,7 +163,7 @@ RPC-discovered. Keep this explicit evidence private. Existing saved observations
 with matching recorded evidence can satisfy `--require-builtin-agents`; adding
 or replacing evidence requires deliberate recapture without `--reuse`.
 
-Missing authentication, uncertain identity, absent policy in routing mode,
+Missing authentication, uncertain identity, no selectable fixed choice in routing mode,
 conflicting duplicates, unavailable required routing capabilities, or missing
 explicitly required built-in evidence produce exit 2 with a recovery action. No existing output artifact
 is replaced on these failures. A successful artifact is owner-readable and
