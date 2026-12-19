@@ -540,7 +540,82 @@ os.replace = edit
         self.assertEqual(json.loads(again.stdout)["status"], "unchanged")
         self.assertEqual(reviewer.calls.read_bytes(), calls)
 
+    def test_profile_evidence_uses_the_pinned_pair_not_linked_skills_or_catalog_head(self):
+        f = self.fixture
+        shutil.copytree(ROOT / "profiles", f.catalog / "profiles")
+        for skill in (ROOT / "skills").glob("*/SKILL.md"):
+            target = f.catalog / skill.relative_to(ROOT)
+            target.parent.mkdir(exist_ok=True)
+            shutil.copy2(skill, target)
+
+        def git(*args):
+            return subprocess.check_output(
+                ["git", "-C", str(f.catalog), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+                 *args], env=f.env, text=True).strip()
+
+        git("init", "-q")
+        git("add", "--", "profiles", "skills")
+        git("commit", "-qm", "Matching Planner and skills")
+        valid = git("rev-parse", "HEAD")
+        install = self.config / "git-loopy"
+        shutil.copytree(f.catalog / "profiles", install / "profiles")
+        (install / "skills").mkdir()
+        link = install / "skills/to-tickets"
+        link.symlink_to(f.catalog / "skills/to-tickets", target_is_directory=True)
+        (f.catalog / "profiles/planning.md").write_text("---\naccess: full\n---\nNo required skill.\n")
+        git("commit", "-qam", "Invalid unpinned Planner")
+        pin_path = f.source / "git-loopy/python/git_loopy/skill_source.json"
+        pin = json.loads(pin_path.read_text())
+        (install / "skill-catalog.json").write_text(json.dumps({
+            "schema_version": 2, "repository": pin["repository"], "revision": valid,
+            "profiles_directory": "profiles", "profiles_sha256": "0" * 64, "sha256": "0" * 64,
+        }))
+
+        def inspect(revision):
+            pin_path.write_text(json.dumps({**pin, "revision": revision}))
+            before = self.snapshot()
+            result = subprocess.run([
+                PYTHON, "-I", "-B", f.install / "scripts/profile_evidence.py",
+                "--source", f.source, "--skills-repo", f.catalog, "--config-home", self.config,
+            ], cwd=self.root, env=f.env, capture_output=True, text=True, timeout=20)
+            self.assertEqual(self.snapshot(), before)
+            self.assertEqual(link.readlink(), f.catalog / "skills/to-tickets")
+            return result
+
+        result = inspect(valid)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        evidence = json.loads(result.stdout)
+        self.assertEqual(evidence["revision"], valid)
+        self.assertEqual(evidence["installation"]["skills"], "drifted")
+        self.assertEqual(set(evidence["roles"]), set(f.data["git_loopy"]))
+        self.assertEqual(evidence["roles"]["planning"]["required"], ["to-tickets"])
+        self.assertEqual(evidence["roles"]["review"]["access"], "read-only")
+        invalid = inspect(git("rev-parse", "HEAD"))
+        self.assertEqual(invalid.returncode, 2, invalid.stderr)
+        self.assertIn("to-tickets", invalid.stderr)
+        shutil.copy2(ROOT / "profiles/planning.md", f.catalog / "profiles/planning.md")
+        metadata = f.catalog / "skills/to-tickets/SKILL.md"
+        metadata.rename(metadata.with_name("linked.md"))
+        metadata.symlink_to("linked.md")
+        git("add", "--", "profiles", "skills")
+        git("commit", "-qm", "Linked metadata inside the pin")
+        linked = inspect(git("rev-parse", "HEAD"))
+        self.assertEqual(linked.returncode, 2, linked.stderr)
+        self.assertIn("to-tickets/SKILL.md", linked.stderr)
+        missing = inspect("0" * 40)
+        self.assertEqual(missing.returncode, 2, missing.stderr)
+        self.assertIn("unavailable locally", missing.stderr)
+
     def test_apply_real_readers_and_session_arguments_then_safe_replay(self):
+        install = self.config / "git-loopy"
+        shutil.copytree(self.fixture.source / "profiles", install / "profiles")
+        (install / "skills").mkdir()
+        skill = self.fixture.catalog / "skills/to-tickets"
+        skill.mkdir()
+        shutil.copy2(ROOT / "skills/to-tickets/SKILL.md", skill)
+        link = install / "skills/to-tickets"
+        link.symlink_to(skill, target_is_directory=True)
+        self.initial = self.snapshot()
         result = self.apply("--write")
         self.assertEqual(result.returncode, 0, result.stderr)
         report = json.loads(result.stdout)
@@ -565,6 +640,7 @@ os.replace = edit
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual(json.loads(again.stdout)["status"], "unchanged")
         self.assertEqual(self.snapshot(), applied)
+        self.assertEqual(link.readlink(), skill)
         self.assertEqual((self.run / "decision.json").read_bytes(), decision)
         requests = [json.loads(line)["method"] for line in self.fixture.capture.calls.read_text().splitlines()]
         self.assertTrue(set(requests) <= {"connect", "auth.getStatus", "status.get", "models.list"})

@@ -19,7 +19,8 @@ stages and newer edits. Never restart the whole sequence to recover one stage.
    [four runtime targets](apply.md). Inspect existing edits and overrides.
    A runtime-only request by itself does **not** authorize refresh.
 2. Verify the prepared source SDK, cached pinned CLI, installed CLI, `uv`,
-   browser and readers. Keep configured feeds; install or download no tools.
+   browser and model readers. For profile access use [pinned role evidence](roles.md#pinned-role-evidence),
+   not a Planner or Run launch check. Keep configured feeds; install or download no tools.
    Only with explicit `--blind`, disclose one billable request per distinct
    profile and check `scripts/reviewer.py status` before collecting evidence.
    Missing readiness stops refresh; setup is a separate operation.
@@ -42,7 +43,10 @@ python3 -B "<routing>/scripts/prepare_refresh.py" \
   --role-constraints "<role-constraints.json>"
 ```
 
-Require exit 0. Inspect `roster-plan.json`, `scorecard/scorecard.md`, proposed
+Require exit 0. Preflight compares both readers' pinned contracts before
+model discovery. Check `profile-evidence.json` against the revisions and
+hashes used for the constraints. Report installation drift separately from
+model readiness. Inspect `roster-plan.json`, `scorecard/scorecard.md`, proposed
 `scorecard/skill-headers.json` and `runtime-before.json` in `<run>`. Resolve
 gaps in [routing evidence](evidence.md), actor identity and role eligibility
 before writing. Keep `copilot-cli.json` and `sdk.json` unchanged: one discovery

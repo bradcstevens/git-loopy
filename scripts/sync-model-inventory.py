@@ -19,6 +19,8 @@ PROJECTIONS = {
         (ROOT / "skills/model-routing/scripts/sync_skill_headers.py",),
     ROOT / "skills/model-routing/references/roles.md":
         (ROOT / "skills/model-scorecard/references/roles.md",),
+    ROOT / "skills/model-routing/scripts/profile_evidence.py":
+        (ROOT / "skills/model-scorecard/scripts/profile_evidence.py",),
 }
 
 parser = argparse.ArgumentParser(description=__doc__)

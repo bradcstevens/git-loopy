@@ -51,10 +51,17 @@ class RefreshCommand(unittest.TestCase):
             (r.python / f"git_loopy/{name}.py").touch()
         # Substitute the external readers, not the roster, scorer or projection.
         self.runtime = r.root / "runtime-python"
-        sessions = {name: {"model": "beta-2", "effort": "high", "context": "default"}
-                    for name in decisions.guard.TASK_TYPES}
-        self.runtime.write_text(f"#!/bin/sh\necho '{json.dumps({'sessions': sessions})}'\n")
-        self.runtime.chmod(0o755)
+        self.sessions = {name: {"model": "beta-2", "effort": "high", "context": "default"}
+                         for name in decisions.guard.TASK_TYPES}
+        required = {"planning": ["to-tickets"], "review": ["code-review"]}
+        self.profiles = {
+            reader: {"reader": reader, "revision": revision, "origin": "pinned-commit",
+                     "installation": {"skills": "drifted", "profiles": "matching"},
+                     "roles": {key: {"access": "read-only" if key == "review" else "full",
+                                     "required": required.get(key, []), "permitted": []}
+                               for key in decisions.guard.TASK_TYPES}}
+            for reader, revision in (("source", "a" * 40), ("installed", "b" * 40))
+        }
         capture = r.capture
         builtins = r.root / "builtins.json"
         builtins.write_text(json.dumps({
@@ -82,6 +89,13 @@ class RefreshCommand(unittest.TestCase):
         ]
 
     def prepare(self, *args):
+        self.runtime.write_text(
+            '#!/bin/sh\ncase "$*" in\n'
+            f"  *profile_evidence.py*--installed*) echo '{json.dumps(self.profiles['installed'])}' ;;\n"
+            f"  *profile_evidence.py*) echo '{json.dumps(self.profiles['source'])}' ;;\n"
+            f"  *) echo '{json.dumps({'sessions': self.sessions})}' ;;\nesac\n")
+        self.runtime.chmod(0o755)
+
         def managed():
             return {p: p.read_bytes() for root in (self.roster.source, self.card.repo, self.install)
                     for p in root.rglob("*") if p.is_file()}
@@ -94,6 +108,8 @@ class RefreshCommand(unittest.TestCase):
     def test_refresh_plans_feed_both_writers_without_relisting_or_changing_runtime(self):
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads((self.run / "profile-evidence.json").read_text()), self.profiles)
+        self.assertIn("drifted", result.stdout)
         plan = json.loads((self.run / "roster-plan.json").read_text())
         self.assertIsNone(plan["config"])
         self.assertIn(str(self.roster.fixture), plan["changes"])
@@ -139,12 +155,20 @@ class RefreshCommand(unittest.TestCase):
         self.assertEqual(self.roster.capture.capture_counts(), {"copilot-cli": 1, "sdk": 1})
 
     def test_incomplete_runtime_reader_stops_before_roster_or_scorecard(self):
-        self.runtime.write_text("#!/bin/sh\necho '{\"sessions\": {}}'\n")
+        self.sessions.clear()
         result = self.prepare()
         self.assertEqual(result.returncode, 2)
         self.assertIn("reader must resolve", result.stderr)
         self.assertFalse((self.run / "roster-plan.json").exists())
         self.assertFalse((self.run / "scorecard").exists())
+
+    def test_conflicting_role_access_stops_before_discovery(self):
+        self.profiles["installed"]["roles"]["review"]["access"] = "full"
+        result = self.prepare()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("review", result.stderr)
+        self.assertFalse(self.roster.capture.calls.exists())
+        self.assertFalse((self.run / "roster-plan.json").exists())
 
     def test_unavailable_blind_review_stops_before_discovery(self):
         result = self.prepare("--blind")

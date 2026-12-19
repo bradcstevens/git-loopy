@@ -27,8 +27,10 @@ required source files and the catalog role map before reading research inputs.
 
 Resolve the actual settings and Config scopes, active overrides, parent or
 implementer, and the installed runtime separately. Record effective values and
-their readers, not just persisted defaults. Read [roles and constraints](roles.md)
-when deciding eligibility. Load application instructions only after deciding, or for saved application. Load reviewer
+their readers, not just persisted defaults. Use [pinned role evidence](roles.md#pinned-role-evidence)
+for profile access and the [current constraints](roles.md) for eligibility.
+During refresh reuse `profile-evidence.json` if the pins and readers are unchanged.
+Load application instructions only after deciding, or for saved application. Load reviewer
 instructions only for an explicit blind request.
 
 ## 2. Capture capabilities, then research

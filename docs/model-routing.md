@@ -29,6 +29,12 @@ It stops at the first failure and reports what changed, what did not run and
 where to resume. Completed stages are not automatically rolled back. No paid
 review runs unless you explicitly request `/model-routing refresh --blind`.
 
+Refresh checks [pinned role access](../skills/model-routing/references/roles.md#pinned-role-evidence)
+separately from Planner launch readiness. If maintainer symlinks cause
+installation drift, the readers can verify their own pinned revisions locally
+without replacing the links. Missing or invalid pinned evidence and conflicting
+role contracts still stop refresh before model discovery.
+
 ## Research without configuration changes
 
 This independently installable skill bundles the authenticated inventory and

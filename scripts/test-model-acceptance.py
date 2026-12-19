@@ -45,6 +45,8 @@ STORIES = {
          "routing.RoutingCommand.test_incomplete_evidence_saves_private_blocked_findings_not_an_eligible_decision"),
     15: ("routing.RoutingCommand.test_shared_profile_intersects_both_harnesses_and_reports_unsatisfied_constraint",
          "routing.RoutingCommand.test_effort_control_is_per_harness_not_the_union_of_candidate_capabilities",
+         "routing.RefreshCommand.test_conflicting_role_access_stops_before_discovery",
+         "routing-apply.RuntimeReplay.test_profile_evidence_uses_the_pinned_pair_not_linked_skills_or_catalog_head",
          "routing-apply.RuntimeReplay.test_uncontrolled_and_advertised_none_stay_distinct_in_real_readback_and_catalog",
          "scorecard.BuildCommand.test_uncontrolled_effort_is_null_not_advertised_none_through_projection_and_repeat"),
     16: ("routing.RoutingCommand.test_standalone_research_without_reviewer_records_new_builtin_and_changes_nothing",

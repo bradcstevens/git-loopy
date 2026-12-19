@@ -2,6 +2,7 @@
 """Prepare a private roster plan, scorecard preview and runtime baseline. Never apply or buy review."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -58,6 +59,26 @@ def main():
         if args.blind:
             command(sys.executable, scripts / "reviewer.py", "status")
         run.mkdir(mode=0o700, parents=True)
+        profiles = {}
+        for label, mode in (("source", ("--source", source)), ("installed", ("--installed",))):
+            result = subprocess.run([
+                args.runtime_python.absolute(), "-I", "-B", scripts / "profile_evidence.py", *mode,
+                "--skills-repo", catalog, "--config-home", args.config_home,
+            ], env=env, stdout=subprocess.PIPE, text=True, check=True, timeout=90)
+            evidence = json.loads(result.stdout)
+            require(evidence["reader"] == label and set(evidence["roles"]) == TASK_TYPES,
+                    f"{label} profile reader must resolve all seven task types")
+            profiles[label] = evidence
+            state = evidence["installation"]
+            if evidence["origin"] != "matching-install":
+                print(f"{label} installation: skills={state['skills']}, profiles={state['profiles']}; "
+                      "verified pinned roles only, not Planner or Run launch readiness.")
+        save(run, "profile-evidence.json", profiles)
+        conflicts = sorted(key for key in TASK_TYPES
+                           if profiles["source"]["roles"][key] != profiles["installed"]["roles"][key])
+        require(not conflicts, f"source and installed role contracts differ: {', '.join(conflicts)}; "
+                "inspect profile-evidence.json before selecting models")
+
         pinned, installed = run / "sdk.json", run / "copilot-cli.json"
         inventory = scripts / "list_models.py"
         command(sdk, inventory, "--harness", "sdk", "--out", pinned)

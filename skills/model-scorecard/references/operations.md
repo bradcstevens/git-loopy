@@ -24,6 +24,8 @@ Resolve the git-loopy-skills checkout too. The build defaults to the repository 
 The target checkout supplies the role profiles and the shared projection rule.
 
 Read [current role constraints](roles.md) for both fresh and recorded runs.
+For fresh constraints use the source reader's [pinned role evidence](roles.md#pinned-role-evidence),
+not Planner launch readiness.
 Record current runtime role access and escalation rules in `role-constraints.json`.
 Record the reader/revision in `source`, an ISO UTC `captured_at`, `schema_version: 1`,
 and `roles.<role-id>.allowed`: exact `{model, effort, context}` triples permitted
