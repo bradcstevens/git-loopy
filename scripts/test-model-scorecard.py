@@ -888,11 +888,13 @@ class BuildCommand(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("| general-purpose | `beta-2` |", (self.recorded / "scorecard.md").read_text())
         self.assertEqual(path.read_bytes(), before)
-        saved["models"][1]["efforts"] = ["low"]
-        path.write_text(json.dumps(saved))
-        rejected = subprocess.run(command, capture_output=True, text=True, env=self.env)
-        self.assertEqual(rejected.returncode, 2)
-        self.assertIn("inventory not verified", rejected.stderr)
+        changed = json.loads(before)
+        changed["models"][1]["efforts"] = ["low"]
+        for invalid in (changed, {**saved, "schema_version": True}):
+            path.write_text(json.dumps(invalid))
+            rejected = subprocess.run(command, capture_output=True, text=True, env=self.env)
+            self.assertEqual(rejected.returncode, 2)
+            self.assertIn("inventory not verified", rejected.stderr)
 
     def test_recorded_role_access_overrules_supported_incumbent_and_speed(self):
         path = self.skill / "profiles.json"

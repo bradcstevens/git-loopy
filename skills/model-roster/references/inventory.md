@@ -105,7 +105,8 @@ Each model contains `id`, `name`, `policy`, `eligible`, `fixed_choice`,
 - If `policy` is present, only `state: enabled` or `state: unconfigured` passes.
   `disabled` is a denial. An explicit null, a malformed block, or a missing,
   malformed or unrecognized state stays excluded with a private `policy_issue`.
-  Research reports omissions separately from unresolved rows by harness.
+  For each harness, research lists selectable models with omitted policy
+  separately from unresolved rows.
   Never infer access from another harness, a roster, a picker or Config.
 - `auto` and rows marked by the listing as aliases, routers or
   compatibility-only are not fixed choices. The helper does not synthesize

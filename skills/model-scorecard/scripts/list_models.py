@@ -163,7 +163,9 @@ def validate_reuse(saved: dict, harness: str, identity: dict, version: str, acco
     protocol = saved.get("protocol_version")
     if type(protocol) is not int or protocol not in ((3, 4) if harness == "copilot-cli" else (2, 3)):
         raise InventoryGate(f"{harness}: missing or unsupported protocol; capture again without --reuse")
-    expected = {"schema_version": 1, "source": "authenticated models.list", "harness": harness,
+    if type(saved.get("schema_version")) is not int or saved["schema_version"] != 1:
+        raise InventoryGate(f"{harness}: unsupported saved schema_version; capture again without --reuse")
+    expected = {"source": "authenticated models.list", "harness": harness,
                 "cli_identity": identity, "cli_version": version, "account": account}
     for field, value in expected.items():
         if saved.get(field) != value:

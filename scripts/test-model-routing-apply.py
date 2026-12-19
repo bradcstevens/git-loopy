@@ -60,6 +60,24 @@ class ReplayGuards(unittest.TestCase):
         self.change(lambda d: d["inventory"].update(observed_at="2020-01-01T00:00:00Z"))
         self.refused("stale")
 
+    def test_frozen_decision_cannot_reinterpret_an_old_omission_as_a_new_candidate(self):
+        f = self.fixture
+        for relative in ("git-loopy/config.toml", "git-loopy/python/git_loopy/settings.py",
+                         "git-loopy/python/git_loopy/configcmd.py"):
+            (f.source / relative).touch()
+            f.data["runtime"]["source_files"][relative] = hashlib.sha256(b"").hexdigest()
+        f.capture.responses["copilot-cli"]["models"].append(f.capture.model("spare", policy=None))
+        f.recapture()
+        f.run = f.private / "legacy"
+        result = f.research()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # Old captures used the same excluded summary for null and omitted policy.
+        self.change(lambda d: d["observations"]["copilot-cli"]["raw_models"][-1].pop("policy"))
+        f.env.update({k: v for k, v in f.capture.env.items() if k.startswith("FIXTURE_") or k in ("PATH", "PYTHONPATH")})
+        self.before = f.snapshot()
+        self.calls = f.capture.calls.read_bytes()
+        self.refused("inventory interpretation changed")
+
     def test_full_scope_does_not_authorize_a_runtime_only_replay(self):
         self.change(lambda d: d.update(target_scope="full"))
         self.refused("distinct")
