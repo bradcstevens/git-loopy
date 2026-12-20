@@ -21,12 +21,12 @@ When a task plainly recurs, offer the user a recurring job for it, harness-permi
 
 ### Procedures
 
-Some procedures you delegate live in other skills, installed beside this one. To run one, read its `SKILL.md` at the path below, relative to this skill's directory, and follow it.
+Some procedures you delegate come from packaged references (or sibling skills when installed beside this one). Read the packaged reference below (or the co-installed skill's `SKILL.md` when present) without requiring or installing sibling skills.
 
-- **Retro** (`../retro/SKILL.md`): run a retro on about one in five of your subagents' sessions, including those an `implement-spec` run dispatches. Pick first the ones where something went wrong. Pass the selected subagent's session ID and readable log or transcript; a task-agent ID alone is not a session ID. If that source is unavailable, report the gap rather than reviewing the coordinator's session instead. Choose which candidates are worth offering, then follow **After friction** before changing the environment.
+- **Retro** ([references/retro/procedure.md](./references/retro/procedure.md), with [references/writing-for-agents/procedure.md](./references/writing-for-agents/procedure.md) and [SKILL-MECHANICS.md](./references/writing-for-agents/SKILL-MECHANICS.md); or `../retro/SKILL.md` when installed beside this skill): run a retro on about one in five of your subagents' sessions, including those an `implement-spec` run dispatches. Pick first the ones where something went wrong. Pass the selected subagent's session ID and readable log or transcript; a task-agent ID alone is not a session ID. If that source is unavailable, report the gap rather than reviewing the coordinator's session instead. Choose which candidates are worth offering, then follow **After friction** before changing the environment.
 - **Large chunks of work**: have the user invoke `/to-spec` and review the
   published spec's decomposition through the Planner or `/to-tickets`. Then
-  have them invoke `/implement-spec` on the approved ticket graph.
+  have them invoke `/implement-spec` on the approved ticket graph. (Optional next tasks for the user to invoke; do not install or run unavailable skills automatically.)
 
 ## Remember
 

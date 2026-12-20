@@ -630,14 +630,13 @@ class InterviewSkillsStandaloneSuite(unittest.TestCase):
         self.assertIn("skills/grill-with-docs/LICENSE", str(drift_ctx2.exception))
 
         # 3. Regenerate (`write=True`) -> updates exact drifted targets, second run is a deterministic no-op!
+        grilling_targets = next(
+            r.targets for r in sync_mod.SHARED_RESOURCE_RULES if r.rule_id == "grilling-procedure"
+        )
         modified = sync_mod.sync_shared_resources(candidate_copy, write=True)
         self.assertEqual(
             modified,
-            [
-                "skills/grill-me/references/grilling.md",
-                "skills/grill-with-docs/LICENSE",
-                "skills/grill-with-docs/references/grilling.md",
-            ],
+            sorted({"skills/grill-with-docs/LICENSE", *grilling_targets}),
         )
         self.assertEqual(sync_mod.sync_shared_resources(candidate_copy, write=True), [])
         sync_mod.sync_shared_resources(candidate_copy, write=False)

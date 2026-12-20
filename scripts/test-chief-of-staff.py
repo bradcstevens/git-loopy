@@ -41,7 +41,8 @@ class ChiefOfStaffTests(unittest.TestCase):
         self.assertIn("follow **After friction** before changing the environment", text)
 
     def test_catalog_matches_the_coordinator_and_wiki_contract(self):
-        docs = (ROOT / "docs/chief-of-staff.md").read_text(encoding="utf-8")
+        docs_dir = ROOT / "docs/skills" if (ROOT / "docs/skills/chief-of-staff.md").is_file() else ROOT / "docs"
+        docs = (docs_dir / "chief-of-staff.md").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"^## (.+)$", docs, re.MULTILINE), [
             "What it does",
             "When to reach for it",

@@ -86,7 +86,7 @@ Show counts and a one-line summary per item. Let the maintainer pick.
 
 3. **Verify the claim.** Before any grilling, check that the claim holds up. For a bug, reproduce it from the reporter's steps. For a PR, confirm the diff does what it claims: check it out, run the relevant tests or commands. Report what happened: confirmed (with code path), failed, or insufficient detail (a strong `needs-info` signal). A confirmed verification makes a much stronger agent brief.
 
-4. **Grill (if needed).** If the request needs fleshing out, call the Skill tool twice, for "grilling" and "domain-modeling", and grill it into shape a round of questions at a time, sharpening domain terms and updating `GLOSSARY.md`/ADRs inline as decisions land.
+4. **Grill (if needed).** If the request needs fleshing out, read and follow the packaged interview procedure in [references/grilling.md](./references/grilling.md) and domain-modeling procedure in [references/domain-modeling/procedure.md](./references/domain-modeling/procedure.md) (with [GLOSSARY-FORMAT.md](./references/domain-modeling/GLOSSARY-FORMAT.md) and [ADR-FORMAT.md](./references/domain-modeling/ADR-FORMAT.md)), or call the Skill tool for "grilling" and "domain-modeling" when installed separately (do not require or install `/grilling` or `/domain-modeling`), and grill it into shape a round of questions at a time, sharpening domain terms and updating `GLOSSARY.md`/ADRs inline as decisions land.
 
 5. **Apply the outcome:**
    - `ready-for-agent`: post an agent brief comment ([AGENT-BRIEF.md](AGENT-BRIEF.md)).

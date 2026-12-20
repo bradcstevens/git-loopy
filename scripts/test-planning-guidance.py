@@ -102,8 +102,18 @@ def emit_fixture(destination):
 
 
 class PlanningGuidanceTests(unittest.TestCase):
+    def _agent_path(self, name: str) -> Path:
+        candidate = ROOT / "agents" / f"{name}.agent.md"
+        if candidate.is_file():
+            return candidate
+        return ROOT / ".github/agents" / f"{name}.agent.md"
+
+    def _docs_dir(self) -> Path:
+        candidate = ROOT / "docs/skills"
+        return candidate if (candidate / "to-spec.md").is_file() else ROOT / "docs"
+
     def test_wayfinder_persona_reports_the_unresolved_frontier(self):
-        persona = (ROOT / ".github/agents/wayfinder.agent.md").read_text()
+        persona = self._agent_path("wayfinder").read_text(encoding="utf-8")
         finish = " ".join(persona.split("## Before you finish", 1)[1].split())
         self.assertIn("report the frontier and what still blocks it, then stop", finish)
         self.assertNotIn('Skill tool with "next"', finish)
@@ -137,7 +147,7 @@ class PlanningGuidanceTests(unittest.TestCase):
         self.assertIn("git-loopy plan <spec>", text)
         self.assertIn("human invoke `/to-tickets` here", text)
         self.assertNotIn('Call the Skill tool with "to-tickets"', text)
-        agent = (ROOT / ".github/agents/to-spec.agent.md").read_text()
+        agent = self._agent_path("to-spec").read_text(encoding="utf-8")
         self.assertIn("`ready-for-human`", agent)
         self.assertNotIn('Call the Skill tool with "to-spec"', agent)
         self.assertNotIn("pinned to high", agent)
@@ -162,9 +172,10 @@ class PlanningGuidanceTests(unittest.TestCase):
         self.assertNotIn("gh issue close <spec-issue>", text)
 
     def test_synced_pages_keep_upstream_guidance_and_local_entry_points(self):
+        docs_dir = self._docs_dir()
         for name in ("grill-with-docs", "to-spec", "to-tickets"):
             with self.subTest(skill=name):
-                page = (ROOT / "docs" / f"{name}.md").read_text(encoding="utf-8")
+                page = (docs_dir / f"{name}.md").read_text(encoding="utf-8")
                 self.assertTrue(page.startswith("Quickstart:\n"))
                 self.assertIn(f"--skill={name}", page)
                 self.assertIn(f"/tree/main/skills/{name})", page)
@@ -172,12 +183,18 @@ class PlanningGuidanceTests(unittest.TestCase):
                 self.assertNotIn("aihero.dev/skills-", page)
                 for target in re.findall(r"\]\(([^)]+)\)", page):
                     if target.startswith(("./", "../")):
-                        self.assertRegex(target, r"^\./[^/]+\.md$")
-                        self.assertTrue((ROOT / "docs" / target).is_file(), target)
+                        if target.startswith(("../skills/", "../../skills/")):
+                            resolved = (docs_dir / target)
+                            if not resolved.is_file() and target.startswith("../skills/"):
+                                resolved = ROOT / target[len("../") :]
+                            self.assertTrue(resolved.is_file(), target)
+                        else:
+                            self.assertRegex(target, r"^\./[^/]+\.md$")
+                            self.assertTrue((docs_dir / target).is_file(), target)
                 self.assertNotIn("CONTEXT-MAP.md", page)
                 self.assertNotIn("\u2014", page)
                 self.assertNotIn("\u2014", self.skill(name))
-        agent = (ROOT / ".github/agents/to-spec.agent.md").read_text()
+        agent = self._agent_path("to-spec").read_text(encoding="utf-8")
         self.assertNotIn("\u2014", agent)
 
     def test_setup_preview_and_downstream_inputs_match(self):

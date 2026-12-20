@@ -69,9 +69,11 @@ class PlanHandoffTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), ["wayfinder", "to-spec"])
         self.assertNotIn("to-tickets", generated)
+        agents_dir = REPO / "agents" if (REPO / "agents/wayfinder.agent.md").is_file() else REPO / ".github/agents"
+        self.assertFalse((agents_dir / "to-tickets.agent.md").exists())
         self.assertFalse((REPO / ".github/agents/to-tickets.agent.md").exists())
         for name in ("wayfinder", "to-spec"):
-            self.assertTrue((REPO / ".github/agents" / f"{name}.agent.md").is_file())
+            self.assertTrue((agents_dir / f"{name}.agent.md").is_file())
         self.assertTrue((REPO / "skills/to-tickets/SKILL.md").is_file())
 
 

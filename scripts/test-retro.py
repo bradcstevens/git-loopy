@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class RetroTests(unittest.TestCase):
     def test_catalog_documents_user_invocation_and_copilot_sources(self):
-        docs = (ROOT / "docs/retro.md").read_text(encoding="utf-8")
+        docs_dir = ROOT / "docs/skills" if (ROOT / "docs/skills/retro.md").is_file() else ROOT / "docs"
+        docs = (docs_dir / "retro.md").read_text(encoding="utf-8")
         for required in (
             "npx skills add bradcstevens/git-loopy-skills --skill=retro",
             "[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/retro)",
@@ -28,16 +29,20 @@ class RetroTests(unittest.TestCase):
             "~/.copilot/copilot-instructions.md",
             "~/.copilot/instructions/",
             ".github/copilot-instructions.md",
-            "[/ask](../skills/ask/SKILL.md)",
             "[writing-for-agents](./writing-for-agents.md)",
             "Nothing changes until you pick a candidate.",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, docs)
+        self.assertTrue(
+            "[/ask](../skills/ask/SKILL.md)" in docs
+            or "[/ask](../../skills/ask/SKILL.md)" in docs
+        )
         for stale in ("CLAUDE.md", "~/.claude", "https://aihero.dev/skills-", "\u2014"):
             with self.subTest(stale=stale):
                 self.assertNotIn(stale, docs)
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme_path = ROOT / "docs/skills/README.md" if (ROOT / "docs/skills/README.md").is_file() else ROOT / "README.md"
+        readme = readme_path.read_text(encoding="utf-8")
         self.assertIn(
             "| [retro](docs/retro.md) | `/retro` | Conduct a retrospective on a coding session. |",
             readme,
@@ -47,8 +52,8 @@ class RetroTests(unittest.TestCase):
         text = (ROOT / "skills/retro/SKILL.md").read_text(encoding="utf-8")
         adaptations = (
             (
-                "for the style guide to steering files.",
-                "for the writing style guide.",
+                "1. Read and follow the packaged style guide in [references/writing-for-agents/procedure.md](./references/writing-for-agents/procedure.md) (with [SKILL-MECHANICS.md](./references/writing-for-agents/SKILL-MECHANICS.md)), or Call the Skill tool with `writing-for-agents` when installed separately, for the style guide to steering files; do not require or install `/writing-for-agents`.",
+                "1. Call the Skill tool with `writing-for-agents` for the writing style guide.",
             ),
             (
                 "2. Read the selected session's primary sources: Copilot's `events.jsonl` under\n"

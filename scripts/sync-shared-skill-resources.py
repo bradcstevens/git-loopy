@@ -127,6 +127,10 @@ SHARED_RESOURCE_RULES: tuple[SharedResourceRule, ...] = (
         targets=(
             "skills/grill-me/references/grilling.md",
             "skills/grill-with-docs/references/grilling.md",
+            "skills/improve-codebase-architecture/references/grilling.md",
+            "skills/loop-me/references/grilling.md",
+            "skills/triage/references/grilling.md",
+            "skills/wayfinder/references/grilling.md",
         ),
         transform="skill_body",
         executable=False,
@@ -134,22 +138,113 @@ SHARED_RESOURCE_RULES: tuple[SharedResourceRule, ...] = (
     SharedResourceRule(
         rule_id="domain-modeling-procedure",
         source="skills/domain-modeling/SKILL.md",
-        targets=("skills/grill-with-docs/references/domain-modeling/procedure.md",),
+        targets=(
+            "skills/grill-with-docs/references/domain-modeling/procedure.md",
+            "skills/improve-codebase-architecture/references/domain-modeling/procedure.md",
+            "skills/triage/references/domain-modeling/procedure.md",
+            "skills/wayfinder/references/domain-modeling/procedure.md",
+        ),
         transform="skill_body",
         executable=False,
     ),
     SharedResourceRule(
         rule_id="domain-modeling-glossary-format",
         source="skills/domain-modeling/GLOSSARY-FORMAT.md",
-        targets=("skills/grill-with-docs/references/domain-modeling/GLOSSARY-FORMAT.md",),
+        targets=(
+            "skills/grill-with-docs/references/domain-modeling/GLOSSARY-FORMAT.md",
+            "skills/improve-codebase-architecture/references/domain-modeling/GLOSSARY-FORMAT.md",
+            "skills/triage/references/domain-modeling/GLOSSARY-FORMAT.md",
+            "skills/wayfinder/references/domain-modeling/GLOSSARY-FORMAT.md",
+        ),
         transform="verbatim_file",
         executable=False,
     ),
     SharedResourceRule(
         rule_id="domain-modeling-adr-format",
         source="skills/domain-modeling/ADR-FORMAT.md",
-        targets=("skills/grill-with-docs/references/domain-modeling/ADR-FORMAT.md",),
+        targets=(
+            "skills/grill-with-docs/references/domain-modeling/ADR-FORMAT.md",
+            "skills/improve-codebase-architecture/references/domain-modeling/ADR-FORMAT.md",
+            "skills/triage/references/domain-modeling/ADR-FORMAT.md",
+            "skills/wayfinder/references/domain-modeling/ADR-FORMAT.md",
+        ),
         transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="codebase-design-procedure",
+        source="skills/codebase-design/SKILL.md",
+        targets=("skills/improve-codebase-architecture/references/codebase-design/procedure.md",),
+        transform="skill_body",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="codebase-design-deepening",
+        source="skills/codebase-design/DEEPENING.md",
+        targets=("skills/improve-codebase-architecture/references/codebase-design/DEEPENING.md",),
+        transform="verbatim_file_rewrite_skill_md",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="codebase-design-design-it-twice",
+        source="skills/codebase-design/DESIGN-IT-TWICE.md",
+        targets=("skills/improve-codebase-architecture/references/codebase-design/DESIGN-IT-TWICE.md",),
+        transform="verbatim_file_rewrite_skill_md",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="writing-for-agents-procedure",
+        source="skills/writing-for-agents/SKILL.md",
+        targets=(
+            "skills/retro/references/writing-for-agents/procedure.md",
+            "skills/chief-of-staff/references/writing-for-agents/procedure.md",
+        ),
+        transform="skill_body",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="writing-for-agents-skill-mechanics",
+        source="skills/writing-for-agents/SKILL-MECHANICS.md",
+        targets=(
+            "skills/retro/references/writing-for-agents/SKILL-MECHANICS.md",
+            "skills/chief-of-staff/references/writing-for-agents/SKILL-MECHANICS.md",
+        ),
+        transform="verbatim_file_rewrite_skill_md",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="retro-procedure",
+        source="skills/retro/SKILL.md",
+        targets=("skills/chief-of-staff/references/retro/procedure.md",),
+        transform="skill_body_nested_refs",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="research-procedure",
+        source="skills/research/SKILL.md",
+        targets=("skills/wayfinder/references/research.md",),
+        transform="skill_body",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="prototype-procedure",
+        source="skills/prototype/SKILL.md",
+        targets=("skills/wayfinder/references/prototype/procedure.md",),
+        transform="skill_body",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="prototype-logic-guide",
+        source="skills/prototype/LOGIC.md",
+        targets=("skills/wayfinder/references/prototype/LOGIC.md",),
+        transform="verbatim_file_rewrite_skill_md",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="prototype-ui-guide",
+        source="skills/prototype/UI.md",
+        targets=("skills/wayfinder/references/prototype/UI.md",),
+        transform="verbatim_file_rewrite_skill_md",
         executable=False,
     ),
     SharedResourceRule(
@@ -304,10 +399,33 @@ def render_rule_bytes(repo_root: Path, rule: SharedResourceRule) -> bytes:
             )
         return text.encode("utf-8")
 
+    if rule.transform == "skill_body_nested_refs":
+        text = raw.decode("utf-8")
+        body = strip_yaml_frontmatter(text, source_label=rule.source)
+        rewritten = re.sub(
+            r"(\]\()(?:\./)?references/",
+            r"\1../",
+            body,
+        )
+        return render_generated_markdown(rewritten, source_relpath=rule.source)
+
     if rule.transform == "skill_body":
         text = raw.decode("utf-8")
         body = strip_yaml_frontmatter(text, source_label=rule.source)
         return render_generated_markdown(body, source_relpath=rule.source)
+
+    if rule.transform == "verbatim_file_rewrite_skill_md":
+        if not rule.source.lower().endswith(".md"):
+            raise ValueError(
+                f"{rule.rule_id}: verbatim_file_rewrite_skill_md requires a Markdown source"
+            )
+        text = raw.decode("utf-8")
+        rewritten = re.sub(
+            r"(\]\()(?:\./)?SKILL\.md([#?)])",
+            r"\1procedure.md\2",
+            text,
+        )
+        return render_generated_markdown(rewritten, source_relpath=rule.source)
 
     if rule.transform == "verbatim_file":
         if rule.source.lower().endswith(".md"):

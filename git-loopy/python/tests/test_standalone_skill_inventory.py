@@ -431,6 +431,34 @@ def test_offline_shared_skill_resources_and_drift_detection(
     review_profile = (repo_root / "profiles/review.md").read_text(encoding="utf-8")
     assert "access: read-only" in review_profile and "- code-review" in review_profile
 
+    # Planning, setup and authoring Skills (#1073) carry packaged private references
+    # and seed templates so direct Git installs need no sibling Skill.
+    for seed in (
+        "issue-tracker-github.md",
+        "issue-tracker-gitlab.md",
+        "issue-tracker-local.md",
+        "triage-labels.md",
+        "domain.md",
+        "discover-skills.py",
+    ):
+        assert (repo_root / "skills/setup-git-loopy-skills" / seed).is_file()
+    for packaged_ref in (
+        "skills/improve-codebase-architecture/references/codebase-design/procedure.md",
+        "skills/improve-codebase-architecture/references/grilling.md",
+        "skills/improve-codebase-architecture/references/domain-modeling/procedure.md",
+        "skills/loop-me/references/grilling.md",
+        "skills/triage/references/grilling.md",
+        "skills/triage/references/domain-modeling/procedure.md",
+        "skills/wayfinder/references/grilling.md",
+        "skills/wayfinder/references/domain-modeling/procedure.md",
+        "skills/wayfinder/references/research.md",
+        "skills/wayfinder/references/prototype/procedure.md",
+        "skills/retro/references/writing-for-agents/procedure.md",
+        "skills/chief-of-staff/references/retro/procedure.md",
+        "skills/chief-of-staff/references/writing-for-agents/procedure.md",
+    ):
+        assert (repo_root / packaged_ref).is_file(), f"missing packaged #1073 reference: {packaged_ref}"
+
     # 2. Disposable fixture: source edit without updating consumer fails naming stale consumer; regeneration restores sync.
     mini_rules = (
         sync_mod.SharedResourceRule(

@@ -11,7 +11,7 @@ The user has asked for a **retrospective**. You are suggesting improvements to t
 
 ## Steps
 
-1. Call the Skill tool with `writing-for-agents` for the style guide to steering files.
+1. Read and follow the packaged style guide in [references/writing-for-agents/procedure.md](./references/writing-for-agents/procedure.md) (with [SKILL-MECHANICS.md](./references/writing-for-agents/SKILL-MECHANICS.md)), or Call the Skill tool with `writing-for-agents` when installed separately, for the style guide to steering files; do not require or install `/writing-for-agents`.
 
 2. Read the selected session's primary sources: Copilot's `events.jsonl` under
    `${COPILOT_HOME:-$HOME/.copilot}/session-state/<id>/` and `/chronicle`.

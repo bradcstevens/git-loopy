@@ -12,8 +12,11 @@ disable-model-invocation: true
 Use `/ask` to choose a workflow for a goal. This guide does not inspect live issues, PRs, or
 worktrees; use the configured tracker and Git to confirm their state before acting.
 
-Read the selected skill's `SKILL.md` before recommending it. Give the user the invocation and
-any missing prerequisite; do not run the workflow from this skill.
+Read the selected skill's `SKILL.md` when installed in the current client before
+recommending it; when only `/ask` is installed, choose from the workflow map and
+phase boundaries below without installing or requiring sibling skills. Give the
+user the invocation and any missing prerequisite; do not run the workflow from
+this skill.
 
 A **flow** is a path through the skills. On-ramps join the main flow; vocabulary and standalone
 skills support it.

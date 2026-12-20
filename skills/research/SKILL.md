@@ -17,9 +17,11 @@ or name the specific gap that prevented an answer:
 2. Write the findings to a single Markdown file, citing each claim's source.
 3. Save it where the repo already keeps such notes; match the existing convention, and if there is none, put it somewhere sensible and say where.
 
-Call the Skill tool with "microsoft-docs" for Microsoft concepts and service
-limits. Call it with "microsoft-code-reference" when verifying Microsoft SDK
-signatures or examples.
+When Microsoft-specific concepts or SDKs are in scope and those optional reference
+skills are installed, Call the Skill tool with "microsoft-docs" for Microsoft
+concepts and service limits, and Call it with "microsoft-code-reference" when
+verifying Microsoft SDK signatures or examples (or note when those optional
+reference skills are unavailable rather than installing them).
 
 ## Owning the transition, or not
 

@@ -80,9 +80,9 @@ The answer isn't part of the body; it's recorded on resolution (see [Work throug
 
 Every ticket is either **HITL** (human in the loop, worked _with_ a human who speaks for themselves) or **AFK**, driven by the agent alone. A HITL ticket only resolves through that live exchange; the agent never stands in for the human's side of it (a grilling agent that answers its own questions has broken this).
 
-- **Research** (AFK): Reading documentation, third-party APIs, or local resources like knowledge bases to surface a fact a decision waits on. Resolved by a subagent that calls the Skill tool with "research". Use when knowledge outside the current working directory is required.
-- **Prototype** (HITL): Call the Skill tool with "prototype". Links the prototype as an asset. Use when "how should it look" or "how should it behave" is the key question.
-- **Grilling** (HITL): Conversation. The default case. Always call the Skill tool twice, for "grilling" and "domain-modeling".
+- **Research** (AFK): Reading documentation, third-party APIs, or local resources like knowledge bases to surface a fact a decision waits on. Resolved by a subagent following the packaged procedure in [references/research.md](./references/research.md) (or calling the Skill tool with "research" when installed separately; do not require or install `/research`). Use when knowledge outside the current working directory is required.
+- **Prototype** (HITL): Follow the packaged procedure in [references/prototype/procedure.md](./references/prototype/procedure.md) (with [LOGIC.md](./references/prototype/LOGIC.md) and [UI.md](./references/prototype/UI.md)), or Call the Skill tool with "prototype" when installed separately; do not require or install `/prototype`. Links the prototype as an asset. Use when "how should it look" or "how should it behave" is the key question.
+- **Grilling** (HITL): Conversation. The default case. Read and follow the packaged interview procedure in [references/grilling.md](./references/grilling.md) and domain-modeling procedure in [references/domain-modeling/procedure.md](./references/domain-modeling/procedure.md) (with [GLOSSARY-FORMAT.md](./references/domain-modeling/GLOSSARY-FORMAT.md) and [ADR-FORMAT.md](./references/domain-modeling/ADR-FORMAT.md)), or call the Skill tool for "grilling" and "domain-modeling" when installed separately; do not require or install `/grilling` or `/domain-modeling`.
 - **Task** (HITL or AFK): Manual work that must happen before a _decision_ can be made: nothing to decide, prototype, or research, but the discussion is blocked until it's done. Signing up for a service so its API can be judged, provisioning access, moving data so its shape can be seen. This is the one type that _does_ rather than decides, and it earns its place by unblocking a decision, not by delivering the destination. The agent drives it alone where it can (AFK); otherwise it hands the human a precise checklist (HITL). Resolved when the work is done; the answer records what was done and any resulting facts (credentials location, new URLs, row counts) later tickets depend on.
 
 ## Fog of war
@@ -114,7 +114,7 @@ Two modes. Either way, **never resolve more than one ticket per session**, with 
 
 User invokes with a loose idea.
 
-1. **Name the destination.** Call the Skill tool twice, for "grilling" and "domain-modeling", to pin down what this map is finding its way to: the spec, decision, or change. The destination fixes the scope, so it's settled first.
+1. **Name the destination.** Read and follow [references/grilling.md](./references/grilling.md) and [references/domain-modeling/procedure.md](./references/domain-modeling/procedure.md) (or call the Skill tool for "grilling" and "domain-modeling" when installed separately; do not require or install sibling skills) to pin down what this map is finding its way to: the spec, decision, or change. The destination fixes the scope, so it's settled first.
 2. **Map the frontier.** Grill again, **breadth-first** this time: fan out across the whole space rather than deep on any one thread, surfacing the open decisions and the first steps takeable now. **If this surfaces no fog** (the way to the destination is already clear, the whole journey small enough for one session), you don't need a map. Stop and ask the user how they'd like to proceed.
 3. **Create the map** (label `wayfinder:map`): first get approval for the
    destination, ticket types, edges and any label creation or research dispatch.
@@ -123,7 +123,7 @@ User invokes with a loose idea.
 4. **Create the tickets you can specify now** as child issues of the map, then wire blocking edges in a **second pass** (issues need ids before they can reference each other). Write cross-references in that pass too, with real ids: a placeholder `#<n>` auto-links to an unrelated issue. Wiring sorts them into the frontier and the blocked; everything you can't yet specify stays in the fog: the **Not yet specified** section.
 5. **Dispatch the research frontier.** Claim only approved, unblocked, unassigned
    research tickets. Give each fresh researcher its ticket and map IDs, branch,
-   and ownership of the resolution comment. It uses "research" directly, publishes
+   and ownership of the resolution comment. It follows [references/research.md](./references/research.md) (or uses "research" directly when installed), publishes
    the findings branch, records its SHA on the ticket and map, and opens no PR.
 6. Read back the map, children and edges. Report real IDs or paths, the frontier
    and any remaining writes. Resume partial publication from the existing IDs.
@@ -135,7 +135,7 @@ User invokes with a map (URL or number). A ticket is **optional**: without one, 
 
 1. Load the **map**: the low-res view, not every ticket body.
 2. Choose the ticket. If the user named one, use it. Otherwise take the first frontier ticket in order. **Claim it**: assign it to yourself before any work.
-3. Resolve it as the type its `wayfinder:<type>` label names (see [Ticket Types](#ticket-types)). Read the label, not just the body: the body never states the type. **Zoom as needed**: fetch the full body of any related or closed ticket on demand; call the Skill tool for whichever skills the `## Notes` block names. If in doubt, call the Skill tool twice, for "grilling" and "domain-modeling".
+3. Resolve it as the type its `wayfinder:<type>` label names (see [Ticket Types](#ticket-types)). Read the label, not just the body: the body never states the type. **Zoom as needed**: fetch the full body of any related or closed ticket on demand; call the Skill tool for whichever installed skills the `## Notes` block names (reporting any unavailable optional skill without installing it). If in doubt, follow [references/grilling.md](./references/grilling.md) and [references/domain-modeling/procedure.md](./references/domain-modeling/procedure.md) (or call the Skill tool for "grilling" and "domain-modeling" when installed).
 4. Record the resolution: post the answer as a **resolution comment**, **close** the issue, and **append a context pointer** to the map's Decisions-so-far.
 5. Add newly-surfaced tickets (create-then-wire); graduate any fog the answer has made specifiable, clearing each graduated patch from **Not yet specified** so it lives only as its new ticket. If the answer reveals that a ticket (this one or another) sits beyond the destination, **rule it out of scope** rather than resolving it on the route. If the decision invalidates other parts of the map, update or delete those tickets.
 
