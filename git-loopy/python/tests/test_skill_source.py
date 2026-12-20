@@ -266,11 +266,14 @@ def test_the_notice_names_the_pinned_source_of_record() -> None:
     )
 
 
-def test_the_notice_does_not_claim_to_redistribute_the_catalog() -> None:
-    """Nothing ships, so a redistribution claim would be false."""
+def test_the_notice_identifies_the_packaged_catalog_snapshot_and_both_mit_notices() -> None:
+    """The packaged third-party notice names the Catalog snapshot and both MIT notices."""
     notice = _doc("git-loopy/python/git_loopy/THIRD_PARTY_LICENSES.txt")
 
-    assert "redistributes no third-party material" in notice
+    assert "Catalog snapshot" in notice
+    assert "Copyright (c) 2026 Brad Stevens" in notice
+    assert "https://github.com/mattpocock/skills" in notice
+    assert "Copyright (c) 2026 Matt Pocock" in notice
     assert "vendor" not in notice.lower()
 
 

@@ -23,6 +23,7 @@ Three properties are load-bearing:
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import re
 import sys
@@ -74,6 +75,51 @@ _LABEL_TEMPLATE = Path("setup-git-loopy-skills") / "triage-labels.md"
 _MAPPING_ROW = re.compile(
     r"^\|\s*`(?P<role>[^`]+)`\s*\|\s*`(?P<label>[^`]+)`\s*\|",
     re.MULTILINE,
+)
+_MARKDOWN_LINK = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
+_SKILL_LOCAL_PATH = re.compile(
+    r"(?:<skill-dir>|<installed-[a-z0-9-]+>|<routing>|\$\{?[A-Z_]*SKILL_DIR\}?|\$\(dirname\s+\"?\$0\"?\))/"
+    r"((?:scripts|references|agents)/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+|[A-Za-z0-9_.-]+\.(?:py|sh|ps1|json|yaml|md|bicep))"
+    r"|(?:bash|sh|python3?|pwsh)\s+(?:-[A-Za-z]+\s+)*(?:\./)?((?:scripts|references)/[A-Za-z0-9_./-]+\.(?:py|sh|ps1))"
+    r"|`((?:scripts|references|agents)/[A-Za-z0-9_./-]+\.(?:py|sh|ps1|json|yaml|md|bicep)|template\.sh|discover-skills\.py|git-loopy-agent-stop\.py|profiles\.json)`"
+)
+_SHELL_SCRIPT_REF = re.compile(
+    r"(?:\$\{?script_dir\}?|\$\(dirname\s+\"?\$0\"?\))/([A-Za-z0-9_./-]+\.(?:py|sh))"
+)
+_GENERATED_PROVENANCE = re.compile(
+    r"^(?:<!--\s*|#\s*)Generated from `([^`]+)` by `scripts/sync-shared-skill-resources\.py`; do not edit directly\.(?:\s*-->)?$",
+    re.MULTILINE,
+)
+_EXTERNAL_PYTHON_PACKAGES: frozenset[str] = frozenset(
+    set(sys.stdlib_module_names)
+    | {
+        "__future__",
+        "azure",
+        "copilot",
+        "git_loopy",
+        "httpx",
+        "openai",
+        "playwright",
+        "pydantic",
+        "pytest",
+        "requests",
+        "rich",
+        "textual",
+        "yaml",
+    }
+)
+_FORBIDDEN_SNAPSHOT_FILENAMES: frozenset[str] = frozenset({".DS_Store", ".git"})
+_FORBIDDEN_SNAPSHOT_DIRNAMES: frozenset[str] = frozenset(
+    {
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".git",
+        ".venv",
+        "venv",
+        "node_modules",
+    }
 )
 
 
@@ -159,6 +205,7 @@ def _walk_safe_subtree(
     root_resolved: Path,
     contract: str,
     prefix: str,
+    forbid_build_junk: bool = False,
 ) -> list[ContractBreach]:
     """Verify every descendant under ``base`` is regular/directory content inside ``root_resolved``."""
     breaches: list[ContractBreach] = []
@@ -181,6 +228,12 @@ def _walk_safe_subtree(
                     ContractBreach(contract, f"{rel} resolves outside {root_resolved}")
                 )
                 continue
+            if dname in _FORBIDDEN_SNAPSHOT_DIRNAMES or dname.endswith(".egg-info"):
+                if forbid_build_junk:
+                    breaches.append(
+                        ContractBreach(contract, f"{rel} is build/VCS junk and must be excluded from snapshots")
+                    )
+                continue
             kept_dirs.append(dname)
         dirnames[:] = kept_dirs
         for fname in filenames:
@@ -201,6 +254,15 @@ def _walk_safe_subtree(
                 breaches.append(
                     ContractBreach(contract, f"{rel} is not a regular file")
                 )
+                continue
+            if forbid_build_junk and (
+                fname in _FORBIDDEN_SNAPSHOT_FILENAMES
+                or fname.endswith((".pyc", ".pyo", ".pyd", ".swp", ".swo", "~"))
+                or fname == "SKILL.archived.md"
+            ):
+                breaches.append(
+                    ContractBreach(contract, f"{rel} is build/maintainer junk and must be excluded from snapshots")
+                )
     return breaches
 
 
@@ -210,6 +272,7 @@ def _check_skills_tree(
     skills_directory: str = SKILLS_DIRECTORY,
     require_skill_notices: bool = True,
     expected_notice_bytes: bytes | None = None,
+    forbid_build_junk: bool = False,
 ) -> tuple[Path, tuple[str, ...], tuple[str, ...], list[ContractBreach]]:
     rel_skills = _validate_relative_directory(skills_directory, label="skills_directory")
     cursor = root
@@ -235,6 +298,7 @@ def _check_skills_tree(
         root_resolved=root,
         contract=CONTRACT_SKILL_LAYOUT,
         prefix=rel_skills.as_posix(),
+        forbid_build_junk=forbid_build_junk,
     )
 
     entries = [
@@ -371,12 +435,225 @@ def _check_skills_tree(
                 )
                 breaches.extend(notice_breaches)
 
+    breaches.extend(
+        _check_skill_resources(
+            root,
+            skills_dir,
+            tuple(selectable.values()),
+            prefix=rel_skills.as_posix(),
+        )
+    )
+
     return (
         skills_dir,
         tuple(sorted(top_level)),
         tuple(sorted(selectable)),
         breaches,
     )
+
+
+def _owning_skill_root(path: Path, skill_roots: Sequence[Path]) -> Path | None:
+    best: Path | None = None
+    for candidate in skill_roots:
+        if path == candidate or candidate in path.parents:
+            if best is None or len(candidate.parts) > len(best.parts):
+                best = candidate
+    return best
+
+
+def _check_skill_resources(
+    root: Path,
+    skills_dir: Path,
+    selectable_roots: Sequence[Path],
+    *,
+    prefix: str,
+) -> list[ContractBreach]:
+    """Verify every Skill's internal Markdown links, helper paths, imports and generated sources."""
+    breaches: list[ContractBreach] = []
+    resolved_roots = [sr.resolve() for sr in selectable_roots]
+    if not resolved_roots:
+        return breaches
+
+    for dirpath, dirnames, filenames in os.walk(skills_dir, followlinks=False):
+        dirnames[:] = sorted(
+            d
+            for d in dirnames
+            if not d.startswith(".")
+            and d not in _FORBIDDEN_SNAPSHOT_DIRNAMES
+            and not d.endswith(".egg-info")
+            and not (Path(dirpath) / d).is_symlink()
+        )
+        for fname in sorted(filenames):
+            if fname in _FORBIDDEN_SNAPSHOT_FILENAMES or fname.endswith(
+                (".pyc", ".pyo", ".pyd", ".swp", ".swo", "~")
+            ):
+                continue
+            path = Path(dirpath) / fname
+            if path.is_symlink() or not path.is_file():
+                continue
+            owner = _owning_skill_root(path.resolve(), resolved_roots)
+            if owner is None:
+                continue
+            rel_display = f"{prefix}/{path.relative_to(skills_dir).as_posix()}"
+            if path.suffix not in {".md", ".py", ".sh", ".ps1"}:
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                breaches.append(
+                    ContractBreach(CONTRACT_SKILL_LAYOUT, f"{rel_display}: cannot read UTF-8 resource: {exc}")
+                )
+                continue
+
+            gen_match = _GENERATED_PROVENANCE.search(text[:300])
+            is_generated = gen_match is not None
+            if gen_match is not None:
+                source_rel = gen_match.group(1)
+                source_path = (root / source_rel)
+                if source_path.is_symlink() or not source_path.is_file():
+                    breaches.append(
+                        ContractBreach(
+                            CONTRACT_SKILL_LAYOUT,
+                            f"{rel_display} names missing generated resource source {source_rel!r}",
+                        )
+                    )
+
+            if path.suffix == ".md":
+                in_fence = False
+                fence_marker = ""
+                for line in text.splitlines():
+                    stripped = line.lstrip()
+                    if stripped.startswith(("```", "~~~")):
+                        marker = stripped[:3]
+                        if not in_fence:
+                            in_fence = True
+                            fence_marker = marker
+                        elif stripped.startswith(fence_marker):
+                            in_fence = False
+                        continue
+                    if in_fence:
+                        continue
+                    unspanned = re.sub(r"`[^`]*`", "", line)
+                    for match in _MARKDOWN_LINK.finditer(unspanned):
+                        raw = match.group(1).strip()
+                        if (
+                            not raw
+                            or raw.startswith(("#", "//"))
+                            or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", raw)
+                        ):
+                            continue
+                        target = raw.split("#", 1)[0].split("?", 1)[0].strip()
+                        if not target:
+                            continue
+                        candidate = (path.parent / target).resolve()
+                        if not candidate.is_relative_to(owner):
+                            breaches.append(
+                                ContractBreach(
+                                    CONTRACT_SKILL_LAYOUT,
+                                    f"{rel_display} links outside its Skill package: {target!r}",
+                                )
+                            )
+                        elif candidate.is_symlink() or not candidate.is_file():
+                            breaches.append(
+                                ContractBreach(
+                                    CONTRACT_SKILL_LAYOUT,
+                                    f"{rel_display} references missing Skill resource {target!r}",
+                                )
+                            )
+
+            for line in text.splitlines():
+                if (
+                    "Generated from `" in line
+                    or "sync-model-inventory.py" in line
+                    or "sync-shared-skill-resources.py" in line
+                ):
+                    continue
+                for match in _SKILL_LOCAL_PATH.finditer(line):
+                    rel_ref = match.group(1) or match.group(2) or match.group(3)
+                    if (
+                        is_generated
+                        and rel_ref == "scripts/review-clean-record.py"
+                        and owner.name == "implement-spec"
+                    ):
+                        continue
+                    c_owner = (owner / rel_ref).resolve()
+                    c_local = (path.parent / rel_ref).resolve()
+                    owner_ok = (
+                        c_owner.is_relative_to(owner)
+                        and not c_owner.is_symlink()
+                        and c_owner.is_file()
+                    )
+                    local_ok = (
+                        c_local.is_relative_to(owner)
+                        and not c_local.is_symlink()
+                        and c_local.is_file()
+                    )
+                    if not (owner_ok or local_ok):
+                        breaches.append(
+                            ContractBreach(
+                                CONTRACT_SKILL_LAYOUT,
+                                f"{rel_display} references missing Skill helper or resource {rel_ref!r}",
+                            )
+                        )
+
+            if path.suffix == ".py":
+                try:
+                    module_ast = ast.parse(text, filename=str(path))
+                except SyntaxError as exc:
+                    breaches.append(
+                        ContractBreach(
+                            CONTRACT_SKILL_LAYOUT,
+                            f"{rel_display} has invalid Python syntax: {exc.msg}",
+                        )
+                    )
+                else:
+                    search_dirs = [path.parent]
+                    if (path.parent / "scripts").is_dir():
+                        search_dirs.append(path.parent / "scripts")
+                    for node in ast.walk(module_ast):
+                        imported: list[str] = []
+                        if isinstance(node, ast.Import):
+                            imported = [alias.name.split(".")[0] for alias in node.names]
+                        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                            imported = [node.module.split(".")[0]]
+                        for mod in imported:
+                            if mod in _EXTERNAL_PYTHON_PACKAGES:
+                                continue
+                            if not any(
+                                not (d / f"{mod}.py").is_symlink() and (d / f"{mod}.py").is_file()
+                                for d in search_dirs
+                            ):
+                                breaches.append(
+                                    ContractBreach(
+                                        CONTRACT_SKILL_LAYOUT,
+                                        f"{rel_display} imports missing local helper module {mod!r}",
+                                    )
+                                )
+
+            if path.suffix == ".sh":
+                for match in _SHELL_SCRIPT_REF.finditer(text):
+                    rel_ref = match.group(1)
+                    c_local = (path.parent / rel_ref).resolve()
+                    c_owner = (owner / rel_ref).resolve()
+                    local_ok = (
+                        c_local.is_relative_to(owner)
+                        and not c_local.is_symlink()
+                        and c_local.is_file()
+                    )
+                    owner_ok = (
+                        c_owner.is_relative_to(owner)
+                        and not c_owner.is_symlink()
+                        and c_owner.is_file()
+                    )
+                    if not (local_ok or owner_ok):
+                        breaches.append(
+                            ContractBreach(
+                                CONTRACT_SKILL_LAYOUT,
+                                f"{rel_display} invokes missing Skill script {rel_ref!r}",
+                            )
+                        )
+
+    return breaches
 
 
 def _check_notice_file(
@@ -470,6 +747,7 @@ def validate_snapshot_inputs(
     profiles_directory: str = PROFILES_DIRECTORY,
     license_filename: str = LICENSE_FILENAME,
     require_skill_notices: bool = True,
+    forbid_build_junk: bool = False,
 ) -> SnapshotInputs:
     """Validate Git-free snapshot build inputs (`skills/`, `profiles/`, `LICENSE`) at ``root``.
 
@@ -498,6 +776,7 @@ def validate_snapshot_inputs(
         skills_directory=skills_directory,
         require_skill_notices=require_skill_notices,
         expected_notice_bytes=expected_notice_bytes,
+        forbid_build_junk=forbid_build_junk,
     )
     if not top_level_skills and not layout_breaches:
         raise CandidateCheckoutError(
@@ -506,13 +785,24 @@ def validate_snapshot_inputs(
 
     rel_profiles = _validate_relative_directory(profiles_directory, label="profiles_directory")
     profiles_dir = resolved_root / rel_profiles
+    profile_junk_breaches = (
+        _walk_safe_subtree(
+            profiles_dir,
+            root_resolved=resolved_root,
+            contract=CONTRACT_AGENT_PROFILE,
+            prefix=rel_profiles.as_posix(),
+            forbid_build_junk=True,
+        )
+        if forbid_build_junk and profiles_dir.is_dir() and not profiles_dir.is_symlink()
+        else []
+    )
     profile_breaches = _check_profiles_contract(
         resolved_root,
         profiles_directory=rel_profiles.as_posix(),
         skills_directory=_validate_relative_directory(skills_directory, label="skills_directory").as_posix(),
     )
 
-    all_breaches = (*notice_breaches, *layout_breaches, *profile_breaches)
+    all_breaches = (*notice_breaches, *layout_breaches, *profile_junk_breaches, *profile_breaches)
     if all_breaches:
         joined = "; ".join(str(b) for b in all_breaches)
         raise CandidateCheckoutError(

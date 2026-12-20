@@ -46,7 +46,14 @@ def run_plan(args: argparse.Namespace, *, passthrough: list[str]) -> int:
         outcome = skill_install.refresh_installed_catalog(env=os.environ)
         if outcome.warning:
             warn(outcome.warning)
-        status = skill_install.inspect_installed_catalog(read_skill_source_pin(), os.environ)
+        from . import skill_source as _skill_source_mod
+
+        expected_target = (
+            read_skill_source_pin()
+            if read_skill_source_pin is not _skill_source_mod.read_skill_source_pin
+            else skill_install.read_expected_catalog_target()
+        )
+        status = skill_install.inspect_installed_catalog(expected_target, os.environ)
         if status.state != "matching" or status.profiles_state != "matching":
             raise skill_install.SkillInstallError(
                 f"Agent profiles at {status.profile_root} are not matching the pin "

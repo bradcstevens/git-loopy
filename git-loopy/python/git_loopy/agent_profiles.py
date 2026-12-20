@@ -235,7 +235,15 @@ def validate_profiles(
         )
     expected = {f"{key}.md" for key in TASK_TYPE_KEYS}
     try:
-        entries = {entry.name: entry for entry in root.iterdir()}
+        entries = {
+            entry.name: entry
+            for entry in root.iterdir()
+            if not (
+                entry.name in {"__pycache__", ".DS_Store", ".pytest_cache"}
+                or entry.name.endswith((".pyc", ".pyo", ".pyd", ".swp", ".swo", "~"))
+            )
+            or entry.is_symlink()
+        }
     except OSError as exc:
         return (ProfileBreach(profiles_directory, "profile-set", f"cannot read: {exc}"),)
     breaches = [
