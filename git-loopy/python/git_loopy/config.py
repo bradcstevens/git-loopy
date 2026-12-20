@@ -58,6 +58,7 @@ __all__ = [
     "TASK_TYPE_KEYS",
     "EXECUTION_TASK_TYPE_KEYS",
     "RECOMMENDED_ROUTING",
+    "RECOMMENDED_CONTEXT_TIER",
     "TaskTypeError",
     "validate_task_type_key",
     "task_type_refusal",
@@ -248,34 +249,19 @@ MODEL_CONTEXT_TIERS: dict[str, frozenset[str]] = {
     "gpt-6.3-astra": frozenset({"default", "long_context"}),
 }
 
+#: The complete Static recipe has one shared tier. Pair-only setup preserves
+#: the operator's tier; this is not the engine fallback (ADR-0017).
+RECOMMENDED_CONTEXT_TIER = "long_context"
+
 #: The seven permitted ``task-type`` -> ``(model, effort)`` routes
 #: (decision #110). The guided setup surfaces, seeds, and renders this fixed
 #: taxonomy; no operator-defined task-type key is accepted.
 #:
 #: Keyed by the bare task-type key (the part *after* :data:`TASK_TYPE_LABEL_PREFIX`,
 #: matching :attr:`RunConfig.routing` and the ``[routing]`` config table), in the
-#: fixed **presentation order** the guided walk surfaces. A 7-type core:
-#:
-#: ==================  ====================  ========
-#: task-type key       Model                 Effort
-#: ==================  ====================  ========
-#: ``planning``        ``gpt-6-astra``       ``medium``
-#: ``review``          ``claude-opus-5.5``   ``high``
-#: ``implementation``  ``gpt-6.1-sol``       ``medium``
-#: ``test``            ``gpt-6.1-sol``       ``medium``
-#: ``docs``            ``gpt-6-astra``       ``low``
-#: ``chore``           ``gpt-6.1-sol``       ``low``
-#: ``bugfix``          ``gpt-6-astra``       ``medium``
-#: ==================  ====================  ========
-#:
-#: **Provenance.** The maintainer's speed-first retune of **2026-11-06**,
-#: recorded in ADR-0048, supersedes the 2026-10-12 evidence-calibrated values.
-#: Each row is the fastest pair inside its Task type's Intelligence Index band,
-#: scored by ``/model-scorecard`` with time to first answer token ranked first
-#: and task-fit success second. Availability, efforts and tiers were verified
-#: against the SDK-pinned harness (CLI 1.0.98); model quality rests on public
-#: leaderboard evidence, not a routing measurement. Every chosen model supports
-#: the authored preset's ``long_context`` tier.
+#: fixed **presentation order** the guided walk surfaces. ADR-0048 records
+#: the maintainer's selection from public evidence and authenticated model
+#: capabilities. This is a seed, not a Calibration or a resolution tier.
 #:
 #: * **No routed pair holds** ``max``. The built-in legacy escalation rung is
 #:   ``gpt-6.1-sol @ max``, a real pair change from every recommended route.
@@ -289,21 +275,17 @@ MODEL_CONTEXT_TIERS: dict[str, frozenset[str]] = {
 #:   ``settings.table_routing``'s exactly-``{model, effort}`` demand, ``init``'s
 #:   ``supported_efforts`` filter, and ``tests/test_config.py``'s uniform
 #:   gates-clean assertion.
-#: * **Review stays cross-vendor from the code-writing rows.** ``review`` is
-#:   Anthropic while every other row is OpenAI, and ``review`` is never
-#:   ``gpt-5.6-sol`` (ADR-0035's exclusion from a write-capable review Lane).
-#:   The 2026-11-06 retune restores the property for ``docs``, ``planning`` and
-#:   ``bugfix``, which the 2026-10-12 retune had given review's vendor. No vendor
-#:   map or cross-entry mechanism enforces either property.
+#: * **Review stays cross-vendor** from every other row and never uses
+#:   ``gpt-5.6-sol`` (ADR-0035). This constrains the preset, not Dynamic routing.
 RECOMMENDED_ROUTING: Mapping[str, tuple[str, str]] = MappingProxyType(
     {
-        "planning": ("gpt-6-astra", "medium"),
-        "review": ("claude-opus-5.5", "high"),
-        "implementation": ("gpt-6.1-sol", "medium"),
-        "test": ("gpt-6.1-sol", "medium"),
-        "docs": ("gpt-6-astra", "low"),
-        "chore": ("gpt-6.1-sol", "low"),
-        "bugfix": ("gpt-6-astra", "medium"),
+        "planning": ("gemini-4-carbon", "medium"),
+        "review": ("claude-opus-5.5", "xhigh"),
+        "implementation": ("gemini-4-carbon", "low"),
+        "test": ("gemini-4-carbon", "low"),
+        "docs": ("gpt-6.1-terra", "xhigh"),
+        "chore": ("gpt-6.2-sol", "low"),
+        "bugfix": ("gpt-6.3-astra", "medium"),
     }
 )
 

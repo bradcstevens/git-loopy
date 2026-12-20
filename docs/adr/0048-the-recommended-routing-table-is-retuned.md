@@ -11,11 +11,50 @@ Supersedes the **values** in [ADR-0035](0035-the-locked-routing-table.md). Every
 ADR-0035 established stands unchanged, including the MUST it put in §14 of the Wrapper
 contract.
 
-`RECOMMENDED_ROUTING` — the table `git-loopy init` and `config routing use-recommended` seed —
-is retuned. Three of its seven rows changed model, five changed effort, and one property that
-ADR-0035 held for the run-wide default only now holds for the whole table.
+`RECOMMENDED_ROUTING` is the table `git-loopy init` and `config routing use-recommended`
+seed. The most recent retune comes first.
+
+## Inventory-first retune: 2026-12-19
+
+The maintainer adopted the `/model-routing refresh` preview for the recommended
+Static recipe and the tracked project Config. This supersedes the November values,
+not the constraints. Start with the authenticated SDK listing (CLI `1.0.112`),
+then match public measurements to the exact model and effort. A public listing
+does not establish access. The [Hugging Face embed](https://huggingface.co/spaces/ArtificialAnalysis/LLM-Performance-Leaderboard)
+and [Artificial Analysis](https://artificialanalysis.ai/embed/llm-leaderboard)
+show the same experiment, not independent votes.
+
+| Task type | Model | Effort | Intelligence Index |
+| --- | --- | --- | ---: |
+| `planning` | `gemini-4-carbon` | `medium` | 53.4 |
+| `review` | `claude-opus-5.5` | `xhigh` | 53.6 |
+| `implementation` | `gemini-4-carbon` | `low` | 50.2 |
+| `test` | `gemini-4-carbon` | `low` | 50.2 |
+| `docs` | `gpt-6.1-terra` | `xhigh` | 41.1 |
+| `chore` | `gpt-6.2-sol` | `low` | 35.9 |
+| `bugfix` | `gpt-6.3-astra` | `medium` | 53.7 |
+
+Each pair clears its role's quality floor. The comparison prioritizes task fit
+except for chores, where first-answer latency leads. Missing benchmarks limit
+confidence: public measurements are proxies, not a Calibration of this repository.
+Implementation and review share their respective choices with the corresponding
+Copilot roles in the preview. Review stays on a different vendor from every other
+row. No row uses `max` or a model without an effort dial.
+
+The complete preset has one `RECOMMENDED_CONTEXT_TIER`, `long_context`, offered
+by all five selected models. Keep it separate from `DEFAULT_CONTEXT_TIER`:
+using the preset tier as the fallback would downgrade a default-only model to
+the same unsupported tier. Pair-only setup preserves the operator's tier;
+an unset tier and the legacy downgrade still use `default` (ADR-0017).
+This retune changes neither the run-wide pair nor Dynamic routing, measured
+routes, escalation or existing operator Config.
+
+**Review trigger:** changed availability, effort or tier support for a selected
+model, or new comparable results that change the role choices.
 
 ## Speed-first retune: 2026-11-06
+
+> **Superseded** by the [2026-12-19 inventory-first retune](#inventory-first-retune-2026-12-19).
 
 Supersedes the values of the 2026-10-12 evidence-calibrated retune below. Every rule this record
 carries forward from ADR-0035 stands, including the MUST in §14 of the Wrapper contract.

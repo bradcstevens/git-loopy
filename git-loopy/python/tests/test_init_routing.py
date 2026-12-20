@@ -10,6 +10,7 @@ import pytest
 from textual.widgets import DataTable
 
 from git_loopy import cli, dynamic_route, init, model_listing, settings
+from git_loopy.config import RECOMMENDED_ROUTING
 from git_loopy.interactive.init_wizard_app import InitWizardApp, run_textual_init_wizard
 from git_loopy.skillscmd import SkillSelectionModel
 from tests.test_init import _choice, _packaged, _policy_seams
@@ -188,10 +189,9 @@ def test_switching_out_of_recorded_setup_preserves_destination_static_rows(
     assert _pilot_setup(tmp_path, monkeypatch, drive) == 0
 
     saved = settings.load_config_table(global_path)
-    assert saved["routing"] == {
-        **routes,
-        **({"planning": {"model": "gpt-6-astra", "effort": "medium"}}
-           if keep_planning else {}),
+    assert settings.table_routing(saved, scope="global") == {
+        "docs": ("gpt-5.6-terra", "high"),
+        **({"planning": RECOMMENDED_ROUTING["planning"]} if keep_planning else {}),
     }
     assert "route_policy" not in saved
 

@@ -194,7 +194,7 @@ the pin moved.
 
 ### SDK runtime and model inventory
 
-The current pin is
+The SDK runtime and inventory pin was
 [`4e3a1f5f6c798b523d899b9508854b1f7ffa66ec`](https://github.com/bradcstevens/git-loopy-skills/commit/4e3a1f5f6c798b523d899b9508854b1f7ffa66ec).
 It carries 44 top-level Skills. `model-roster` and `model-routing` replace
 `sync-model-roster` and `set-task-models`. Both use copies of the inventory
@@ -203,8 +203,20 @@ The helper verifies the cached SDK runtime over stdio, independently of the
 interactive CLI. Roster repair records the SDK, CLI and fallback digest in
 [ADR-0019](adr/0019-roster-derived-from-the-pinned-harness.md).
 
-The clean published revision passed the candidate proof before the pin moved.
-The seven profiles and the setup label vocabulary are unchanged.
+### Inventory-first model refresh
+
+The current pin is
+[`e1d7cc27c84625d344d613ec425aa1fbecdd7e62`](https://github.com/bradcstevens/git-loopy-skills/commit/e1d7cc27c84625d344d613ec425aa1fbecdd7e62).
+`/model-routing refresh` starts with authenticated Copilot inventories and
+matches public results locally. It checks pinned role access separately from
+Planner launch readiness. Missing public results become coverage gaps, not a
+browser prerequisite. The [recommended Static recipe](../git-loopy/python/README.md#recommended-static-recipe)
+has its own context tier, separate from the Runner's `default` fallback.
+
+The clean published revision passed the [candidate proof](#judging-a-candidate-before-the-pin-moves)
+before the pin moved. It carries 45 top-level Skills, including the new
+interactive `/sync-branch`. The seven profiles and setup label vocabulary
+are unchanged. No new Skill is enabled automatically.
 
 ---
 
@@ -222,8 +234,8 @@ It fetches the pinned commit SHA itself â€” not a ref that points at it today â€
 unless it proves out. On success:
 
 ```
-acquired bradcstevens/git-loopy-skills @ 4e3a1f5f6c798b523d899b9508854b1f7ffa66ec into .git-loopy/skill-source
-44 Skills, licence MIT (LICENSE), provenance README.md
+acquired bradcstevens/git-loopy-skills @ e1d7cc27c84625d344d613ec425aa1fbecdd7e62 into .git-loopy/skill-source
+45 Skills, licence MIT (LICENSE), provenance README.md
 ```
 
 | Flag | Use |
@@ -393,7 +405,7 @@ and custom prompts. Retiring the release skills does not change
 
 Replace `sync-model-roster` with `model-roster` and `set-task-models` with
 `model-routing` in saved policies and custom prompts. For older `model-fit`
-workflows, review the [scope and cost differences](https://github.com/bradcstevens/git-loopy-skills/blob/4e3a1f5f6c798b523d899b9508854b1f7ffa66ec/skills/model-routing/references/modes.md#migration)
+workflows, review the [scope and cost differences](https://github.com/bradcstevens/git-loopy-skills/blob/e1d7cc27c84625d344d613ec425aa1fbecdd7e62/skills/model-routing/references/modes.md#migration)
 before selecting a replacement.
 
 Remove `batch-grill-me` and `resolving-merge-conflicts` from saved policies and

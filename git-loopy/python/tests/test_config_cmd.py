@@ -540,6 +540,7 @@ def test_routing_use_recommended_replaces_every_canonical_route(
     settings.write_config(
         path,
         {
+            "context_tier": "default",
             "routing": {
                 "review": {"model": "gpt-5.4", "effort": "high"},
                 "docs": {"model": "gpt-5.4", "effort": "high"},
@@ -556,11 +557,9 @@ def test_routing_use_recommended_replaces_every_canonical_route(
     )
 
     assert rc == 0
-    routing = tomllib.loads(path.read_text(encoding="utf-8"))["routing"]
-    assert routing["review"] == {"model": "claude-opus-5.5", "effort": "high"}
-    assert routing["planning"] == {"model": "gpt-6-astra", "effort": "medium"}
-    assert routing["docs"] == {"model": "gpt-6-astra", "effort": "low"}
-    assert len(routing) == 7
+    saved = settings.load_config_table(path)
+    assert settings.table_routing(saved, scope="project") == RECOMMENDED_ROUTING
+    assert saved["context_tier"] == "default"
 
 
 def test_routing_guided_accept_all_commits_recommended_core(tmp_path: Path) -> None:
@@ -1034,9 +1033,7 @@ def test_get_on_an_unrouted_task_type_names_the_builtin_default(
     )
 
     assert rc == 0
-    # The run-wide pair, not the RECOMMENDED_ROUTING entry for `planning`
-    # (gpt-6-astra @ medium) — the recommended core seeds Config, it does not
-    # resolve, and the report must not imply otherwise.
+    # The recommended core seeds Config; an unrouted task uses the run-wide pair.
     assert out.text == "gpt-5.4 @ high (built-in default)"
     assert RECOMMENDED_ROUTING["planning"][0] not in out.text
     # ...but the operator is told the recommended core exists and is unadopted,

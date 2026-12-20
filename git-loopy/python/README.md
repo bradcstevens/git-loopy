@@ -1851,21 +1851,20 @@ not `config` keys.
 
 ### Recommended static recipe
 
-The recommended seven routes are a maintainer-selected preset calibrated
-against public leaderboard evidence, not a measured ranking. Each is the
-fastest pair inside its Task type's Intelligence Index band. Their models,
-efforts and long-context support were verified through the SDK-pinned harness
-on 2026-11-06:
+The maintainer selected these seven routes from the 2026-12-19
+`/model-routing refresh` preview. The SDK-pinned harness supplied available
+models, efforts and tiers. Public measurements informed the choices for each
+Task type; they are not a Calibration or a guarantee of access on another account.
 
 | Task type | Model | Reasoning effort |
 | --- | --- | --- |
-| `planning` | `gpt-6-astra` | `medium` |
-| `review` | `claude-opus-5.5` | `high` |
-| `implementation` | `gpt-6.1-sol` | `medium` |
-| `test` | `gpt-6.1-sol` | `medium` |
-| `docs` | `gpt-6-astra` | `low` |
-| `chore` | `gpt-6.1-sol` | `low` |
-| `bugfix` | `gpt-6-astra` | `medium` |
+| `planning` | `gemini-4-carbon` | `medium` |
+| `review` | `claude-opus-5.5` | `xhigh` |
+| `implementation` | `gemini-4-carbon` | `low` |
+| `test` | `gemini-4-carbon` | `low` |
+| `docs` | `gpt-6.1-terra` | `xhigh` |
+| `chore` | `gpt-6.2-sol` | `low` |
+| `bugfix` | `gpt-6.3-astra` | `medium` |
 
 `init` offers this optional static recipe; `config routing use-recommended`
 adopts its pairs without silently rewriting existing Config. Static entries
@@ -1880,9 +1879,8 @@ Review is a different vendor from every other route, and every route leaves the
 `gpt-6.1-sol @ max` legacy escalation rung distinct. Static retries change pairs
 only with an explicitly configured `[escalation]` block.
 
-See [ADR-0048's current preset](../../docs/adr/0048-the-recommended-routing-table-is-retuned.md#speed-first-retune-2026-11-06)
-for the reported window and prompt caps. Those limits are not a static runtime
-budget: context fill still uses live telemetry, the bounded working budget is
+See [ADR-0048's current preset](../../docs/adr/0048-the-recommended-routing-table-is-retuned.md#inventory-first-retune-2026-12-19)
+for the evidence and constraints. Context fill still uses live telemetry, the bounded working budget is
 unchanged, and long context may cost more. Dynamic routing continues to elect
 its own per-issue triples from live evidence, not this static recommendation.
 

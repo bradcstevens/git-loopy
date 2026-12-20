@@ -258,6 +258,7 @@ CLI — see [`docs/skills-setup.md`](docs/skills-setup.md#13-also-give-copilot-c
 | [`/code-review`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/code-review) | Review a diff in fresh contexts against both repository standards and the originating spec. |
 | [`/pr`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/pr) | Write a pull-request body that explains the change and its review context. |
 | [`/push`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/push) | Publish finished work: stage the intended changes, commit, push, and open a pull request when one is needed. |
+| [`/sync-branch`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/sync-branch) | Interactively synchronize the current branch with its upstream, preserving local changes and commits. |
 | [`/git-workflow-and-versioning`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/git-workflow-and-versioning) | Manage branches, commits, pull requests, and Release versions. |
 
 ### Set up and extend the workflow
@@ -268,8 +269,8 @@ CLI — see [`docs/skills-setup.md`](docs/skills-setup.md#13-also-give-copilot-c
 | [`/github-repo-setup`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/github-repo-setup) | Scaffold a project and publish its initial GitHub repository. |
 | [`/software-factory`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/software-factory) | Design the work an automated development system handles and the services it needs. |
 | [`/perfect-docs`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/perfect-docs) | Structure and validate a library's documentation site. |
-| [`/model-routing`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/model-routing) | Research and apply model routing for Copilot built-ins and git-loopy Task types. Use `refresh` for the combined roster, scorecard and runtime update. |
-| [`/model-scorecard`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/model-scorecard) | On explicit invocation, score available Copilot models 1–100 for each Copilot built-in subagent and git-loopy task type from the live Artificial Analysis leaderboard. |
+| [`/model-routing`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/model-routing) | Research and apply routes for Copilot built-ins and the seven git-loopy Task types. Use `refresh` to update the roster, scorecard, Skill headers, agents and runtime routes together. |
+| [`/model-scorecard`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/model-scorecard) | Match authenticated Copilot model listings to public measurements, rank supported choices by role and report gaps. Browser spot checks are optional. |
 | [`/wizard`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/wizard) | Generate an interactive bash wizard for a manual procedure only a human can carry out. |
 | [`/teach`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/teach) | Teach a concept over multiple sessions using the repository as a stateful workspace. |
 | [`/writing-for-agents`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/writing-for-agents) | Write documents agents read — skills, `AGENTS.md`, and their siblings. |

@@ -415,9 +415,9 @@ def _routing_choices() -> list[ModelChoice]:
         # least one recommended row from the fetch rather than the static
         # fallback. Appended so the index-driven prompts above keep their answers.
         _choice(
-            "gpt-6.1-sol",
-            efforts=("low", "medium", "high", "xhigh", "max"),
-            default="max",
+            RECOMMENDED_ROUTING["planning"][0],
+            efforts=("low", "medium", "high"),
+            default="high",
         ),
     ]
 
@@ -539,15 +539,8 @@ def test_run_init_accepts_all_recommended_routes_in_selected_scope(
 
     assert rc == 0
     config = tomllib.loads(settings.project_config_path(tmp_path).read_text())
-    assert config["routing"] == {
-        "planning": {"model": "gpt-6-astra", "effort": "medium"},
-        "review": {"model": "claude-opus-5.5", "effort": "high"},
-        "implementation": {"model": "gpt-6.1-sol", "effort": "medium"},
-        "test": {"model": "gpt-6.1-sol", "effort": "medium"},
-        "docs": {"model": "gpt-6-astra", "effort": "low"},
-        "chore": {"model": "gpt-6.1-sol", "effort": "low"},
-        "bugfix": {"model": "gpt-6-astra", "effort": "medium"},
-    }
+    assert settings.table_routing(config, scope="project") == RECOMMENDED_ROUTING
+    assert "context_tier" not in config
     assert config["model"] == "claude-opus-4.8"
     assert config["reasoning_effort"] == "max"
 
@@ -586,10 +579,10 @@ def test_run_init_writes_kept_and_overridden_routes_but_omits_skipped(
     assert rc == 0
     config_path = settings.global_config_path(_env(tmp_path))
     config = tomllib.loads(config_path.read_text())
-    assert config["routing"] == {
-        "planning": {"model": "gpt-6-astra", "effort": "medium"},
-        "implementation": {"model": "claude-sonnet-5", "effort": "high"},
-        "docs": {"model": "gpt-6-astra", "effort": "low"},
+    assert settings.table_routing(config, scope="global") == {
+        "planning": RECOMMENDED_ROUTING["planning"],
+        "implementation": ("claude-sonnet-5", "high"),
+        "docs": RECOMMENDED_ROUTING["docs"],
     }
     assert config["model"] == "claude-opus-4.8"
     assert config["reasoning_effort"] == "max"

@@ -301,6 +301,18 @@ def test_gpt_6_1_sol_gates_against_the_pinned_harness(
     assert (gated.warning.value if gated.warning else None) == warning
 
 
+# The approved Static preset (ADR-0048), independent of both shipped copies.
+_STATIC_PRESET = {
+    "planning": ("gemini-4-carbon", "medium"),
+    "review": ("claude-opus-5.5", "xhigh"),
+    "implementation": ("gemini-4-carbon", "low"),
+    "test": ("gemini-4-carbon", "low"),
+    "docs": ("gpt-6.1-terra", "xhigh"),
+    "chore": ("gpt-6.2-sol", "low"),
+    "bugfix": ("gpt-6.3-astra", "medium"),
+}
+
+
 def test_recommended_routing_is_the_locked_core() -> None:
     """The recommended core is the 7-type mapping in presentation order.
 
@@ -309,32 +321,11 @@ def test_recommended_routing_is_the_locked_core() -> None:
     surfaces present. ``bugfix`` is the seventh key (#294) and is **appended**,
     so the original six keep the sequence the guided walk shipped with.
 
-    These are ADR-0048's 2026-11-06 speed-first values. Review stays on
-    Anthropic, every other row on OpenAI, and no row spends the ``max``
-    escalation rung.
+    The guided walk depends on the order as well as the values.
     """
     from git_loopy.config import RECOMMENDED_ROUTING
 
-    assert dict(RECOMMENDED_ROUTING) == {
-        "planning": ("gpt-6-astra", "medium"),
-        "review": ("claude-opus-5.5", "high"),
-        "implementation": ("gpt-6.1-sol", "medium"),
-        "test": ("gpt-6.1-sol", "medium"),
-        "docs": ("gpt-6-astra", "low"),
-        "chore": ("gpt-6.1-sol", "low"),
-        "bugfix": ("gpt-6-astra", "medium"),
-    }
-    # Ladder order is load-bearing: the guided walk presents the core in this
-    # sequence, so a plain set/dict-equality check is not enough.
-    assert tuple(RECOMMENDED_ROUTING) == (
-        "planning",
-        "review",
-        "implementation",
-        "test",
-        "docs",
-        "chore",
-        "bugfix",
-    )
+    assert list(RECOMMENDED_ROUTING.items()) == list(_STATIC_PRESET.items())
 
 
 def test_recommended_routing_is_a_read_only_mapping() -> None:
@@ -377,24 +368,14 @@ def test_recommended_routing_pairs_are_valid_against_the_roster() -> None:
         assert gated.warning is None, key
 
 
-@pytest.mark.parametrize(
-    ("task_type", "model", "effort"),
-    [
-        ("planning", "gpt-6-astra", "medium"),
-        ("review", "claude-opus-5.5", "high"),
-        ("implementation", "gpt-6.1-sol", "medium"),
-        ("test", "gpt-6.1-sol", "medium"),
-        ("docs", "gpt-6-astra", "low"),
-        ("chore", "gpt-6.1-sol", "low"),
-        ("bugfix", "gpt-6-astra", "medium"),
-    ],
-)
+@pytest.mark.parametrize(("task_type", "pair"), _STATIC_PRESET.items())
 def test_recommended_routes_resolve_with_explicit_long_context(
-    task_type: str, model: str, effort: str,
+    task_type: str, pair: tuple[str, str],
 ) -> None:
     from git_loopy import cli
     from git_loopy.config import (
         MODEL_CONTEXT_TIERS,
+        RECOMMENDED_CONTEXT_TIER,
         RECOMMENDED_ROUTING,
         resolve_iteration_model,
     )
@@ -404,10 +385,10 @@ def test_recommended_routes_resolve_with_explicit_long_context(
         cli.build_parser().parse_args([]),
         {},
         project={
-            "context_tier": "long_context",
+            "context_tier": RECOMMENDED_CONTEXT_TIER,
             "routing": {
-                key: {"model": pair[0], "effort": pair[1]}
-                for key, pair in RECOMMENDED_ROUTING.items()
+                key: {"model": model, "effort": effort}
+                for key, (model, effort) in RECOMMENDED_ROUTING.items()
             },
         },
         global_={},
@@ -417,10 +398,10 @@ def test_recommended_routes_resolve_with_explicit_long_context(
 
     assert (
         resolution.model, resolution.reasoning_effort, resolution.context_tier,
-    ) == (model, effort, "long_context")
+    ) == (*pair, "long_context")
     assert resolution.gate_warnings == ()
     assert warnings == []
-    assert "long_context" in MODEL_CONTEXT_TIERS[model]
+    assert "long_context" in MODEL_CONTEXT_TIERS[pair[0]]
 
 
 def test_the_default_pair_spends_the_ceiling_and_no_routed_pair_does() -> None:
@@ -540,13 +521,5 @@ def test_the_tracked_project_config_preserves_all_task_type_routes(
         warn=warnings.append,
     ).run
 
-    assert dict(run.routing) == {
-        "planning": ("gpt-6-astra", "medium"),
-        "review": ("claude-opus-5.5", "high"),
-        "implementation": ("gpt-6.1-sol", "medium"),
-        "test": ("gpt-6.1-sol", "medium"),
-        "docs": ("gpt-6-astra", "low"),
-        "chore": ("gpt-6.1-sol", "low"),
-        "bugfix": ("gpt-6-astra", "medium"),
-    }
+    assert dict(run.routing) == _STATIC_PRESET
     assert warnings == []
