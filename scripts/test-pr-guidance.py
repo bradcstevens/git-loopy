@@ -46,9 +46,11 @@ class PrGuidanceTests(unittest.TestCase):
                 self.assertIn(required, step)
 
     def test_catalog_links_automatic_pr_to_its_documented_format(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme_path = ROOT / "docs/skills/README.md" if (ROOT / "docs/skills/README.md").is_file() else ROOT / "README.md"
+        readme = readme_path.read_text(encoding="utf-8")
         self.assertIn("| [pr](docs/pr.md) | automatic | Use when writing a PR body. |", readme)
-        docs = (ROOT / "docs/pr.md").read_text(encoding="utf-8")
+        docs_dir = ROOT / "docs/skills" if (ROOT / "docs/skills/pr.md").is_file() else ROOT / "docs"
+        docs = (docs_dir / "pr.md").read_text(encoding="utf-8")
         for required in (
             "[Skill source](../skills/pr/SKILL.md)",
             "## What it does",

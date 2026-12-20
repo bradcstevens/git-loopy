@@ -51,9 +51,10 @@ class HandoffTests(unittest.TestCase):
             self.assertIn("--no-ask-user", args)
 
     def test_docs_keep_distinct_handoff_entry_points(self):
+        docs_dir = ROOT / "docs/skills" if (ROOT / "docs/skills/handoff.md").is_file() else ROOT / "docs"
         for name in ("handoff", "ghcp-handoff"):
-            self.assertTrue((ROOT / "docs" / f"{name}.md").is_file())
-        archive = (ROOT / "docs/to-handoff.md").read_text()
+            self.assertTrue((docs_dir / f"{name}.md").is_file())
+        archive = (docs_dir / "to-handoff.md").read_text()
         self.assertTrue(archive.startswith("> **Archived.**"))
         self.assertIn("[`/handoff`](./handoff.md)", archive)
 

@@ -405,7 +405,8 @@ def test_offline_shared_skill_resources_and_drift_detection(
     expected_dirs = tuple(sorted(spec.source_dir for spec in harness_mod.PUBLIC_SKILL_SPECS))
     assert tuple(sorted(sync_mod.PUBLIC_SKILL_DIRECTORIES)) == expected_dirs
 
-    # Generated private Markdown files carry no YAML frontmatter and never use basename SKILL.md.
+    # Generated private Markdown files carry no YAML frontmatter and never use basename SKILL.md;
+    # generated Python helpers carry the provenance comment and expected executable bit.
     for rule in sync_mod.SHARED_RESOURCE_RULES:
         for target_rel in rule.targets:
             assert Path(target_rel).name.lower() != "skill.md"
@@ -413,6 +414,22 @@ def test_offline_shared_skill_resources_and_drift_detection(
             assert target_path.is_file() and not target_path.is_symlink()
             if target_rel.endswith(".md"):
                 assert not target_path.read_text(encoding="utf-8").lstrip().startswith("---")
+            if target_rel.endswith(".py"):
+                assert "# Generated from `" in target_path.read_text(encoding="utf-8")
+
+    # Delivery Skills (#1072) are free of sibling setup-git-loopy-skills script dependencies
+    # and preserve Reviewer read-only and policy/profile authority boundaries.
+    code_review_md = (repo_root / "skills/code-review/SKILL.md").read_text(encoding="utf-8")
+    implement_md = (repo_root / "skills/implement/SKILL.md").read_text(encoding="utf-8")
+    assert "SETUP_SKILL_DIR" not in code_review_md
+    assert "CODE_REVIEW_SKILL_DIR" in code_review_md
+    assert (repo_root / "skills/code-review/scripts/review-clean-record.py").is_file()
+    assert "<installed setup-git-loopy-skills directory>" not in implement_md
+    assert "IMPLEMENT_SKILL_DIR" in implement_md
+    for helper_name in ("target-holders.py", "target-identity.py", "chain_ledger.py", "review-clean-record.py"):
+        assert (repo_root / "skills/implement/scripts" / helper_name).is_file()
+    review_profile = (repo_root / "profiles/review.md").read_text(encoding="utf-8")
+    assert "access: read-only" in review_profile and "- code-review" in review_profile
 
     # 2. Disposable fixture: source edit without updating consumer fails naming stale consumer; regeneration restores sync.
     mini_rules = (

@@ -51,7 +51,8 @@ class ImplementSpecTests(unittest.TestCase):
         self.assertIn("disable-model-invocation: true", frontmatter.splitlines())
         metadata = (SKILL.parent / "agents/openai.yaml").read_text(encoding="utf-8")
         self.assertIn("  allow_implicit_invocation: false", metadata.splitlines())
-        doc = ROOT / "docs/implement-spec.md"
+        docs_dir = ROOT / "docs/skills" if (ROOT / "docs/skills/implement-spec.md").is_file() else ROOT / "docs"
+        doc = docs_dir / "implement-spec.md"
         self.assertTrue(doc.is_file(), "Missing upstream-derived docs page")
         text = doc.read_text(encoding="utf-8")
         for required in (
@@ -59,7 +60,8 @@ class ImplementSpecTests(unittest.TestCase):
             "./setup-git-loopy-skills.md", "evidence comment", "cleanup", "remaining gate",
         ):
             self.assertTrue(required in text, f"Missing docs guidance: {required}")
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme_path = ROOT / "docs/skills/README.md" if (ROOT / "docs/skills/README.md").is_file() else ROOT / "README.md"
+        readme = readme_path.read_text(encoding="utf-8")
         self.assertIn(
             "| [implement-spec](docs/implement-spec.md) | `/implement-spec` |", readme,
         )

@@ -21,6 +21,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import sys
 from typing import Sequence
@@ -151,6 +152,87 @@ SHARED_RESOURCE_RULES: tuple[SharedResourceRule, ...] = (
         transform="verbatim_file",
         executable=False,
     ),
+    SharedResourceRule(
+        rule_id="review-clean-record-helper",
+        source="skills/setup-git-loopy-skills/scripts/review-clean-record.py",
+        targets=(
+            "skills/code-review/scripts/review-clean-record.py",
+            "skills/implement/scripts/review-clean-record.py",
+        ),
+        transform="verbatim_file",
+        executable=True,
+    ),
+    SharedResourceRule(
+        rule_id="target-holders-helper",
+        source="skills/setup-git-loopy-skills/scripts/target-holders.py",
+        targets=("skills/implement/scripts/target-holders.py",),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="target-identity-helper",
+        source="skills/setup-git-loopy-skills/scripts/target-identity.py",
+        targets=("skills/implement/scripts/target-identity.py",),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="chain-ledger-helper",
+        source="skills/setup-git-loopy-skills/scripts/chain_ledger.py",
+        targets=("skills/implement/scripts/chain_ledger.py",),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="tdd-procedure",
+        source="skills/tdd/SKILL.md",
+        targets=(
+            "skills/implement/references/tdd/procedure.md",
+            "skills/implement-spec/references/tdd/procedure.md",
+        ),
+        transform="skill_body",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="tdd-tests-reference",
+        source="skills/tdd/tests.md",
+        targets=(
+            "skills/implement/references/tdd/tests.md",
+            "skills/implement-spec/references/tdd/tests.md",
+        ),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="tdd-mocking-reference",
+        source="skills/tdd/mocking.md",
+        targets=(
+            "skills/implement/references/tdd/mocking.md",
+            "skills/implement-spec/references/tdd/mocking.md",
+        ),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="code-review-procedure",
+        source="skills/code-review/SKILL.md",
+        targets=(
+            "skills/implement/references/code-review.md",
+            "skills/implement-spec/references/code-review.md",
+        ),
+        transform="skill_body",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="pr-body-template",
+        source="skills/pr/SKILL.md",
+        targets=(
+            "skills/implement/references/pr-template.md",
+            "skills/push/references/pr-template.md",
+        ),
+        transform="skill_body",
+        executable=False,
+    ),
 )
 
 
@@ -231,7 +313,19 @@ def render_rule_bytes(repo_root: Path, rule: SharedResourceRule) -> bytes:
         if rule.source.lower().endswith(".md"):
             text = raw.decode("utf-8")
             return render_generated_markdown(text, source_relpath=rule.source)
-        return raw.replace(b"\r\n", b"\n") if rule.source.endswith((".py", ".sh", ".ps1")) else raw
+        if rule.source.endswith((".py", ".sh", ".ps1")):
+            text = raw.decode("utf-8").replace("\r\n", "\n")
+            if not text.endswith("\n"):
+                text += "\n"
+            provenance = (
+                f"# Generated from `{rule.source}` by `{GENERATOR_RELPATH}`; "
+                "do not edit directly.\n"
+            )
+            lines = text.splitlines(keepends=True)
+            if lines and lines[0].startswith("#!"):
+                return (lines[0] + provenance + "".join(lines[1:])).encode("utf-8")
+            return (provenance + text).encode("utf-8")
+        return raw
 
     raise ValueError(f"{rule.rule_id}: unsupported transform {rule.transform!r}")
 
@@ -403,6 +497,37 @@ def sync_shared_resources(
         raise SharedResourceDriftError(issues)
 
     return sorted(modified)
+
+
+def copy_minimal_shared_resource_candidate(
+    source_repo: Path,
+    dest_repo: Path,
+    *,
+    rules: Sequence[SharedResourceRule] = SHARED_RESOURCE_RULES,
+) -> None:
+    """Populate a minimal disposable candidate tree covering all active shared resource rules."""
+    shutil.copy2(source_repo / "LICENSE", dest_repo / "LICENSE")
+    full_copy_skills: set[str] = set()
+    for rule in rules:
+        src_owner = _owning_skill_root(source_repo, rule.source)
+        if src_owner is not None:
+            full_copy_skills.add(src_owner.relative_to(source_repo).as_posix())
+        for target_rel in rule.targets:
+            if target_rel.endswith("/LICENSE"):
+                continue
+            dst_owner = _owning_skill_root(source_repo, target_rel)
+            if dst_owner is not None:
+                full_copy_skills.add(dst_owner.relative_to(source_repo).as_posix())
+
+    for skill_rel in PUBLIC_SKILL_DIRECTORIES:
+        src_skill = source_repo / skill_rel
+        dst_skill = dest_repo / skill_rel
+        if skill_rel in full_copy_skills:
+            shutil.copytree(src_skill, dst_skill)
+        else:
+            dst_skill.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_skill / "SKILL.md", dst_skill / "SKILL.md")
+            shutil.copy2(src_skill / "LICENSE", dst_skill / "LICENSE")
 
 
 def export_manifest(

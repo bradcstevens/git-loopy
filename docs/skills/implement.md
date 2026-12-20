@@ -25,8 +25,8 @@ fetched from the configured tracker and its title is stated before work begins.
 An ambiguous reference needs clarification.
 
 Before writing a GitHub ticket, implementation checks its live holders through
-setup's `scripts/target-holders.py` from the caller's checkout. A foreign holder means
-wait, coordinate or inspect its existing work; a failed lookup is a blocker.
+its packaged `scripts/target-holders.py` helper from the caller's checkout. A foreign holder means
+wait, coordinate or inspect its existing work; a missing, stale or failed lookup is a blocker.
 Local markdown and GitLab use tracker ownership plus local session/worktree
 inspection instead. These manual fallbacks do not use GitHub holder lookups
 and are not supported chain backends.

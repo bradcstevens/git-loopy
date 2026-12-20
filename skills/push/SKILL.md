@@ -103,11 +103,13 @@ For a GitHub remote on a non-default branch, use `gh` to find an open pull
 request for the branch and read its current body if one exists. A default-branch
 push or non-GitHub remote makes a pull request inapplicable.
 
-Call the Skill tool with "pr" when creating or updating an applicable pull
-request's body. Use the full commit range against the PR's base (the remote
-default branch for a new PR), validation results, relevant tickets, and any
-existing body as context. Write its Summary, Evidence, and Merge Danger sections,
-preserving relevant human-authored context and repository-required information.
+Follow the packaged PR body template in [references/pr-template.md](./references/pr-template.md)
+(or Call the Skill tool with "pr" when installed separately; do not require or
+install `/pr`) when creating or updating an applicable pull request's body. Use
+the full commit range against the PR's base (the remote default branch for a new
+PR), validation results, relevant tickets, and any existing body as context.
+Write its Summary, Evidence, and Merge Danger sections, preserving relevant
+human-authored context and repository-required information.
 
 Keep the chain's evidence inside that three-section body:
 

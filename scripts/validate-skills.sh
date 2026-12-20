@@ -100,4 +100,5 @@ python3 scripts/test-chief-of-staff.py || fail=1
 python3 scripts/test-retro.py || fail=1
 python3 scripts/test-standalone-installer.py || fail=1
 python3 scripts/test-interview-skills.py || fail=1
+python3 scripts/test-delivery-skills.py || fail=1
 exit "$fail"

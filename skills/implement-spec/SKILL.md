@@ -9,7 +9,9 @@ disable-model-invocation: true
 
 You have been provided a spec. This spec should have tickets associated with it, describing how to implement the spec.
 
-The issue tracker should have been provided to you. If not, tell the user to run `/setup-git-loopy-skills`.
+The issue tracker configuration (`docs/agents/issue-tracker.md`) is a project
+prerequisite. If missing, report that prerequisite and suggest running
+`/setup-git-loopy-skills`; do not silently install or guess tracker settings.
 
 The goal is the entire spec implemented on a single **integration branch**, with every ticket resolved the way the issue tracker closes work.
 
@@ -50,7 +52,11 @@ base: preserve its changes and create a correctly based worktree instead.
 4. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Each implementer subagent:
    - confirms its clean worktree is based on the recorded integration tip before
      starting; a wrong base is reported, not reset away;
-   - calls the Skill tool with `tdd` to build the ticket;
+   - reads and follows the packaged TDD procedure in
+     [references/tdd/procedure.md](./references/tdd/procedure.md) (with
+     [tests.md](./references/tdd/tests.md) and
+     [mocking.md](./references/tdd/mocking.md)), or calls the Skill tool with `tdd`
+     when installed, to build the ticket without requiring `/tdd`;
    - commits the intended change, merges the integration branch tip into its own
      branch, and runs its declared checks before reporting its full commit SHA.
    Implementers execute this ticket brief directly. They do not invoke
@@ -66,8 +72,10 @@ base: preserve its changes and create a correctly based worktree instead.
 6. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
 
 7. Once every ticket is integrated and checked, capture the integration head SHA
-   and call the Skill tool with `code-review` in **read-only** mode against the
-   starting base. It returns findings and the reviewed head SHA to this
+   and run the two-axis review in **read-only** mode against the starting base using
+   the packaged procedure in [references/code-review.md](./references/code-review.md)
+   (or call the Skill tool with `code-review` in **read-only** mode when installed,
+   without requiring `/code-review`). It returns findings and the reviewed head SHA to this
    orchestrator, without tracker writes or a successor transition. Fix findings
    in one fresh implementer, merge and validate the fixes. Do not start another
    broad review in this run. If fixes changed the head, record that the new head

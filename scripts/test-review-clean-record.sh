@@ -41,7 +41,8 @@ commands = re.findall(r'`(python3 [^`\n]+ emit "\$reviewed_head")`', producer)
 if len(commands) != 1:
     sys.exit("error: producer must document one emit command")
 command = [
-    argument.replace("$SETUP_SKILL_DIR", str(repo / "skills/setup-git-loopy-skills"))
+    argument.replace("$CODE_REVIEW_SKILL_DIR", str(repo / "skills/code-review"))
+    .replace("$SETUP_SKILL_DIR", str(repo / "skills/setup-git-loopy-skills"))
     .replace("$reviewed_head", head)
     for argument in shlex.split(commands[0])
 ]
@@ -60,8 +61,19 @@ if gate_path is None:
 gate_record = Path(
     gate_path[1].replace("$script_dir", str(scripts))
 )
-if not Path(command[1]).samefile(gate_record):
-    sys.exit("error: documented emitter and merge gate resolve to different scripts")
+emitter_path = Path(command[1])
+if not emitter_path.is_file() or not gate_record.is_file():
+    sys.exit("error: documented emitter or merge gate script is missing")
+with tempfile.TemporaryDirectory(prefix="review-clean-match-") as outside:
+    gate_match = subprocess.run(
+        [sys.executable, str(gate_record), "match", head],
+        cwd=outside,
+        input=result.stdout,
+        capture_output=True,
+        text=True,
+    )
+    if gate_match.returncode != 0:
+        sys.exit("error: merge gate rejected output from documented packaged emitter")
 PY
 
 grep -Fq 'scripts/review-clean-record.py' "$PRODUCER" ||
@@ -78,4 +90,6 @@ grep -Fq 'emit "$reviewed_head"' "$PRODUCER" ||
   { echo "error: producer does not emit the pinned reviewed head" >&2; exit 1; }
 grep -Fq '`/push` as the succeeding skill' "$PRODUCER" ||
   { echo "error: producer does not name its succeeding skill" >&2; exit 1; }
+python3 "$REPO/scripts/sync-shared-skill-resources.py" --check >/dev/null ||
+  { echo "error: packaged review-clean-record.py drifted from canonical source" >&2; exit 1; }
 echo "ok: review-clean producer and matcher agree"

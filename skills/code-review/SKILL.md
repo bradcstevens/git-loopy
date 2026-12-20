@@ -13,7 +13,7 @@ Two-axis review of the changes since a fixed point the user supplies:
 
 Both axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
 
-The issue tracker should have been provided to you. If not, tell the user to run `/setup-git-loopy-skills`.
+The issue tracker configuration (`docs/agents/issue-tracker.md`) should exist in the project when fetching tracked tickets or posting review evidence. If a tracked review needs tracker configuration that is missing, report that project prerequisite (or suggest optional `/setup-git-loopy-skills`); local brief, spec-path, read-only and work-in-progress reviews work without it.
 
 ## Process
 
@@ -87,9 +87,9 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report.
 
-For Microsoft changes, have one reviewer verify the relevant claims.
-Call the Skill tool with "microsoft-docs" for behavior and limits.
-Call the Skill tool with "microsoft-code-reference" for SDK calls. Cite the primary sources.
+For Microsoft changes, when those optional reference skills are installed, have one reviewer verify the relevant claims:
+Call the Skill tool with "microsoft-docs" for behavior and limits, and
+Call the Skill tool with "microsoft-code-reference" for SDK calls. Cite the primary sources, or note when those optional reference skills are unavailable.
 
 ### 5. Aggregate
 
@@ -110,16 +110,20 @@ If the reviewed target moved, report the findings against the old SHA without ce
 
 Only a committed candidate with both axes complete and no blocking findings earns
 clean evidence. A skipped Spec axis or work-in-progress review does not. For a
-tracked clean candidate, set `SETUP_SKILL_DIR` to the installed `setup-git-loopy-skills` directory or its source
-directory and include the output of
-`python3 "$SETUP_SKILL_DIR/scripts/review-clean-record.py" emit "$reviewed_head"`
-in the evidence comment. If the helper cannot emit, report
-`review-clean-helper-unavailable` and no clean verdict.
+tracked clean candidate, set `CODE_REVIEW_SKILL_DIR` to this loaded `code-review`
+skill directory (or `references/..` when reading this procedure as a packaged
+reference; never walk out of the installed skill package or fall back to a
+personal or repository copy) and include the output of
+`python3 "$CODE_REVIEW_SKILL_DIR/scripts/review-clean-record.py" emit "$reviewed_head"`
+in the evidence comment.
+If the packaged `scripts/review-clean-record.py` helper is missing, drifted or
+cannot emit, report `review-clean-helper-unavailable` and no clean verdict rather
+than looking outside the skill package.
 
 Post one evidence comment naming the fixed point, SHA, checks and verdict, or return
 the same to the user when there is no ticket. Mark local candidates as unpublished.
-Name `/push` as the succeeding skill for a clean candidate; otherwise return the
-findings for remediation. A new head needs a fresh review.
+Name `/push` as the succeeding skill (optional next step) for a clean candidate;
+otherwise return the findings for remediation. A new head needs a fresh review.
 
 ## Why two axes
 

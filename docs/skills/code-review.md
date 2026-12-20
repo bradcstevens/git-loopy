@@ -64,8 +64,10 @@ A clean head recommends [push](./push.md); findings recommend a human invocation
 of [implement](./implement.md). A skipped Spec axis or work-in-progress review
 does not earn a clean record.
 
-Install `setup-git-loopy-skills` alongside `code-review` when you need a tracked clean-review
-receipt. Without the helper, the reviewer returns the findings and reports
+Install `code-review` on its own or as part of the public Skill set; it carries its own
+generated private `scripts/review-clean-record.py` helper rather than requiring
+`setup-git-loopy-skills` to be installed. If that packaged helper is missing or
+stale, the reviewer refuses fallback copies and reports
 `review-clean-helper-unavailable` rather than certifying the candidate.
 
 A caller's read-only boundary applies to both sub-agents: inspect revisions without

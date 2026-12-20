@@ -115,7 +115,10 @@ class ExecutionContracts(unittest.TestCase):
                 result = self.plan(route)
                 self.assertEqual(result["reason"], "route-not-allowlisted")
         self.assertFalse((self.repo / "tracker-calls.jsonl").exists())
-        carrier = (ROOT / ".github/agents/implement-agent.agent.md").read_text()
+        carrier_path = ROOT / "agents/implement-agent.agent.md"
+        if not carrier_path.is_file():
+            carrier_path = ROOT / ".github/agents/implement-agent.agent.md"
+        carrier = carrier_path.read_text()
         self.assertIn("HITL recommendation", carrier)
         self.assertNotIn("Invoke the `/implement` skill", carrier)
 

@@ -605,21 +605,7 @@ class InterviewSkillsStandaloneSuite(unittest.TestCase):
         subprocess.run(["git", "-C", str(candidate_copy), "config", "user.email", "test@example.invalid"], env=clean_env, check=True)
         subprocess.run(["git", "-C", str(candidate_copy), "config", "commit.gpgsign", "false"], env=clean_env, check=True)
 
-        shutil.copy2(REPO_ROOT / "LICENSE", candidate_copy / "LICENSE")
-        for skill_rel in sync_mod.PUBLIC_SKILL_DIRECTORIES:
-            src_skill = REPO_ROOT / skill_rel
-            dst_skill = candidate_copy / skill_rel
-            if skill_rel in {
-                "skills/grilling",
-                "skills/domain-modeling",
-                "skills/grill-me",
-                "skills/grill-with-docs",
-            }:
-                shutil.copytree(src_skill, dst_skill)
-            else:
-                dst_skill.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src_skill / "SKILL.md", dst_skill / "SKILL.md")
-                shutil.copy2(src_skill / "LICENSE", dst_skill / "LICENSE")
+        sync_mod.copy_minimal_shared_resource_candidate(REPO_ROOT, candidate_copy)
 
         # Initial check passes cleanly.
         sync_mod.sync_shared_resources(candidate_copy, write=False)

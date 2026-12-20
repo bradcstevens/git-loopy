@@ -12,10 +12,11 @@ SKILLS = ("implement", "code-review", "prototype", "research")
 
 class SkillSyncTests(unittest.TestCase):
     def test_synced_files_have_no_em_dashes_and_keep_local_doc_entrypoints(self):
+        docs_dir = ROOT / "docs/skills" if (ROOT / "docs/skills/implement.md").is_file() else ROOT / "docs"
         for skill in SKILLS:
             paths = list((ROOT / "skills" / skill).rglob("*.md"))
             paths += list((ROOT / "skills" / skill).rglob("*.yaml"))
-            doc = ROOT / "docs" / f"{skill}.md"
+            doc = docs_dir / f"{skill}.md"
             for path in [*paths, doc]:
                 with self.subTest(path=path.relative_to(ROOT)):
                     self.assertNotIn("\u2014", path.read_text(encoding="utf-8"))
