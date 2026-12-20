@@ -2,15 +2,15 @@
 
 #338 and #340 retired the unmaintained `.copilot/skills/` checkout catalog so a
 Run reads only its verified installed catalog (`<config-home>/git-loopy/skills/`,
-ADR-0025). Under ADR-0109 (#1069), `skills/` at the repository root is the one
-authoritative authoring home for the public Skill collection, while private
-maintainer automation lives under `scripts/upstream-sync/skills/` outside
-automatic client discovery.
+ADR-0025). Under ADR-0109 (#1069, #1070), `skills/` at the repository root is
+the one authoritative authoring home for the public Skill collection, while
+private maintainer automation lives under `scripts/upstream-sync/` as archived
+material without a live `SKILL.md` prompt.
 
 These guards check the git-tracked file list so a second editable catalog
 (`.copilot/`, `.github/skills/`, `.agents/skills/`, `.claude/skills/`, or stray
-`SKILL.md` prompts outside `skills/` and `scripts/upstream-sync/skills/`) cannot
-re-establish itself, and a checkout is never used as a Run's live Skill source.
+`SKILL.md` prompts outside `skills/`) cannot re-establish itself, and a checkout
+is never used as a Run's live Skill source.
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ import pytest
 
 
 _AUTHORITATIVE_PUBLIC_SKILLS_PREFIX = "skills/"
-_MAINTENANCE_ONLY_SKILLS_PREFIX = "scripts/upstream-sync/skills/"
 _FORBIDDEN_DISCOVERY_TREES: tuple[str, ...] = (
     ".copilot",
     ".github/skills",
@@ -65,8 +64,6 @@ def find_stray_tracked_skill_catalog_entries(repo_root: Path) -> list[str]:
             offenders.add(prompt)
             continue
         if prompt.startswith(_AUTHORITATIVE_PUBLIC_SKILLS_PREFIX) and len(PurePosixPath(prompt).parts) >= 3:
-            continue
-        if prompt.startswith(_MAINTENANCE_ONLY_SKILLS_PREFIX) and len(PurePosixPath(prompt).parts) == 5:
             continue
         offenders.add(prompt)
     return sorted(offenders)
@@ -109,8 +106,7 @@ def test_the_repository_tracks_one_authoritative_public_skill_collection(
     stray = find_stray_tracked_skill_catalog_entries(repo_root)
     assert stray == [], (
         "tracked Skill definitions outside the one authoritative public `skills/` "
-        "collection (and the inactive `scripts/upstream-sync/skills/` maintainer "
-        f"archive) establish a second editable catalog: {stray}"
+        f"collection establish a second editable catalog: {stray}"
     )
 
 
@@ -121,7 +117,8 @@ def test_stray_skill_catalog_guard_rejects_second_editable_catalogs(
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     files = {
         "skills/tdd/SKILL.md": "---\nname: tdd\ndescription: Public.\n---\n",
-        "scripts/upstream-sync/skills/upstream-sync/SKILL.md": "---\nname: upstream-sync\ndescription: Private.\n---\n",
+        "scripts/upstream-sync/skills/upstream-sync/SKILL.archived.md": "---\nname: upstream-sync\ndescription: Private.\n---\n",
+        "scripts/upstream-sync/skills/upstream-sync/SKILL.md": "---\nname: upstream-sync\ndescription: Leaked.\n---\n",
         ".copilot/skills/tdd/SKILL.md": "---\nname: tdd\ndescription: Duplicate.\n---\n",
         ".github/skills/extra/SKILL.md": "---\nname: extra\ndescription: Hidden.\n---\n",
         "git-loopy/python/git_loopy/skills/tdd/SKILL.md": "---\nname: tdd\ndescription: Vendored.\n---\n",
@@ -136,6 +133,7 @@ def test_stray_skill_catalog_guard_rejects_second_editable_catalogs(
         ".copilot/skills/tdd/SKILL.md",
         ".github/skills/extra/SKILL.md",
         "git-loopy/python/git_loopy/skills/tdd/SKILL.md",
+        "scripts/upstream-sync/skills/upstream-sync/SKILL.md",
     ]
 
 

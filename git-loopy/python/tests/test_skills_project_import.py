@@ -124,6 +124,8 @@ def _resolve_source_path_in_candidate(src_path: str, provenance: dict) -> str | 
         return reconciled["retained_source_material"][src_path]
     if src_path in reconciled["preserved_destination"]:
         return None
+    if src_path == ".github/skills/upstream-sync/SKILL.md":
+        return "scripts/upstream-sync/skills/upstream-sync/SKILL.archived.md"
 
     for src_prefix, dst_prefix in provenance["relocated_outside_automatic_discovery"].items():
         if src_prefix.endswith("/"):
@@ -266,10 +268,15 @@ def test_import_accounts_for_every_published_file_and_both_mit_notices(
             "--ancestry-path",
             f"{src_commit}..HEAD",
         ).splitlines()[-1]
+        import_dst_path = (
+            "scripts/upstream-sync/skills/upstream-sync/SKILL.md"
+            if src_path == ".github/skills/upstream-sync/SKILL.md"
+            else dst_path
+        )
         assert _git_bytes(
-            repo_root, "show", f"{import_commit}:{dst_path}"
+            repo_root, "show", f"{import_commit}:{import_dst_path}"
         ) == _git_bytes(repo_root, "show", f"{src_commit}:{src_path}"), (
-            f"{src_path} -> {dst_path} did not match published source at import merge {import_commit}"
+            f"{src_path} -> {import_dst_path} did not match published source at import merge {import_commit}"
         )
 
 
@@ -299,7 +306,8 @@ def test_collisions_preserve_destination_and_keep_imported_automation_inactive(
 
     agents_files = sorted(path for path in tracked if path.startswith("agents/"))
     assert agents_files and all(path.endswith(".agent.md") for path in agents_files)
-    assert "scripts/upstream-sync/skills/upstream-sync/SKILL.md" in tracked
+    assert "scripts/upstream-sync/skills/upstream-sync/SKILL.archived.md" in tracked
+    assert "scripts/upstream-sync/skills/upstream-sync/SKILL.md" not in tracked
 
     hook_chain = (repo_root / ".github/hooks/git-loopy-chain.sh").read_text(encoding="utf-8")
     assert 'copilot_skills="${COPILOT_HOME:-$HOME/.copilot}/skills"' in hook_chain
