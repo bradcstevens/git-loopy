@@ -422,7 +422,7 @@ class SkillHeaderTests(unittest.TestCase):
             capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        agents = self.repo / ".github/agents"
+        agents = self.repo / "agents"
         self.assertEqual(sorted(p.name for p in agents.glob("*.agent.md")),
                          ["build.agent.md", "nested.agent.md", "plan.agent.md"])
         plan = (agents / "plan.agent.md").read_text()
@@ -432,13 +432,14 @@ class SkillHeaderTests(unittest.TestCase):
         self.assertIn('  scorecard-context-tier: "long_context"\n', plan)
         self.assertIn("copilot --agent plan --model big-model --reasoning-effort medium "
                       "--context long_context -i 'Invoke the /plan skill.'", plan)
-        self.assertIn("Read and follow [SKILL.md](../../skills/plan/SKILL.md)", plan)
+        self.assertIn("Read and follow [SKILL.md](../skills/plan/SKILL.md)", plan)
         self.assertNotIn('Call the Skill tool with "plan"', plan)
         self.assertIn("disable-model-invocation: true\n", plan)
         build = (agents / "build.agent.md").read_text()
         self.assertNotIn("disable-model-invocation: true\n", build)
         self.assertIn('Call the Skill tool with "build"', build)
-        self.assertIn("../../skills/vendor/nested/SKILL.md", (agents / "nested.agent.md").read_text())
+        self.assertIn("../skills/vendor/nested/SKILL.md", (agents / "nested.agent.md").read_text())
+        self.assertFalse((self.repo / ".github/agents").exists())
         self.assertEqual(self.run_sync("--check")[0], 0)
 
     def test_write_sets_only_the_three_keys_and_is_idempotent(self):
@@ -468,20 +469,31 @@ class SkillHeaderTests(unittest.TestCase):
         code, output = self.run_sync("--write")
         self.assertEqual(code, 0, output)
         self.assertIn("model: big-model\neffort: medium\ncontext: 1M\n", path.read_text())
+        self.assertFalse((self.repo / "agents/to-tickets.agent.md").exists())
         self.assertFalse((self.repo / ".github/agents/to-tickets.agent.md").exists())
-        self.assertTrue((self.repo / ".github/agents/plan.agent.md").exists())
+        self.assertTrue((self.repo / "agents/plan.agent.md").exists())
         self.assertEqual(self.run_sync("--check")[0], 0)
 
-        retired = self.repo / ".github/agents/to-tickets.agent.md"
+        retired = self.repo / "agents/to-tickets.agent.md"
         retired.write_text("Stale persona with hand-written instructions.\n")
         for flag in ("--check", "--write"):
             code, output = self.run_sync(flag)
             self.assertEqual(code, 2, output)
             self.assertIn("retired persona still exists", output)
             self.assertEqual(retired.read_text(), "Stale persona with hand-written instructions.\n")
+        retired.unlink()
+
+        legacy_agent = self.repo / ".github/agents/plan.agent.md"
+        legacy_agent.parent.mkdir(parents=True)
+        legacy_agent.write_text("Leaked automatic discovery agent.\n")
+        for flag in ("--check", "--write"):
+            code, output = self.run_sync(flag)
+            self.assertEqual(code, 2, output)
+            self.assertIn("must live under agents/", output)
+            self.assertEqual(legacy_agent.read_text(), "Leaked automatic discovery agent.\n")
 
     def test_existing_agent_preserves_instructions_metadata_mode_and_crlf(self):
-        agents = self.repo / ".github/agents"
+        agents = self.repo / "agents"
         agents.mkdir(parents=True)
         path = agents / "plan.agent.md"
         original = ('---\r\nname: plan\r\ndescription: Plan carefully.\r\nmodel: stale\r\n'
@@ -504,7 +516,7 @@ class SkillHeaderTests(unittest.TestCase):
         self.assertEqual(path.read_bytes().decode(), updated)
 
     def test_malformed_agent_stops_every_write_with_an_explicit_error(self):
-        agents = self.repo / ".github/agents"
+        agents = self.repo / "agents"
         agents.mkdir(parents=True)
         path = agents / "plan.agent.md"
         original = "---\nname: plan\ndescription: Plan.\n---\n<!-- model-scorecard: start -->\n"
@@ -531,7 +543,7 @@ class SkillHeaderTests(unittest.TestCase):
 
     def test_agent_check_detects_drift_without_rewriting_and_write_repairs_it(self):
         self.assertEqual(self.run_sync("--write")[0], 0)
-        path = self.repo / ".github/agents/plan.agent.md"
+        path = self.repo / "agents/plan.agent.md"
         expected = path.read_text()
         path.write_text(expected.replace('scorecard-context: "1M"', 'scorecard-context: "200K"'))
         before = path.read_text()
@@ -548,7 +560,7 @@ class SkillHeaderTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("big-model does not support effort max", output)
         self.assertEqual(self.read("build"), SKILL_FILES["build"])
-        self.assertFalse((self.repo / ".github/agents").exists())
+        self.assertFalse((self.repo / "agents").exists())
 
     def test_user_selections_preserve_auto_and_advisory_context(self):
         picks = json.loads(self.picks.read_text())
@@ -564,10 +576,10 @@ class SkillHeaderTests(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("model: auto\neffort: max\n", self.read("plan"))
         self.assertNotIn("\ncontext:", self.read("plan"))
-        agent = (self.repo / ".github/agents/plan.agent.md").read_text()
+        agent = (self.repo / "agents/plan.agent.md").read_text()
         self.assertIn('scorecard-context: "auto"', agent)
         self.assertIn("--model auto --reasoning-effort max --context default", agent)
-        agent = (self.repo / ".github/agents/build.agent.md").read_text()
+        agent = (self.repo / "agents/build.agent.md").read_text()
         self.assertIn('scorecard-context: "1M"', agent)
         self.assertIn("--context long_context", agent)
         self.assertEqual(self.run_sync("--check")[0], 0)

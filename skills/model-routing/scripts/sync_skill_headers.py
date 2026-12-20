@@ -30,8 +30,9 @@ from pathlib import Path
 
 KEYS = ("model", "effort", "context")
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
-DEFAULT_REPO = Path("~/code/github/bradcstevens/git-loopy-skills")
+DEFAULT_REPO = Path(__file__).resolve().parents[3]
 HEADERS = Path("skills/model-scorecard/references/skill-headers.json")
+AGENTS_DIR = Path("agents")
 DEFAULT_COMPACTION_RATIO = 0.8
 _MODEL_ID = re.compile(r"[a-z0-9][a-z0-9.-]*")
 _CONTEXT = re.compile(r"[0-9]+[KM]")
@@ -269,7 +270,7 @@ def agent_text(name: str, skill: str, values: dict[str, str], tier: str, text: s
         _key(line) == "disable-model-invocation" and line.split(":", 1)[1].strip() == "true"
         for line in flags
     )
-    source = f"[SKILL.md](../../{relative_skill})"
+    source = f"[SKILL.md](../{relative_skill})"
     invocation = (
         [f"Read and follow {source}. Outside this repository, read the installed `{name}/SKILL.md` instead."]
         if user_only else
@@ -421,12 +422,16 @@ def main(argv: list[str] | None = None) -> int:
         try:
             text = _read(path)
             updated = set_header(text, wanted[name])
-            agent_path = repo / ".github/agents" / f"{name}.agent.md"
+            agent_path = repo / AGENTS_DIR / f"{name}.agent.md"
+            legacy_agent_path = repo / ".github/agents" / f"{name}.agent.md"
             previous = agent = None
             if name in RETIRED_PERSONAS:
-                if agent_path.exists():
-                    raise HeaderError(f"{name}: retired persona still exists at {agent_path}; remove it explicitly")
+                for candidate_agent_path in (agent_path, legacy_agent_path):
+                    if candidate_agent_path.exists():
+                        raise HeaderError(f"{name}: retired persona still exists at {candidate_agent_path}; remove it explicitly")
             else:
+                if legacy_agent_path.exists():
+                    raise HeaderError(f"{name}: agent persona must live under {AGENTS_DIR}/, not {legacy_agent_path}")
                 previous = _read(agent_path) if agent_path.exists() else None
                 agent = agent_text(name, text, wanted[name],
                                    agent_tier(name, wanted[name], headers, honor_user=decision is None), previous,

@@ -31,8 +31,8 @@
   },
   "branch_prefix": "agent/upstream-sync/issue-",
   "workflow_id": "agent-upstream-sync",
-  "memory_path": ".github/agent-memory/upstream-sync.md",
-  "prompt_path": ".github/agent-prompts/upstream-sync.md",
+  "memory_path": "scripts/upstream-sync/agent-memory/upstream-sync.md",
+  "prompt_path": "scripts/upstream-sync/agent-prompts/upstream-sync.md",
   "limits": {
     "max_fix_attempts": 3,
     "max_ticket_attempts": 2,

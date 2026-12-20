@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
 VALIDATOR="$REPO/scripts/validate-chain-hook.py"
-tmp_dir="$(mktemp -d)"
+scratch_base="${XDG_CACHE_HOME:-$HOME/Library/Caches}/git-loopy-chain-hook-tests"
+if [ ! -d "$HOME/Library/Caches" ] && [ -z "${XDG_CACHE_HOME:-}" ]; then
+  scratch_base="$HOME/.cache/git-loopy-chain-hook-tests"
+fi
+mkdir -p "$scratch_base"
+tmp_dir="$(python3 -c 'import os, sys, uuid; p = os.path.join(sys.argv[1], f"run-{os.getpid()}-{uuid.uuid4().hex[:8]}"); os.makedirs(p); print(os.path.realpath(p))' "$scratch_base")"
 fail=0
 
 cleanup() {
@@ -585,6 +590,131 @@ for row, payload in zip(rows, expected):
 PY
 then
   err "fixture hook invocation log did not record every resolver call in order"
+fi
+
+# Lookup order proof across subagentStop (complete) and agentStop (reenter) in a disposable
+# combined checkout: personal helper first, combined checkout helper second, absent-helper
+# stand-down third, and retired skills/next/scripts/chain.sh permitted only for legacy
+# subagentStop completion — never reactivated for agentStop reenter.
+lookup_checkout="$tmp_dir/combined-checkout"
+mkdir -p \
+  "$lookup_checkout/.github/hooks" \
+  "$lookup_checkout/skills/setup-git-loopy-skills/scripts" \
+  "$lookup_checkout/skills/next/scripts"
+cp "$REPO/.github/hooks/git-loopy-chain.json" "$lookup_checkout/.github/hooks/"
+cp "$REPO/.github/hooks/git-loopy-chain.sh" "$lookup_checkout/.github/hooks/"
+cp "$REPO/.github/hooks/git-loopy-agent-stop.py" "$lookup_checkout/.github/hooks/"
+cp "$REPO/.github/hooks/git-loopy-hook-log.sh" "$lookup_checkout/.github/hooks/"
+
+lookup_repo="$tmp_dir/lookup-repo"
+git -C "$tmp_dir" init --quiet "$lookup_repo"
+git -C "$lookup_repo" -c user.name=test -c user.email=test@example.com \
+  commit --quiet --allow-empty -m initial
+
+personal_copilot="$tmp_dir/personal-copilot"
+mkdir -p \
+  "$personal_copilot/skills/setup-git-loopy-skills/scripts" \
+  "$personal_copilot/skills/next/scripts"
+
+cat > "$personal_copilot/skills/setup-git-loopy-skills/scripts/chain.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+cat >/dev/null
+printf '{"decision":"allow","source":"personal","subcommand":"%s"}\n' "$1"
+EOF
+chmod +x "$personal_copilot/skills/setup-git-loopy-skills/scripts/chain.sh"
+
+cat > "$lookup_checkout/skills/setup-git-loopy-skills/scripts/chain.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+cat >/dev/null
+printf '{"decision":"allow","source":"checkout","subcommand":"%s"}\n' "$1"
+EOF
+chmod +x "$lookup_checkout/skills/setup-git-loopy-skills/scripts/chain.sh"
+
+cat > "$personal_copilot/skills/next/scripts/chain.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+cat >/dev/null
+if [ "$1" = "reenter" ]; then
+  printf '{"decision":"block","reason":"Invoke /next (retired router)"}\n'
+  exit 91
+fi
+printf '{"continue":false,"source":"legacy-next","subcommand":"%s"}\n' "$1"
+EOF
+chmod +x "$personal_copilot/skills/next/scripts/chain.sh"
+cp "$personal_copilot/skills/next/scripts/chain.sh" "$lookup_checkout/skills/next/scripts/chain.sh"
+chmod +x "$lookup_checkout/skills/next/scripts/chain.sh"
+
+subagent_sample='{"sessionId":"session-lookup","timestamp":"2026-08-22T05:00:00Z","cwd":"'"$lookup_repo"'","agentId":"agent-1","agentType":"code-review-agent","stopReason":"end_turn"}'
+agent_sample='{"sessionId":"session-lookup","timestamp":"2026-08-22T05:01:00Z","cwd":"'"$lookup_repo"'","stop_hook_active":false}'
+
+run_lookup() {
+  local subcmd="$1" sample="$2"
+  (
+    cd "$lookup_repo"
+    COPILOT_HOME="$personal_copilot" \
+      "$lookup_checkout/.github/hooks/git-loopy-chain.sh" "$subcmd" \
+      <<< "$sample" 2>"$tmp_dir/lookup.stderr"
+  )
+}
+
+# 1. Personal helper wins over combined checkout helper for both complete and reenter.
+assert_decision "personal-first subagentStop" \
+  "$(run_lookup complete "$subagent_sample")" \
+  '{"decision":"allow","source":"personal","subcommand":"complete"}'
+assert_decision "personal-first agentStop" \
+  "$(run_lookup reenter "$agent_sample")" \
+  '{"decision":"allow","source":"personal","subcommand":"reenter"}'
+
+# 2. Removing personal helper falls back to combined checkout helper for both complete and reenter.
+rm "$personal_copilot/skills/setup-git-loopy-skills/scripts/chain.sh"
+assert_decision "checkout-second subagentStop" \
+  "$(run_lookup complete "$subagent_sample")" \
+  '{"decision":"allow","source":"checkout","subcommand":"complete"}'
+assert_decision "checkout-second agentStop" \
+  "$(run_lookup reenter "$agent_sample")" \
+  '{"decision":"allow","source":"checkout","subcommand":"reenter"}'
+
+# 3. With setup-git-loopy-skills helper absent in both places, retired skills/next helper
+# may close legacy complete rows on subagentStop, but agentStop stands down with exit 0
+# and never reactivates the retired router.
+rm "$lookup_checkout/skills/setup-git-loopy-skills/scripts/chain.sh"
+assert_decision "legacy-next complete fallback" \
+  "$(run_lookup complete "$subagent_sample")" \
+  '{"continue":false,"source":"legacy-next","subcommand":"complete"}'
+assert_decision "absent setup helper agentStop never reactivates retired router" \
+  "$(run_lookup reenter "$agent_sample")" \
+  ""
+grep -q "no chain.sh found" "$tmp_dir/lookup.stderr" ||
+  err "agentStop with only retired next helper did not stand down cleanly"
+
+# 4. With all helpers absent, subagentStop also stands down cleanly with exit 0 and logs stand-down.
+rm "$personal_copilot/skills/next/scripts/chain.sh" "$lookup_checkout/skills/next/scripts/chain.sh"
+assert_decision "all helpers absent subagentStop stand-down" \
+  "$(run_lookup complete "$subagent_sample")" \
+  ""
+grep -q "no chain.sh found" "$tmp_dir/lookup.stderr" ||
+  err "subagentStop with no helper did not report stand-down"
+
+if ! python3 - "$lookup_repo/.git-loopy/hook-invocations.jsonl" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    rows = [json.loads(line) for line in handle if line.strip()]
+
+assert len(rows) == 7, rows
+assert rows[0]["decision"]["source"] == "personal" and rows[0]["event"] == "subagentStop", rows[0]
+assert rows[1]["decision"]["source"] == "personal" and rows[1]["event"] == "reenter", rows[1]
+assert rows[2]["decision"]["source"] == "checkout" and rows[2]["event"] == "subagentStop", rows[2]
+assert rows[3]["decision"]["source"] == "checkout" and rows[3]["event"] == "reenter", rows[3]
+assert rows[4]["decision"]["source"] == "legacy-next" and rows[4]["event"] == "subagentStop", rows[4]
+assert rows[5]["decision"] == {"decision": "stand-down", "reason": "chain-not-found"} and rows[5]["event"] == "reenter", rows[5]
+assert rows[6]["decision"] == {"decision": "stand-down", "reason": "chain-not-found"} and rows[6]["event"] == "subagentStop", rows[6]
+PY
+then
+  err "lookup hook log did not record personal, checkout, and stand-down outcomes"
 fi
 
 exit "$fail"

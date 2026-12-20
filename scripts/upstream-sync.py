@@ -36,7 +36,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_CONFIG = REPO_ROOT / ".github" / "upstream-sync.json"
+INACTIVE_UPSTREAM_SYNC_ROOT = REPO_ROOT / "scripts" / "upstream-sync"
+DEFAULT_CONFIG = INACTIVE_UPSTREAM_SYNC_ROOT / "upstream-sync.json"
 
 AGENT_ACTIONS = ("implement", "fix", "iterate", "plan", "downstream-plan")
 DETERMINISTIC_ACTIONS = ("merge", "abandon", "close-out", "record-release")
@@ -1124,6 +1125,18 @@ def install_catalog(repo_root: Path, copilot_home: Path) -> list:
             shutil.rmtree(target)
         shutil.copytree(skill, target)
         installed.append(skill.name)
+    archived_actuator = repo_root / "scripts/upstream-sync/skills/upstream-sync"
+    archived_prompt = archived_actuator / "SKILL.archived.md"
+    if archived_prompt.is_file() and "upstream-sync" not in installed:
+        target = destination / "upstream-sync"
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        elif target.exists():
+            shutil.rmtree(target)
+        shutil.copytree(archived_actuator, target)
+        (target / "SKILL.archived.md").replace(target / "SKILL.md")
+        installed.append("upstream-sync")
+        installed.sort()
     record = repo_root / "skills/setup-git-loopy-skills/scripts/review-clean-record.py"
     if not record.is_file():
         record = repo_root / "scripts" / "review-clean-record.py"
@@ -1251,7 +1264,7 @@ def selected_work_markdown(decision: dict, cfg: dict, workspace: dict | None = N
         lines.append(f"- **Attempt:** {details.get('attempt')} of {cfg['limits']['max_fix_attempts']}")
     if action == "iterate":
         feedback = (details.get("comment") or {}).get("body", "")
-        lines.append(f"- **Maintainer feedback:**\n\n> " + feedback.replace("\n", "\n> "))
+        lines.append("- **Maintainer feedback:**\n\n> " + feedback.replace("\n", "\n> "))
     if action == "plan":
         gap = details["gap"]
         lines.append(f"- **Release:** mattpocock/skills {gap['release']} (`{gap['head']}`), base `{gap['base']}`")

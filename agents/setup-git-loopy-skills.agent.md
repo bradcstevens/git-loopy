@@ -10,7 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Read and follow [SKILL.md](../../skills/setup-git-loopy-skills/SKILL.md). Outside this repository, read the installed `setup-git-loopy-skills/SKILL.md` instead.
+Read and follow [SKILL.md](../skills/setup-git-loopy-skills/SKILL.md). Outside this repository, read the installed `setup-git-loopy-skills/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

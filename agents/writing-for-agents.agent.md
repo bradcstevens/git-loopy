@@ -10,7 +10,7 @@ metadata:
 
 <!-- model-scorecard: start -->
 Call the Skill tool with "writing-for-agents" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/writing-for-agents/SKILL.md) instead.
+If the skill is not installed, read and follow [SKILL.md](../skills/writing-for-agents/SKILL.md) instead.
 
 For the recorded context, launch from the repository root with:
 

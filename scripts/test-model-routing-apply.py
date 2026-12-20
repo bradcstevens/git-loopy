@@ -254,7 +254,7 @@ class RuntimeReplay(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f"---\nname: {name}\ndescription: Recorded fixture.\n"
                             "model: old-model\neffort: low\ncontext: 999K\n---\nHand-written skill.\n")
-        agents = f.catalog / ".github/agents"
+        agents = f.catalog / "agents"
         agents.mkdir(parents=True)
         (agents / "fixture.agent.md").write_text(
             "---\nname: fixture\ndescription: Recorded carrier.\n---\nHand-written agent instruction.\n")
@@ -315,8 +315,8 @@ class RuntimeReplay(unittest.TestCase):
         self.assertEqual(picks["skills"]["fixture"]["model"], "gpt-6.1-sol")
         self.assertEqual(picks["skills"]["large"]["tier"], "long_context")
         self.assertNotEqual(picks["models"]["gpt-6.1-sol"]["default_cap"], 999000)
-        self.assertIn("Hand-written agent instruction.", (f.catalog / ".github/agents/fixture.agent.md").read_text())
-        self.assertEqual((f.catalog / ".github/agents/independent-agent.agent.md").read_text(),
+        self.assertIn("Hand-written agent instruction.", (f.catalog / "agents/fixture.agent.md").read_text())
+        self.assertEqual((f.catalog / "agents/independent-agent.agent.md").read_text(),
                          "Independent carrier; preserve exactly.\n")
         compared = subprocess.run([
             sys.executable, str(ROOT / "skills/model-scorecard/scripts/sync_skill_headers.py"),
@@ -330,7 +330,7 @@ class RuntimeReplay(unittest.TestCase):
             str(f.source / "git-loopy/python/git_loopy/config.py"),
             str(f.catalog / "skills/model-scorecard/references/skill-headers.json"),
             *(str(f.catalog / f"skills/{name}/SKILL.md") for name in ("fixture", "review", "large")),
-            *(str(f.catalog / f".github/agents/{name}.agent.md") for name in ("fixture", "review", "large")),
+            *(str(f.catalog / f"agents/{name}.agent.md") for name in ("fixture", "review", "large")),
         })
         again = self.apply("--write")
         self.assertEqual(again.returncode, 0, again.stderr)
@@ -366,7 +366,7 @@ class RuntimeReplay(unittest.TestCase):
         self.assertIn("current role binding", result.stderr)
         self.assertEqual(self.snapshot(), before)
         roles.write_bytes(old_roles)
-        last = f.catalog / ".github/agents/review.agent.md"
+        last = f.catalog / "agents/review.agent.md"
         last.write_text("---\nname: review\nmetadata: invalid-inline-metadata\n---\nUser content.\n")
         before = self.snapshot()
         result = self.apply("--write")
@@ -390,7 +390,7 @@ class RuntimeReplay(unittest.TestCase):
         self.assertEqual(effective["tier"], "long_context")
         self.assertNotIn("selection_source", effective)
         self.assertIn('scorecard-context-tier: "long_context"',
-                      (f.catalog / ".github/agents/large.agent.md").read_text())
+                      (f.catalog / "agents/large.agent.md").read_text())
 
     def test_bound_prerequisites_changed_during_inventory_revalidation_cannot_be_applied(self):
         self.full_catalog()
@@ -451,7 +451,7 @@ os.replace = fail_once
 
     def test_full_scope_retains_concurrent_catalog_edit_and_restores_runtime(self):
         self.full_catalog()
-        agent = self.fixture.catalog / ".github/agents/fixture.agent.md"
+        agent = self.fixture.catalog / "agents/fixture.agent.md"
         previous = agent.read_bytes()
         (self.root / "sitecustomize.py").write_text(f"""
 import os
@@ -839,7 +839,7 @@ os.replace = interrupt
         result = card.build(main_model=actors["parent"]["model"])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("model: gpt-6.1-sol", card.plan.read_text())
-        self.assertIn("model: gpt-6.1-sol", (card.repo / ".github/agents/plan.agent.md").read_text())
+        self.assertIn("model: gpt-6.1-sol", (card.repo / "agents/plan.agent.md").read_text())
         shutil.copytree(card.recorded, prepared / "scorecard")
         f.data = {"runtime": f.data["runtime"]}
         f.run = self.run = self.root / "private/decision"
@@ -1156,7 +1156,7 @@ os.replace = concurrent
         self.assertNotIn("effortLevel", settings["task"])
         self.assertEqual(settings["explore"]["effortLevel"], "none")
         self.assertIsNone(json.loads(headers.read_text())["skills"]["fixture"]["effort"])
-        agent = (f.catalog / ".github/agents/fixture.agent.md").read_text()
+        agent = (f.catalog / "agents/fixture.agent.md").read_text()
         self.assertNotIn("reasoning-effort:", agent)
         self.assertNotIn("--reasoning-effort", agent)
         before = self.snapshot()

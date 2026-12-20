@@ -10,7 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Read and follow [SKILL.md](../../skills/chief-of-staff/SKILL.md). Outside this repository, read the installed `chief-of-staff/SKILL.md` instead.
+Read and follow [SKILL.md](../skills/chief-of-staff/SKILL.md). Outside this repository, read the installed `chief-of-staff/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

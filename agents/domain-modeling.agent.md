@@ -10,7 +10,7 @@ metadata:
 
 <!-- model-scorecard: start -->
 Call the Skill tool with "domain-modeling" immediately and follow its instructions.
-If the skill is not installed, read and follow [SKILL.md](../../skills/domain-modeling/SKILL.md) instead.
+If the skill is not installed, read and follow [SKILL.md](../skills/domain-modeling/SKILL.md) instead.
 
 For the recorded context, launch from the repository root with:
 

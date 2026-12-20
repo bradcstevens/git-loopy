@@ -25,7 +25,7 @@ def load(name: str, relative: str):
 
 loop = load("upstream_sync", "scripts/upstream-sync.py")
 iteration = load("agent_iteration", "scripts/agent-iteration.py")
-CFG = json.loads((REPO / ".github" / "upstream-sync.json").read_text(encoding="utf-8"))
+CFG = json.loads((REPO / "scripts" / "upstream-sync" / "upstream-sync.json").read_text(encoding="utf-8"))
 SKILLS = CFG["skills"]["repository"]
 DOWN = CFG["downstream"]["repository"]
 NOW = "2026-10-11T12:00:00Z"
@@ -552,21 +552,30 @@ class RepositoryContractTests(unittest.TestCase):
             self.assertTrue((home / "skills" / "upstream-sync" / "SKILL.md").is_file())
             self.assertTrue((home / "scripts" / "review-clean-record.py").is_file())
 
-    def test_the_actuator_skill_is_named_for_its_directory(self):
-        skill = REPO / ".github" / "skills" / "upstream-sync" / "SKILL.md"
+    def test_the_actuator_skill_is_named_for_its_directory_and_archived_from_discovery(self):
+        archived_dir = REPO / "scripts" / "upstream-sync" / "skills" / "upstream-sync"
+        skill = archived_dir / "SKILL.archived.md"
+        self.assertTrue(skill.is_file())
+        self.assertFalse((archived_dir / "SKILL.md").exists())
+        self.assertFalse((REPO / ".github" / "skills" / "upstream-sync" / "SKILL.md").exists())
         lines = skill.read_text(encoding="utf-8").splitlines()
         self.assertEqual(lines[0], "---")
         names = [line.split(":", 1)[1].strip() for line in lines[1 : lines.index("---", 1)] if line.startswith("name:")]
         self.assertEqual(names, ["upstream-sync"])
 
-    def test_every_path_the_config_names_exists(self):
+    def test_every_path_the_config_names_exists_under_the_inactive_archive(self):
+        self.assertFalse((REPO / ".github" / "upstream-sync.json").exists())
         for key in ("memory_path", "prompt_path"):
+            self.assertTrue(CFG[key].startswith("scripts/upstream-sync/"), CFG[key])
             self.assertTrue((REPO / CFG[key]).is_file(), CFG[key])
         for name in ("sync-rules.md", "response-template.md"):
-            self.assertTrue((REPO / ".github" / "skills" / "upstream-sync" / "references" / name).is_file(), name)
+            self.assertTrue((REPO / "scripts" / "upstream-sync" / "skills" / "upstream-sync" / "references" / name).is_file(), name)
 
-    def test_the_workflow_finishes_only_what_it_started(self):
-        text = (REPO / ".github" / "workflows" / "agent-upstream-sync.yml").read_text(encoding="utf-8")
+    def test_the_workflow_is_relocated_outside_github_workflows_and_finishes_only_what_it_started(self):
+        for relocated in ("agent-upstream-sync.yml", "upstream-sync-compat.yml", "validate-skills.yml"):
+            self.assertFalse((REPO / ".github" / "workflows" / relocated).exists(), relocated)
+            self.assertTrue((REPO / "scripts" / "upstream-sync" / "workflows" / relocated).is_file(), relocated)
+        text = (REPO / "scripts" / "upstream-sync" / "workflows" / "agent-upstream-sync.yml").read_text(encoding="utf-8")
         for step in ("Extract the final message", "Finish"):
             block = text.split(f"- name: {step}", 1)[1].split("- name:", 1)[0]
             self.assertIn("steps.start.outcome == 'success'", block, step)

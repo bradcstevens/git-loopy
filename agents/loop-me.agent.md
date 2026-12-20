@@ -10,7 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Read and follow [SKILL.md](../../skills/loop-me/SKILL.md). Outside this repository, read the installed `loop-me/SKILL.md` instead.
+Read and follow [SKILL.md](../skills/loop-me/SKILL.md). Outside this repository, read the installed `loop-me/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

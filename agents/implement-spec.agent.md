@@ -10,7 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Read and follow [SKILL.md](../../skills/implement-spec/SKILL.md). Outside this repository, read the installed `implement-spec/SKILL.md` instead.
+Read and follow [SKILL.md](../skills/implement-spec/SKILL.md). Outside this repository, read the installed `implement-spec/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

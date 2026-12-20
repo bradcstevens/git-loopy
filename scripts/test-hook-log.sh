@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
 RESOLVER="$REPO/.github/hooks/git-loopy-chain.sh"
-tmp_dir="$(mktemp -d)"
+scratch_base="${XDG_CACHE_HOME:-$HOME/Library/Caches}/git-loopy-hook-log-tests"
+if [ ! -d "$HOME/Library/Caches" ] && [ -z "${XDG_CACHE_HOME:-}" ]; then
+  scratch_base="$HOME/.cache/git-loopy-hook-log-tests"
+fi
+mkdir -p "$scratch_base"
+tmp_dir="$(python3 -c 'import os, sys, uuid; p = os.path.join(sys.argv[1], f"run-{os.getpid()}-{uuid.uuid4().hex[:8]}"); os.makedirs(p); print(os.path.realpath(p))' "$scratch_base")"
 fail=0
 
 cleanup() {
@@ -56,7 +61,7 @@ print(json.dumps({
     "sessionId": f"session-{agent_id}",
     "timestamp": 1787357460000,
     "cwd": "/ignored-by-fake-chain",
-    "transcriptPath": "/tmp/transcript.jsonl",
+    "transcriptPath": "/ignored-by-fake-chain/transcript.jsonl",
     "agentId": agent_id,
     "agentType": "implement-agent",
     "agentName": "implement-agent",

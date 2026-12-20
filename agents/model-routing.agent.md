@@ -10,7 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Read and follow [SKILL.md](../../skills/model-routing/SKILL.md). Outside this repository, read the installed `model-routing/SKILL.md` instead.
+Read and follow [SKILL.md](../skills/model-routing/SKILL.md). Outside this repository, read the installed `model-routing/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

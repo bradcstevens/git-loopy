@@ -10,7 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Read and follow [SKILL.md](../../skills/github-repo-setup/SKILL.md). Outside this repository, read the installed `github-repo-setup/SKILL.md` instead.
+Read and follow [SKILL.md](../skills/github-repo-setup/SKILL.md). Outside this repository, read the installed `github-repo-setup/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

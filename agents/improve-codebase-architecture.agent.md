@@ -10,7 +10,7 @@ metadata:
 ---
 
 <!-- model-scorecard: start -->
-Read and follow [SKILL.md](../../skills/improve-codebase-architecture/SKILL.md). Outside this repository, read the installed `improve-codebase-architecture/SKILL.md` instead.
+Read and follow [SKILL.md](../skills/improve-codebase-architecture/SKILL.md). Outside this repository, read the installed `improve-codebase-architecture/SKILL.md` instead.
 
 For the recorded context, launch from the repository root with:
 

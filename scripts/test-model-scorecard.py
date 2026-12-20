@@ -631,7 +631,7 @@ class BuildCommand(unittest.TestCase):
     def test_build_applies_fresh_picks_to_skills_and_agents(self):
         result = self.build()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        agent = self.repo / ".github/agents/plan.agent.md"
+        agent = self.repo / "agents/plan.agent.md"
         self.assertTrue(agent.exists(), result.stdout)
         self.assertIn("model: alpha-1\neffort: high\n", self.plan.read_text())
         self.assertIn("model: alpha-1\nreasoning-effort: high\n", agent.read_text())
@@ -698,7 +698,7 @@ class BuildCommand(unittest.TestCase):
                 for tier in ("default", "long_context")]
         constraints.write_text(json.dumps(data))
         self.plan.write_text("---\nname: plan\ndescription: Plan.\nmodel: old-model\neffort: high\n---\n")
-        agents = self.repo / ".github/agents"
+        agents = self.repo / "agents"
         agents.mkdir(parents=True)
         agent = agents / "plan.agent.md"
         agent.write_text("---\nname: plan\nreasoning-effort: high\n---\nPreserve this instruction.\n")
@@ -1002,6 +1002,7 @@ class BuildCommand(unittest.TestCase):
         self.assertIn("completed browser", result.stderr)
         self.assertEqual(reference.read_text(), "Previous scorecard.\n")
         self.assertEqual(self.plan.read_text(), before)
+        self.assertFalse((self.repo / "agents").exists())
         self.assertFalse((self.repo / ".github/agents").exists())
 
     def test_decision_is_reproducible_without_the_private_run(self):
@@ -1032,7 +1033,7 @@ class BuildCommand(unittest.TestCase):
         self.assertEqual(json.loads(manifest)["skills"]["plan"]["model"], "beta-2")
         self.assertNotIn("PRIVATE-", manifest)
         active_before = (self.plan.read_bytes(),
-                         (self.repo / ".github/agents/plan.agent.md").read_bytes(),
+                         (self.repo / "agents/plan.agent.md").read_bytes(),
                          (self.skill / "references/skill-headers.json").read_bytes())
         preview = subprocess.run(
             ["bash", str(self.skill / "scripts/build.sh"), "--git-loopy", str(self.repo / "loopy"),
@@ -1043,7 +1044,7 @@ class BuildCommand(unittest.TestCase):
         self.assertIn("0 of 1 skill headers differ", preview.stdout)
         self.assertIn("retained qualifying incumbent", (self.recorded / "scorecard.md").read_text())
         self.assertEqual(active_before, (self.plan.read_bytes(),
-                                        (self.repo / ".github/agents/plan.agent.md").read_bytes(),
+                                        (self.repo / "agents/plan.agent.md").read_bytes(),
                                         (self.skill / "references/skill-headers.json").read_bytes()))
         refreshed = self.build()
         self.assertEqual(refreshed.returncode, 0, refreshed.stdout + refreshed.stderr)
@@ -1128,7 +1129,7 @@ class BuildCommand(unittest.TestCase):
         after = {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
                  if p.is_file() and ".git" not in p.parts}
         self.assertEqual(set(after) - set(before), {
-            Path(".github/agents/plan.agent.md"),
+            Path("agents/plan.agent.md"),
             Path("skills/model-scorecard/references/skill-headers.json"),
             Path("skills/model-scorecard/references/scorecard.md"),
         })
@@ -1297,7 +1298,7 @@ class BuildCommand(unittest.TestCase):
         result = subprocess.run(project, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("unmet demand: 100000 tokens", result.stdout)
-        self.assertIn("--context default", (self.repo / ".github/agents/plan.agent.md").read_text())
+        self.assertIn("--context default", (self.repo / "agents/plan.agent.md").read_text())
 
     def test_invalid_projection_inputs_leave_every_managed_file_unchanged(self):
         self.assertEqual(self.build().returncode, 0)
@@ -1345,10 +1346,10 @@ class BuildCommand(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("2 writes completed; 1 targets unapplied", result.stderr)
         self.assertIn("written: skills/plan/SKILL.md", result.stderr)
-        self.assertIn("written: .github/agents/plan.agent.md", result.stderr)
+        self.assertIn("written: agents/plan.agent.md", result.stderr)
         self.assertEqual(manifest_path.read_bytes(), manifest_before)
         self.assertIn("model: beta-2\n", self.plan.read_text())
-        self.assertIn("model: beta-2\n", (self.repo / ".github/agents/plan.agent.md").read_text())
+        self.assertIn("model: beta-2\n", (self.repo / "agents/plan.agent.md").read_text())
 
     def test_report_names_unmet_prompt_demand_without_claiming_a_larger_cap(self):
         (self.recorded / "working-sets.json").write_text(json.dumps({
