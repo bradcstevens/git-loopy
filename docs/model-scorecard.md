@@ -13,10 +13,10 @@ npx skills add bradcstevens/git-loopy-skills --skill=model-scorecard
 ## What it does
 
 `model-scorecard` rebuilds the generated
-[scorecard](../skills/model-scorecard/references/scorecard.md) from the live
-Artificial Analysis leaderboard, authenticated Copilot model listings, and local
-run logs. It recommends a selectable model ID, reasoning effort, context size,
-and 1-100 role-fit score for each of seven Copilot built-in subagents and seven
+[scorecard](../skills/model-scorecard/references/scorecard.md) from authenticated
+Copilot model listings, public measurements and local run logs. It recommends
+a selectable model ID, reasoning effort, context size and, where measured,
+a 1-100 role-fit score for each installed Copilot built-in subagent and seven
 git-loopy task types. Common SDLC tasks and every skill in this repository map
 onto those roles. Each skill uses its role's eligible candidates, intersected
 with installed-CLI support, with context fitted to the skill's own runs.
@@ -45,8 +45,8 @@ See [selection, scope, cost and migration](./model-skills.md).
 
 ## Inputs and build
 
-Leaderboard parsing uses the Python standard library, but publication requires
-**completed browser verification**. Provider credentials and paid model requests
+Public data collection uses the Python standard library. A browser, provider
+credentials and paid model requests
 are not needed. Resolve an explicit absolute path to the intended git-loopy
 source checkout, rather than assuming a sibling or machine-specific default. That
 checkout's `git-loopy/python/.venv` supplies the Copilot SDK; its Run logs and
@@ -65,11 +65,12 @@ ranks selectable model-and-effort combinations, gives each skill its role's pick
 with the context fitted to that skill's runs (its role's, below five runs), and
 writes proposals into the run directory. The two harnesses have separate
 authenticated observations, each captured once and reused throughout the run.
-The capture compares the dataset against independently recorded browser-visible
-rows: at least five distinct matched models and zero conflicts. A same-response
-server-rendered HTML comparison is not sufficient. See
-[browser verification](../skills/model-scorecard/references/browser-verification.md)
-only when fresh capture or failed verification makes browser setup necessary.
+The build tries Hugging Face's Artificial Analysis embed, then the direct page
+if needed. It adds checked SWE-bench Verified results and GitHub's model task
+guide. `comparison.json` groups public observations and coverage gaps by
+selectable ID, retaining separate harness capabilities. No account data is
+sent to leaderboard sites. [Browser spot checks](../skills/model-scorecard/references/browser-verification.md)
+are optional and compare only displayed measurements.
 The final stage preflights and applies those picks through
 [`sync_skill_headers.py`](../skills/model-scorecard/scripts/sync_skill_headers.py), updating
 every non-ignored `skills/**/SKILL.md` and creating or updating
@@ -89,8 +90,8 @@ checkouts and the installed skill, including resolved symlink paths.
 With `--run-dir <run>`, the build reuses recorded `leaderboard.json`,
 `models-copilot.json`, `models-git-loopy.json`, `working-sets.json` and
 `role-constraints.json` instead of
-performing capture, inventory or measurement. It recomputes browser verification
-from the saved rows on **every replay**; success counts alone do not authorize
+performing capture, inventory or measurement. It verifies the snapshot and
+recomputes any browser checks on **every replay**; success counts alone do not authorize
 publication. Replay does not reauthenticate the recorded account or establish
 current entitlement. Recorded inventory provenance is checked independently of
 filenames: harness, CLI identity/version, authenticated account, observation time
@@ -116,11 +117,11 @@ its date.
   --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
   --main-model "<concrete-main-model>" --run-dir "<private-recorded-run>"
 
-# Fresh capture after independently completing browser verification.
+# Fresh public evidence, without a browser.
 "<skill-dir>/scripts/build.sh" report-only \
   --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
   --main-model "<concrete-main-model>" \
-  --output-dir "<private-output>" --browser-evidence "<completed-browser.json>" \
+  --output-dir "<private-output>" \
   --role-constraints "<current-role-constraints.json>"
 ```
 
@@ -147,8 +148,9 @@ therefore prefer different models.
 role access, effort restrictions and reviewer diversity apply first. The
 existing lower end of each role's II band is its minimum quality requirement;
 no new floors are inferred from the current leaderboard. These are policy
-heuristics, not measured task-success thresholds. If no model qualifies, refresh
-stops without changing managed targets. Commands and exploration prioritize
+heuristics, not measured task-success thresholds. With no comparable results,
+an allowed, supported current choice can stay unscored. If no safe choice
+exists, refresh stops without changing managed targets. Commands and exploration prioritize
 first-answer latency; planning, implementation and review prioritize task
 success. Normalization uses the qualifying role pool.
 
@@ -160,8 +162,7 @@ statistical confidence intervals. Equal rounded scores, overlapping bounds or
 different recorded measurement conditions retain a qualifying incumbent.
 Unsupported or otherwise ineligible incumbents cannot be retained. The report
 explains each change or retention, alternatives and limitations. Public
-leaderboard performance is not local measured performance, and a single-source
-scorecard is not an application-ready multi-lineage routing decision.
+leaderboard performance is not local measured performance or permission to apply a routing decision.
 
 **Where does the context recommendation come from?** Subagents retain the default
 tier unless the p95 working set passes the harness's compaction trigger and a
@@ -173,11 +174,9 @@ demand beyond its supported prompt cap. git-loopy task rows currently use defaul
 they do not establish per-task context configuration support.
 
 **What if a model or stage is missing?** Coverage gaps remain visible, including
-selectable models absent from the current leaderboard. Capture requires at
-least five distinct matching visible browser rows and no conflicts. If completed
-browser evidence is missing or
-the check fails, the build stops before scoring or changing any files in the
-checkout. SDK and sign-in errors also stop the build.
+selectable models absent from a leaderboard. A failed public source does not
+discard the others. A conflicting browser observation excludes that variant,
+not the entire dataset. Missing account, SDK or sign-in evidence stops the build.
 
 **Does it commit the result or enforce the picks?** It does not commit or change
 global settings. It automatically writes each skill's `model`, `effort` and
@@ -220,9 +219,8 @@ becomes the saved state, so the ordinary comparison needs no private run.
 
 ## It's working if
 
-- The build exits successfully with completed browser verification, at least
-  five distinct matched visible rows and zero conflicts, including on recorded replay.
-- Every role has a model, effort, context, and score in the regenerated reference,
+- The comparison accounts for every selectable model and identifies source limitations.
+- Every role has a model, effort, context and a score or an explicit retention,
   and every skill has a header pick.
 - The report shows the subagent, git-loopy and skill tables and changes from the
   prior scorecard, and names the skill headers and agents changed. The report's

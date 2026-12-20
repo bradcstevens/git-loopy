@@ -10,8 +10,12 @@ download, benchmark and review nothing.
 
 The command supports POSIX hosts and the inspected Python git-loopy contracts:
 Copilot's `settings.json`, the global `git-loopy/config.toml`, the source's
-`RECOMMENDED_ROUTING` and `DEFAULT_CONTEXT_TIER`, and its bundled
-`git-loopy/config.toml`. Runtime-only scope changes only those four targets.
+`RECOMMENDED_ROUTING` and recipe tier, and its bundled `git-loopy/config.toml`.
+Where the source declares `RECOMMENDED_CONTEXT_TIER`, both the writer and
+reader use that field and preserve the engine's `DEFAULT_CONTEXT_TIER`.
+On an older source with only `DEFAULT_CONTEXT_TIER`, a different recipe tier
+gets its own `RECOMMENDED_CONTEXT_TIER` assignment instead of changing the
+fallback. Runtime-only scope changes only those four targets.
 Full scope also projects catalog skill headers, their matching managed agents
 and `skills/model-scorecard/references/skill-headers.json`. Independent agents,
 main-session choices, project Config, measured routing and escalation stay untouched.
@@ -28,8 +32,10 @@ Run the bundled command with the existing prepared SDK interpreter:
 ```
 
 Omit `--project` only when application is explicitly independent of a project.
-The command reads relevant overrides but never edits them. Conflicting
-project/environment choices block all target writes; resolve the override or
+The command reads separate project overrides but never edits them. When
+`--project` is `--source`, its `git-loopy/config.toml` is already an authorized
+recipe target: preview reads that staged recipe with the existing measured
+tier. Conflicting project/environment choices block all target writes; resolve the override or
 research the intended effective state rather than silently suppressing it.
 Per-run flags are not added by this command. A later invocation with flags can
 still override git-loopy Config.

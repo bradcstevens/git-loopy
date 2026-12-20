@@ -177,15 +177,69 @@ class RefreshCommand(unittest.TestCase):
         self.assertFalse(self.roster.capture.calls.exists())
         self.assertFalse(self.run.exists())
 
-    def test_invalid_browser_evidence_leaves_a_roster_change_unapplied(self):
+    def test_refresh_joins_available_sources_to_the_inventory_without_a_browser(self):
+        self.command.remove("--browser-evidence")
+        self.command.remove(self.browser)
+        start = self.command.index("--leaderboard-url")
+        self.command[start:start] = ["--leaderboard-url", (self.roster.root / "unavailable.html").as_uri()]
+        swe = self.roster.root / "swebench.html"
+        rows = [{"model_display": name, "agent": "mini-SWE-agent", "reasoning_effort": "high",
+                 "checked": True, "date": "2026-12-01", "resolved": 73.2}
+                for name in ("Alpha 1", "Alpha 1", "Not Licensed")]
+        swe.write_text('<script type="application/json" id="leaderboard-data">' +
+                       json.dumps([{"name": "Verified", "results": rows}]) + '</script>')
+        guide = self.roster.root / "models.html"
+        guide.write_text("<table><thead><tr><th>Model</th><th>Task area</th></tr></thead>"
+                         "<tr><td>Alpha 1<sup>1</sup></td><td>Reasoning</td></tr>"
+                         "<tr><td>Not Licensed</td><td>Writing</td></tr></table>")
+        board = json.loads((self.card.recorded / "leaderboard.json").read_text())
+        board["models"][2]["intelligenceIndex"] = "N/A"
+        (self.roster.root / "leaderboard.html").write_text(inventory.Capture().page(board["models"]))
+        result = self.prepare("--swebench-url", swe.as_uri(), "--guidance-url", guide.as_uri())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads((self.run / "scorecard/comparison.json").read_text())
+        self.assertEqual(set(data["models"]), {"alpha-1", "beta-2", "gamma-3"})
+        results = data["models"]["alpha-1"]["results"]
+        self.assertEqual({r["source"] for r in results}, {"aa", "swebench", "github"})
+        self.assertEqual(len(results), 3)
+        self.assertEqual(next(r["task"] for r in results if r["source"] == "github"), "Reasoning")
+        self.assertIn("gap", data["models"]["gamma-3"])
+        self.assertTrue(any(s["status"] == "blocked" for s in data["sources"].values()))
+        self.assertIn("git-loopy:implementation", data["roles"])
+        self.assertNotIn("completed browser verification", (self.run / "scorecard/scorecard.md").read_text())
+        self.assertEqual(self.roster.capture.capture_counts(), {"copilot-cli": 1, "sdk": 1})
+
+    def test_a_conflicting_sample_only_excludes_its_variant_from_the_preview(self):
         browser = json.loads(self.browser.read_text())
-        browser["rows"].pop()
+        browser["rows"][2]["cells"][0] = "99"
         self.browser.write_text(json.dumps(browser))
         result = self.prepare()
-        self.assertEqual(result.returncode, 2)
-        self.assertTrue((self.run / "roster-plan.json").is_file(), result.stderr)
-        self.assertIn("do not apply", result.stderr)
-        self.assertFalse((self.run / "scorecard/skill-headers.json").exists())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads((self.run / "scorecard/comparison.json").read_text())
+        self.assertEqual(data["models"]["gamma-3"]["results"], [])
+        self.assertIn("conflict", data["models"]["gamma-3"]["gap"])
+        self.assertIn("1 conflict", (self.run / "scorecard/scorecard.md").read_text())
+        page = self.run / "scorecard/leaderboard.json"
+        forged = json.loads(page.read_text())
+        forged["verification"]["excluded_models"] = []
+        page.write_text(json.dumps(forged))
+        replay = subprocess.run(["bash", self.card.skill / "scripts/build.sh", "report-only",
+                                 "--git-loopy", self.roster.source, "--main-model", "alpha-1",
+                                 "--run-dir", page.parent], env=self.env, capture_output=True, text=True)
+        self.assertEqual(replay.returncode, 2, replay.stderr)
+        self.assertIn("recorded spot check differs", replay.stderr)
+
+    def test_public_retry_reuses_both_authenticated_observations(self):
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prior = self.run
+        self.run = prior.parent / "retry"
+        self.command[self.command.index("--run-dir") + 1] = self.run
+        retry = self.prepare("--reuse", prior / "copilot-cli.json", "--reuse", prior / "sdk.json")
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        for name in ("copilot-cli.json", "sdk.json"):
+            self.assertEqual((self.run / name).read_bytes(), (prior / name).read_bytes())
+        self.assertEqual(self.roster.capture.capture_counts(), {"copilot-cli": 1, "sdk": 1})
 
 
 class ReviewerSetupCommand(unittest.TestCase):
@@ -1094,14 +1148,23 @@ class RoutingCommand(unittest.TestCase):
         self.assertEqual(json.loads((self.run / "decision.json").read_text())["status"], "blocked")
 
     def test_incomplete_evidence_saves_private_blocked_findings_not_an_eligible_decision(self):
-        self.data["evidence"]["repair"]["lineage"] = "synthetic-terminal-experiment"
+        for entry in self.data["evidence"].values():
+            entry["kind"] = "summary"
         result = self.research()
         self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("two distinct usable evaluation lineages", result.stderr)
+        self.assertIn("attributable evaluation", result.stderr)
         saved = json.loads((self.run / "decision.json").read_text())
         self.assertEqual(saved["status"], "blocked")
-        self.assertIn("two distinct", (self.run / "findings.md").read_text())
+        self.assertIn("attributable evaluation", (self.run / "findings.md").read_text())
         self.assertEqual(self.run.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(self.snapshot(), self.before)
+
+    def test_retention_cannot_label_a_changed_model_as_current(self):
+        self.data["target_scope"] = "runtime-only"
+        self.data["profiles"]["shared"]["retained"] = True
+        result = self.research()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("retained profile must match", result.stderr)
         self.assertEqual(self.snapshot(), self.before)
 
     def test_measurement_harness_cannot_be_omitted_from_a_complete_decision(self):

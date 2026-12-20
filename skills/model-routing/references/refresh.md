@@ -14,19 +14,21 @@ stages and newer edits. Never restart the whole sequence to recover one stage.
 
 1. Confirm the absolute git-loopy source, skills catalog, Copilot and XDG
    configuration homes, installed runtime Python and relevant project. Identify
-   the actual main model, not `auto`. Confirm authority for all three stages:
+   the actual main model, not `auto`. For a write, confirm authority for all three stages:
    roster files only, scorecard and managed skill/agent files, then the
    [four runtime targets](apply.md). Inspect existing edits and overrides.
    A runtime-only request by itself does **not** authorize refresh.
-2. Verify the prepared source SDK, cached pinned CLI, installed CLI, `uv`,
-   browser and model readers. For profile access use [pinned role evidence](roles.md#pinned-role-evidence),
+2. Verify the prepared source SDK, cached pinned CLI, installed CLI, `uv`
+   and model readers. For profile access use [pinned role evidence](roles.md#pinned-role-evidence),
    not a Planner or Run launch check. Keep configured feeds; install or download no tools.
    Only with explicit `--blind`, disclose one billable request per distinct
    profile and check `scripts/reviewer.py status` before collecting evidence.
    Missing readiness stops refresh; setup is a separate operation.
-3. Prepare [binary-bound installed built-ins](inventory.md#shipped-built-ins-are-a-separate-prerequisite),
-   [current role constraints](roles.md) and the completed browser observation
-   described in `<catalog>/skills/model-scorecard/references/browser-verification.md`.
+3. Record [installed built-ins](inventory.md#shipped-built-ins-are-a-separate-prerequisite)
+   and [current role constraints](roles.md), including `work`, `access` and
+   `allowed` for each role. Record the actual parent and implementer in
+   `actors` using the [decision format](decision.md). Prepare these inputs
+   yourself from the confirmed targets. No browser session or site quota is required.
    Use a new private directory outside Git, both checkouts and the installed
    skill. Keep directories `0700`, files `0600` and the same homes throughout.
 
@@ -39,19 +41,33 @@ python3 -B "<routing>/scripts/prepare_refresh.py" \
   --source "<source>" --skills-repo "<catalog>" --main-model "<main-model>" \
   --copilot-home "<copilot-home>" --config-home "<xdg-config-home>" \
   --runtime-python "<installed-python>" --project "<project>" --run-dir "<run>" \
-  --builtin-agents "<builtins.json>" --browser-evidence "<browser.json>" \
+  --builtin-agents "<builtins.json>" \
   --role-constraints "<role-constraints.json>"
 ```
+
+The command starts with the authenticated models. It collects public results,
+joins them locally and writes `scorecard/comparison.json` for every selectable
+model, including gaps. An unavailable site, unmatched public model or missing
+browser sample is not a failed prerequisite. With a completed observation,
+optionally append `--browser-evidence "<browser.json>"` to check visible metrics.
+For a public-data retry, use a new run directory and append
+`--reuse "<previous>/copilot-cli.json" --reuse "<previous>/sdk.json"`.
+Reuse rechecks identity and freshness without relisting.
 
 Require exit 0. Preflight compares both readers' pinned contracts before
 model discovery. Check `profile-evidence.json` against the revisions and
 hashes used for the constraints. Report installation drift separately from
 model readiness. Inspect `roster-plan.json`, `scorecard/scorecard.md`, proposed
-`scorecard/skill-headers.json` and `runtime-before.json` in `<run>`. Resolve
-gaps in [routing evidence](evidence.md), actor identity and role eligibility
-before writing. Keep `copilot-cli.json` and `sdk.json` unchanged: one discovery
+`scorecard/skill-headers.json` and `runtime-before.json` in `<run>`. Check
+actor identity, role eligibility and the [evidence for changes](evidence.md).
+Keep `copilot-cli.json` and `sdk.json` unchanged: one discovery
 per harness for the entire refresh. Reauthentication and the routing writer's
 mandatory live revalidation are not optional.
+
+For **preview only**, skip the writes in stages 1 and 2. Build the runtime
+proposal below against the current source and run `apply.py` without `--write`.
+Report all three previews. If roster repair would change the source, a later
+application needs a decision against the repaired source.
 
 ## 1. Repair the roster
 
@@ -82,11 +98,21 @@ catalog as the baseline for the last stage.
 
 ## 3. Apply runtime-only routing
 
-Follow [research](research.md) with `target_scope: "runtime-only"`. Use the
-two original observations under their matching keys instead of capturing
-again. Inspect the **repaired** source before recording the [decision](decision.md):
-roster repair can change `config.py` and its hash. The scorecard is a lead,
-not independent corroboration. Do not reuse a pre-repair decision.
+Inspect the **repaired** source: roster repair can change `config.py` and its
+hash. For ordinary refresh, prepare just the `runtime` object and, if needed,
+current `actors` in [contract.json](decision.md#using-a-refresh-comparison).
+Use the original observations and comparison without repeating research:
+
+```sh
+python3 -B "<routing>/scripts/research.py" research-only --from-refresh "<run>" \
+  --source "<source>" --skills-repo "<catalog>" --input "<contract.json>" \
+  --run-dir "<private-runtime-decision>"
+```
+
+Inspect the private findings, including any departures from the initial
+rankings for shared roles, reviewer independence or the common git-loopy tier.
+For `refresh --blind` instead use the full [research input](research.md)
+with `target_scope: "runtime-only"` and the same observations and public results.
 
 Only for `refresh --blind`, complete [blind review and reconciliation](blind-review.md)
 once. Preview and then [apply](apply.md) the resulting decision with

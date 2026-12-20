@@ -45,7 +45,7 @@ async def requests(run):
 
 
 os.environ["XDG_CONFIG_HOME"] = config_home
-warnings = []
+warnings: list[str] = []
 resolved = configcmd.resolve_effective_config(
     Path(project) if project else None, os.environ, warn=warnings.append)
 global_ = configcmd.resolve_effective_config(None, os.environ, warn=warnings.append)
@@ -56,7 +56,8 @@ if not installed:
                                     global_=recipe, warn=warnings.append).run
     recipe_requests = asyncio.run(requests(recipe_run))
 canonical = config.RunConfig(
-    routing=dict(config.RECOMMENDED_ROUTING), context_tier=config.DEFAULT_CONTEXT_TIER,
+    routing=dict(config.RECOMMENDED_ROUTING),
+    context_tier=getattr(config, "RECOMMENDED_CONTEXT_TIER", config.DEFAULT_CONTEXT_TIER),
     route_policy=config.RoutePolicy.STATIC)
 print(json.dumps({
     "sessions": asyncio.run(requests(resolved.run)),

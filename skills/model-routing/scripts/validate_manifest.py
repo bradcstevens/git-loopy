@@ -112,7 +112,6 @@ def validate(manifest, now, run_dir=None):
     require(bool(eligible), "inventory has no selectable fixed models")
 
     sources = object_value(root.get("sources"), "sources")
-    require(SOURCE_IDS <= sources.keys(), "attempt all five required source surfaces")
     usable_sources = set()
     for source, raw in sources.items():
         info = object_value(raw, f"sources.{source}")
@@ -166,13 +165,15 @@ def validate(manifest, now, run_dir=None):
         context = text(profile.get("context"), f"{profile_id}.context")
         require(context in (CONTEXTS if "routing_version" in root else models[model]["context_tiers"]),
                 f"{profile_id} selects unsupported context")
-        citations = strings(profile.get("evidence"), f"{profile_id}.evidence")
+        retained = (root.get("routing_version") == 1 and root.get("target_scope") == "runtime-only"
+                    and profile.get("retained") is True)
+        citations = strings(profile.get("evidence"), f"{profile_id}.evidence", empty=retained)
         for citation in citations:
             require(citation in evidence, f"{profile_id} cites unknown evidence: {citation}")
             entry = evidence[citation]
             if entry["kind"] == "evaluation" and entry["lineage"] is not None:
                 cited_lineages.add(entry["lineage"].strip())
-        require(any(evidence[citation]["model"] == model for citation in citations),
+        require(retained or any(evidence[citation]["model"] == model for citation in citations),
                 f"{profile_id} lacks evidence for its exact model")
         text(profile.get("rationale"), f"{profile_id}.rationale")
         confidence = text(profile.get("confidence"), f"{profile_id}.confidence")
@@ -188,9 +189,7 @@ def validate(manifest, now, run_dir=None):
             require(profile_id in profiles, f"{namespace}.{role} references an unknown profile")
             roles[f"{namespace}:{role}"] = profile_id
     require(set(roles.values()) == set(profiles), "profiles contains unused decisions")
-    require(len(cited_lineages) >= 2,
-            "comparison needs two distinct usable evaluation lineages cited by its profiles; "
-            "collect and cite an independent experiment, not a mirror or scorecard")
+    require(cited_lineages, "no attributable evaluation cited; keep existing settings until public results are available")
 
     groups = root.get("equivalence_groups")
     require(isinstance(groups, list), "equivalence_groups must be an array")
@@ -209,7 +208,7 @@ def validate(manifest, now, run_dir=None):
         review = object_value(root.get("review"), "review")
         if review != {"status": "not-requested"} or root.get("review_requested"):
             validate_review(root, now, run_dir)
-    return {"status": "valid", "profiles": len(profiles),
+    return {"status": "valid", "profiles": len(profiles), "cited_evaluations": len(cited_lineages),
             "copilot_builtins": len(builtins), "git_loopy_task_types": len(TASK_TYPES)}
 
 
@@ -445,13 +444,16 @@ def validate_routing(root, roles, groups, now):
         for field in ("model", "context", "source"):
             text(entry.get(field), f"current.{role}.{field}")
         require("effort" in entry, f"current.{role}.effort must be recorded or null")
+        profile = root["profiles"][roles[role]]
+        if profile.get("retained") is True:
+            require(triple(profile) == triple(entry), f"{role}: a retained profile must match the current choice")
         fresh(entry.get("observed_at"), f"current.{role}.observed_at", now)
     findings = object_value(root.get("findings"), "findings")
     for field in ("conflicts", "uncertainty", "review_disposition"):
         text(findings.get(field), f"findings.{field}")
     constraints = object_value(root.get("constraints"), "constraints")
     require(set(constraints) == set(roles), "constraints must cover every discovered role exactly")
-    permitted = {}
+    permitted: dict[str, set] = {}
     for role in roles:
         contract = object_value(constraints[role], f"constraints.{role}")
         for field in ("work", "access", "escalation", "context", "context_usage"):

@@ -23,7 +23,7 @@ See [selection, migration and costs](references/modes.md).
 
 Both modes leave runtime settings, the active session and unrelated edits
 unchanged. Neither requests paid review or runs benchmarks. Runtime picks are
-recommendations, not enforced settings or multi-lineage research.
+recommendations, not enforced settings.
 
 ## Ordered actions
 
@@ -35,10 +35,10 @@ recommendations, not enforced settings or multi-lineage research.
 2. Read [current role constraints](references/roles.md) before ranking.
    Fresh and recorded runs use the same dated `role-constraints.json` contract.
    Resolve the actual main model and current access/escalation rules.
-3. For recorded inputs, use the guide's `build.sh ... --run-dir` command;
-   do not capture again. For fresh inputs only, read
-   [browser prerequisites](references/browser-verification.md) and the bundled
-   [inventory contract](references/inventory.md). Preserve configured feeds;
+3. For recorded inputs use `build.sh ... --run-dir`; do not capture again.
+   For fresh inputs start with the [authenticated inventory](references/inventory.md).
+   The build joins public results locally. Use [optional browser checks](references/browser-verification.md)
+   only to investigate specific measurements. Preserve configured feeds;
    install or download no dependencies.
 4. Run `"<skill-dir>/scripts/build.sh" [report-only]` with both checkout
    paths, the concrete main model and the external run/output directory.
@@ -48,13 +48,13 @@ recommendations, not enforced settings or multi-lineage research.
 
 ## Completion and failure
 
-Exit `0` requires completed browser verification with at least five distinct
-matching visible models and zero conflicts, supported picks for every role,
-and agreement between the structured facts and report. Report-only leaves
+Exit `0` requires supported choices for every role and agreement between
+the structured facts and report. Report missing sources and unscored
+incumbents without assigning them a score. Report-only leaves
 managed bytes unchanged. Refresh additionally requires effective-picks
 readback and a no-change second projection.
 
-Stop on missing prerequisites, stale inputs, unsupported choices or failed
-verification. Do not publish incomplete results, recapture silently, rewrite
+Stop on missing account or target evidence, stale inputs or unsupported choices.
+Do not publish incomplete results, recapture silently, rewrite
 dates, or treat a preview as application. Report completed and unapplied
 targets after write failure; preserve unrelated and concurrent work.

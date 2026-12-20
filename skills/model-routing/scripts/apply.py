@@ -353,8 +353,14 @@ def staged_readback(args, decision, rows, run):
                                    source / RECIPE, source / CONFIG)):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content(row, "after"))
-        actual = effective(decision, source, copilot, config_home, args.runtime_python,
-                           args.project, stage)
+        project = args.project
+        if project == args.source:
+            # The proposed recipe is also the project override in this checkout.
+            project = source
+            measured = Path("git-loopy/routing.measured.toml")
+            if (args.source / measured).is_file():
+                shutil.copyfile(args.source / measured, source / measured)
+        actual = effective(decision, source, copilot, config_home, args.runtime_python, project, stage)
         verify(decision, actual)
         return actual
     finally:

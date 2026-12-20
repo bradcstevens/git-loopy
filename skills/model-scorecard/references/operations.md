@@ -1,7 +1,7 @@
 # Scorecard prerequisites, scoring and operations
 
-Build a **scorecard**: one selectable model ID, reasoning effort, context size
-and 1–100 fit score per role, with alternatives and proposed skill sizing.
+Build a **scorecard**: one selectable model ID, reasoning effort and context
+size per role, with fit scores where measured, alternatives and proposed skill sizing.
 
 - `/model-scorecard report-only`: leave all managed targets unchanged. Write
   the comparison and proposals only in a private directory outside the target
@@ -58,23 +58,21 @@ For recorded inputs, no browser setup, inventory calls or measurement is needed:
 ```
 
 The run must contain `leaderboard.json`, `models-copilot.json`,
-`models-git-loopy.json`, `working-sets.json` and `role-constraints.json`. Every comparison rechecks the
-recorded browser rows against the dataset: completed verification, at least
-five **distinct** matching visible models, and **zero conflicts**. Saved success
-counts alone are insufficient. The scorer also checks recorded harness identity,
+`models-git-loopy.json`, `working-sets.json` and `role-constraints.json`. Replay
+checks the public snapshot and recomputes optional spot checks. Legacy recordings
+must still support their original browser verification claim. Saved success
+counts alone are insufficient. The scorer checks recorded harness identity,
 account authentication, observation time, raw capabilities and normalized
 capabilities; a filename is not harness provenance. Replaying a run does not reauthenticate it or
 establish that its recorded account capabilities are still current.
 
-Only when fresh capture is needed, follow
-[browser verification](browser-verification.md). A same-response
-HTML comparison is not browser verification. Then run:
+For fresh capture:
 
 ```bash
 "<skill-dir>/scripts/build.sh" report-only \
   --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
   --main-model "<main-session-model-id>" \
-  --output-dir "<new-private-output>" --browser-evidence "<completed-browser.json>" \
+  --output-dir "<new-private-output>" \
   --role-constraints "<current-role-constraints.json>"
 ```
 
@@ -85,6 +83,15 @@ sets; below five observations, sizing uses the role's working set and identifies
 profile estimates. The scorer and projection use the target checkout's shared
 fitting rule.
 
+Public data is collected independently of the account. The Hugging Face
+embed and direct Artificial Analysis page are alternate paths to one dataset.
+Checked SWE-bench Verified results supplement coding comparisons when the
+model and effort match. GitHub's model comparison adds task guidance, never
+eligibility or a score. `comparison.json` records all selectable IDs, per-harness
+capabilities, matching results, gaps, and ranked role choices privately.
+Keep it with the inputs. Optional [browser spot checks](browser-verification.md)
+can exclude conflicting variants without invalidating the other measurements.
+
 If this run already captured either harness, append repeatable
 `--reuse "<private-inventory.json>"` options to the fresh build. Matching
 observations are reauthenticated and reused without another `models.list`;
@@ -94,7 +101,9 @@ only absent harnesses are captured. Stale or changed provenance stops the build.
 Eligibility, recorded role constraints, effort restrictions, reviewer diversity
 and minimum quality apply before normalization or speed scoring. Commands and
 exploration favor low-latency faithful completion; planning, implementation and
-review favor task success. An empty qualifying pool stops publication.
+review favor task success. If comparable measurements are absent, retain only
+a permitted, supported incumbent and label it unscored. A known below-floor
+result cannot qualify this way. Without a safe choice, stop publication.
 Skills must also qualify in the installed CLI; SDK availability cannot establish
 skill eligibility. A common supported alternative can differ from a runtime pick.
 
@@ -105,7 +114,7 @@ bounds overlap, or recorded measurement conditions differ. Never keep an
 ineligible incumbent. These sensitivity bounds are not statistical confidence
 intervals; missing data is neutral, not zero. Label estimates, proxies,
 incomparable conditions and above-band alternatives. Public leaderboard evidence
-is not local measured performance or a multi-lineage routing decision.
+is not local measured performance or an authorization to write runtime settings.
 
 Omit `report-only` for an authorized refresh. `--preview` and `--report-only`
 remain helper aliases. `--output-dir` can separate new outputs from recorded
@@ -120,9 +129,8 @@ The generated agent omits `reasoning-effort` and the launch command omits
 `--reasoning-effort`; neither invents an advertised `none` setting. An actually
 advertised `"none"` retains that field and flag.
 
-**Done:** exit 0; completed browser verification has at least 5 distinct
-`rows_matched` and 0 `conflicts`; every role has a model, effort, context and
-score. Report-only leaves tracked references, effective picks, headers, agents,
+**Done:** exit 0; every role has a model, effort, context and either a score
+or an explicit unscored retention. Report-only leaves tracked references, effective picks, headers, agents,
 settings and sessions unchanged. Refresh additionally passes both readbacks.
 Failed or incomplete capture cannot replace previous results. Invalid projection
 inputs leave managed files unchanged. Write failures report completed writes and

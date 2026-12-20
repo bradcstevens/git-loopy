@@ -44,8 +44,10 @@ If the SDK has no shipped listing, capture it separately without that flag.
 Never guess `agents.getBuiltins`, shipped names, entitlement, or context support.
 Keep corporate package-feed configuration; install or download nothing.
 
-Read [evidence and lineage rules](evidence.md) when researching.
-Attempt all five named surfaces. Save dates, blocked/partial statuses,
+Read [evidence and lineage rules](evidence.md) when researching. Start with
+the authenticated inventory and use the best available public results for
+each model. Try another source on failure; stop collecting when you can
+explain the choices and gaps, not after a fixed number of sites. Save dates, blocked/partial statuses,
 measurements, original experiment lineages, uncertainty, and specific gaps for
 every selectable candidate across both harnesses. A scorecard is a lead, not
 research or independent corroboration. Do not run paid benchmarks or send

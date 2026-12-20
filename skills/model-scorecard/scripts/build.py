@@ -24,9 +24,11 @@ def main() -> int:
     parser.add_argument("--reuse", action="append", default=[], type=Path,
                         help="Reuse matching run inventories during fresh capture; recheck identity, never relist")
     parser.add_argument("--output-dir", type=Path, help="private staging directory outside all managed targets")
-    parser.add_argument("--browser-evidence", type=Path)
+    parser.add_argument("--browser-evidence", type=Path, help="Optional rendered leaderboard spot checks")
     parser.add_argument("--role-constraints", type=Path, help="dated recorded runtime access/escalation rules")
-    parser.add_argument("--leaderboard-url", help="dataset page; defaults to the Artificial Analysis leaderboard")
+    parser.add_argument("--leaderboard-url", action="append", help="alternative dataset pages, tried in order")
+    parser.add_argument("--swebench-url", help="supplementary SWE-bench leaderboard")
+    parser.add_argument("--guidance-url", help="public GitHub Copilot task comparison")
     parser.add_argument("--preview", "--report-only", action="store_true", dest="preview")
     args = parser.parse_args()
     if args.run_dir and args.reuse:
@@ -54,7 +56,7 @@ def main() -> int:
         parser.error("staging must be outside the skills checkout, git-loopy checkout and installed skill")
     filenames = ("scorecard.md", "skill-headers.json", "leaderboard.json",
                  "models-copilot.json", "models-git-loopy.json", "working-sets.json", "role-constraints.json")
-    if any((output / name).is_symlink() for name in filenames):
+    if any((output / name).is_symlink() for name in (*filenames, "comparison.json")):
         parser.error("staging files must not be symlinks; choose an independent output directory outside managed targets")
     if args.run_dir:
         inputs = args.run_dir.expanduser().resolve()
@@ -63,20 +65,12 @@ def main() -> int:
                          "working-sets.json and role-constraints.json")
     else:
         inputs = output
-        if any((output / name).exists() for name in filenames):
+        if any((output / name).exists() for name in (*filenames, "comparison.json")):
             parser.error("fresh capture requires a new output directory; use --run-dir to compare existing recorded inputs")
         if not (sdk_project / ".venv/bin/python").is_file() or not shutil.which("uv"):
             parser.error("prepare git-loopy/python/.venv and uv without changing dependency versions or package feeds")
-        if not args.browser_evidence:
-            parser.error("completed browser verification required; see references/browser-verification.md")
         if not args.role_constraints or not args.role_constraints.is_file():
             parser.error("fresh capture requires --role-constraints with dated runtime access/escalation evidence")
-        try:
-            browser = json.loads(args.browser_evidence.read_text())
-            if browser.get("source") != "browser" or browser.get("status") != "completed":
-                raise ValueError("browser observation is incomplete")
-        except (OSError, ValueError, AttributeError) as error:
-            parser.error(f"completed browser verification required: {error}; see references/browser-verification.md")
     try:
         constraint_data = json.loads((inputs / "role-constraints.json" if args.run_dir
                                       else args.role_constraints).read_text())
@@ -105,16 +99,19 @@ def main() -> int:
                 run("uv", "run", "--project", sdk_project, "--no-sync", "python",
                     scripts / "list_models.py", "--harness", harness, "--out", output / filename,
                     *(option for path in args.reuse for option in ("--reuse", path)))
-            print("== capture leaderboard with completed browser verification", flush=True)
-            options = ["--url", args.leaderboard_url] if args.leaderboard_url else []
+            print("== collect available public measurements", flush=True)
             helper("capture_leaderboard.py", "--out", output / "leaderboard.json",
-                   "--browser-evidence", args.browser_evidence, *options)
+                   *(arg for url in args.leaderboard_url or [] for arg in ("--url", url)),
+                   *(["--swebench-url", args.swebench_url] if args.swebench_url else []),
+                   *(["--guidance-url", args.guidance_url] if args.guidance_url else []),
+                   *(["--browser-evidence", args.browser_evidence] if args.browser_evidence else []))
             print("== measure working sets", flush=True)
             helper("measure_context.py", "--git-loopy", git_loopy, "--out", output / "working-sets.json")
         print("== score", flush=True)
         helper("score.py", "--run-dir", inputs, "--git-loopy", git_loopy, "--profiles", profiles,
                "--skills-root", skills_repo / "skills", "--main-model", args.main_model,
                "--out", output / "scorecard.md", "--headers-out", output / "skill-headers.json",
+               "--comparison-out", output / "comparison.json",
                *(["--report-only"] if preview else []))
         print("== synchronize skill headers and agents", flush=True)
         writer = (sys.executable, "-B", sync_script, "--skills-repo", skills_repo)

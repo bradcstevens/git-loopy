@@ -2,10 +2,17 @@
 
 ## Source plan
 
+Start with the models the authenticated readers actually list. Look up public
+boards without sending account data, then join results locally by exact ID
+and effort. These are examples, not a checklist. A missing site is a coverage
+note. A missing measurement is not evidence that a model is unavailable.
+
 | Source ID | Starting surface | Use and qualification |
 | --- | --- | --- |
 | `aa` | https://artificialanalysis.ai/ | Intelligence components, terminal execution, knowledge work, context reasoning, effort, latency, output tokens. Record estimated composites. |
 | `huggingface` | https://huggingface.co/spaces/ArtificialAnalysis/LLM-Performance-Leaderboard | Inspect whether it still embeds AA. A mirror is one evidence lineage, not independent corroboration. |
+| `swebench` | https://www.swebench.com/ | Compare checked Verified results with the same scaffold and effort; leave unknown efforts unranked. |
+| `github` | https://docs.github.com/en/copilot/reference/ai-models/model-comparison | Task guidance only. Not a measurement or evidence of account access. |
 | `arena` | https://arena.ai/leaderboard | Separate Agent, WebDev/Code, and Text; preserve configuration, intervals, sample counts, and preliminary/AutoEval labels. |
 | `benchlm` | https://benchlm.ai/ | Inspect task-specific evaluations and their originating reports. A composite or mirrored provider result is not a new independent experiment. |
 | `llm-stats` | https://llm-stats.com/leaderboards/llm-leaderboard | Separate its own preference data from aggregated benchmarks. Preserve scale, effort gaps, and snapshot changes. |
@@ -106,7 +113,7 @@ current time, not to make stale evidence pass.
 | --- | --- |
 | `schema_version` | `1` |
 | `inventory` | `observed_at` (timezone-qualified ISO), `source` (runtime/picker observation), `builtin_agents` (all discovered built-ins), `models` (map below) |
-| `sources` | Map including all five source IDs above; each has `url`, `accessed_at`, `status` (`ok`, `partial`, `blocked`), and `notes` including provenance/snapshot limitations |
+| `sources` | Map of the sources actually consulted; each has `url`, `accessed_at`, `status` (`ok`, `partial`, `blocked`), and `notes` including provenance/snapshot limitations |
 | `evidence` | Map of evidence ID to `model`, `source` (reporting surface ID), `kind` (`evaluation`, `summary`, `guidance`), `lineage` (canonical originating-experiment ID, or JSON `null` if unknown/not applicable), and `finding` (measurement or qualified primary-source finding); retain the additional measurement fields described above |
 | `coverage_gaps` | Map of selectable model IDs without evidence to a specific explanation |
 | `profiles` | Map of profile ID to `model`, `effort` (supported string, or JSON `null` when the model exposes no effort control), `context` (`default` or `long_context`), `evidence` (non-empty evidence-ID list), `rationale`, and `confidence` (`high`, `medium`, `low`) |
@@ -161,12 +168,12 @@ profile's `evidence` list supplies no corroboration.
 
 Before proceeding to application, establish all of these:
 
-1. Every source was attempted and every selectable model has evidence or a gap.
-2. At least two distinct usable evaluation lineages are actually cited across
-   the profiles' evidence lists. Mirrors and aggregators repeating an experiment
-   count once. Uncited findings, blocked sources, unknown origins, summaries and
-   guidance cannot add a lineage. This is a comparison-wide gate, not a
-   requirement for two experiments per candidate or two reporting websites.
+1. Every selectable model has evidence or a gap. Keep unmeasured choices
+   unranked; retain a current choice only if still supported and permitted.
+2. Cite an attributable evaluation. One usable experiment can support the
+   comparison. Report the limits of single-source results. Mirrors count
+   once; uncited findings, blocked sources, unknown origins, summaries and
+   guidance cannot add a lineage.
 3. Each role has a cited rationale and a supported triple; proposed changes
    satisfy active repository constraints, or are explicitly blocked.
 4. Context and effort choices are labeled as deployment judgments where no

@@ -1,12 +1,11 @@
-# Completed browser verification
+# Optional browser spot checks
 
-Read this guide only when a fresh leaderboard capture is needed or recorded
-verification fails. A valid recorded run needs no browser setup.
+Normal capture and refresh need no browser. Use this guide when checking a
+specific public result or diagnosing a changed leaderboard layout.
 
-Use the available browser tooling in its prepared environment. If unavailable,
-report the missing prerequisite and follow its setup guidance only with the
-user's authorization. Do not install dependencies, download a browser, change
-corporate package feeds, or substitute HTTP/HTML parsing for browser completion.
+Use existing browser tooling. If unavailable, omit the sample and report that
+no browser check ran. Do not install dependencies, download a browser, change
+corporate package feeds or relabel an HTTP response as browser evidence.
 
 1. Open the Artificial Analysis leaderboard in a browser. If starting at the
    [Hugging Face surface](https://huggingface.co/spaces/ArtificialAnalysis/LLM-Performance-Leaderboard),
@@ -14,8 +13,10 @@ corporate package feeds, or substitute HTTP/HTML parsing for browser completion.
 2. Wait for navigation and table rendering to finish. Inspect the visible table,
    including variant names and metric columns. Do not take observations from
    the embedded dataset, page source, templates or hidden elements.
-3. Record at least five distinct visible model rows, with every metric displayed
-   for those models. Record the final dataset page URL, observation time with
+3. Record the visible rows of interest. Use the actual metric columns in order:
+   index, cost per task (USD), minutes per task and first answer token (seconds).
+   Keep context and navigation cells after those columns. Do not insert hidden
+   throughput or first-token values. Record the final dataset page URL, observation time with
    timezone, and completion status. A failed navigation or unfinished render
    must not be labelled completed. Keep evidence private and non-sensitive.
 4. Save the observation as JSON outside the managed targets. `source` must be
@@ -31,20 +32,14 @@ This is a **synthetic fixture**, not current model evidence:
   "page": "https://example.test/leaderboard",
   "captured_at": "2026-12-15T12:00:00+00:00",
   "rows": [
-    {"name": "Model 0", "cells": ["40", "$0.50", "100", "5.00", "10.00"]},
-    {"name": "Model 1", "cells": ["41", "$0.50", "100", "5.00", "10.00"]},
-    {"name": "Model 2", "cells": ["42", "$0.50", "100", "5.00", "10.00"]},
-    {"name": "Model 3", "cells": ["43", "$0.50", "100", "5.00", "10.00"]},
-    {"name": "Model 4", "cells": ["44", "$0.50", "100", "5.00", "10.00"]}
+    {"name": "Model 0 (high)", "cells": ["40", "$0.50", "7.5", "28.98", "1M"]}
   ]
 }
 ```
 
-Use an exact full variant name when a short name is ambiguous. The verifier
-compares each row only with that model's measurements. It requires at least
-three available measurements per observed model and checks every captured
-measurement; a partly matching row cannot hide a conflict. Repeating one row
-five times does not meet the five-model threshold.
+Use a full variant name when a short name is ambiguous. Repeated rows count
+once. A conflicting sample excludes the corresponding variant; an ambiguous
+or unknown label is reported without borrowing another variant's measurements.
 
 Pass the evidence to `build.sh --browser-evidence <file> --output-dir <private-run>`
 with the required checkout and main-model arguments. Alternatively, capture only:
@@ -55,10 +50,7 @@ python3 "<skill-dir>/scripts/capture_leaderboard.py" \
   --browser-evidence "<completed-browser.json>" --out "<private-run>/leaderboard.json"
 ```
 
-The capture retains the original browser observations beside the dataset.
-Scoring recomputes the comparison on every recorded replay and rejects nonzero
-saved conflicts, incomplete evidence, changed counts, fewer than five distinct
-matches, unknown or ambiguous rows, and conflicting measurements. It never
-upgrades an HTML-only artifact into browser evidence. Failure leaves previous
-results untouched; deliberately repeat the browser observation instead of
-editing a failed status or success count.
+The capture records whether the check ran, matches, issues and exclusions.
+Replay recomputes the check and rejects edits to the recorded inputs or summary.
+There is no minimum sample size for new captures. Never edit old evidence to
+make it pass; collect a fresh snapshot instead.

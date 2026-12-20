@@ -5,7 +5,7 @@ import json
 import re
 import tomllib
 
-from validate_manifest import require, unique_object
+from validate_manifest import InvalidManifest, require, unique_object
 
 
 def json_tree(text):
@@ -13,7 +13,8 @@ def json_tree(text):
 
     def skip(index):
         while True:
-            index = re.compile(r"\s*").match(text, index).end()
+            while index < len(text) and text[index].isspace():
+                index += 1
             if text.startswith("//", index):
                 end = text.find("\n", index)
                 index = len(text) if end < 0 else end
@@ -138,7 +139,8 @@ def patch_toml(data, routes, context):
             line = lines[found]
             require(tomllib.loads(line).get(key) is not None, "unsupported multiline Config; edit explicitly")
             match = re.match(r"^([^=]+=)\s*(?:\"(?:\\.|[^\"\\])*\"|'[^']*'|\{.*\})(\s*(?:#.*)?)(?:\n)?$", line)
-            require(match is not None, "unsupported Config syntax; edit explicitly")
+            if match is None:
+                raise InvalidManifest("unsupported Config syntax; edit explicitly")
             lines[found] = match[1] + " " + encoded + match[2].rstrip("\r\n") + "\n"
         elif seen:
             lines.insert(end if end is not None else len(lines), f"{key} = {encoded}\n")
@@ -154,6 +156,7 @@ def patch_source(data, routes, context):
     lines = data.splitlines(keepends=True)
     changes = []
     seen = set()
+    tiers = {}
 
     def replace(node, value):
         start = sum(map(len, lines[:node.lineno - 1])) + node.col_offset
@@ -161,33 +164,48 @@ def patch_source(data, routes, context):
         changes.append((start, end, value.encode()))
 
     for node in ast.parse(text).body:
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         for target in targets:
             name = getattr(target, "id", None)
-            if name not in ("RECOMMENDED_ROUTING", "DEFAULT_CONTEXT_TIER"):
+            if name not in ("RECOMMENDED_ROUTING", "RECOMMENDED_CONTEXT_TIER", "DEFAULT_CONTEXT_TIER"):
                 continue
             require(name not in seen, "multiple source default assignments; inspect current contract")
             seen.add(name)
             value = node.value
             if name == "RECOMMENDED_ROUTING":
-                require(isinstance(value, ast.Call) and len(value.args) == 1
-                        and isinstance(value.args[0], ast.Dict),
-                        "recommended routing contract changed; inspect source before applying")
+                if not (isinstance(value, ast.Call) and len(value.args) == 1
+                        and isinstance(value.args[0], ast.Dict)):
+                    raise InvalidManifest("recommended routing contract changed; inspect source before applying")
                 value = value.args[0]
                 old = ast.literal_eval(value)
                 require(set(old) == set(routes), "source task taxonomy changed; research again")
                 for key, pair in zip(value.keys, value.values):
+                    if key is None or not isinstance(pair, ast.Tuple) or len(pair.elts) != 2:
+                        raise InvalidManifest("source routing pair contract changed; inspect current source")
                     role = ast.literal_eval(key)
-                    require(isinstance(pair, ast.Tuple) and len(pair.elts) == 2,
-                            "source routing pair contract changed; inspect current source")
                     for item, wanted in zip(pair.elts, routes[role].values()):
                         if ast.literal_eval(item) != wanted:
                             replace(item, json.dumps(wanted))
             else:
-                if ast.literal_eval(value) == context:
-                    continue
-                replace(value, json.dumps(context))
-    require(len(seen) == 2, "source defaults reader changed; inspect and research again")
+                if not isinstance(value, ast.Constant) or value.value not in ("default", "long_context"):
+                    raise InvalidManifest(f"unsupported {name} assignment; inspect the source tier contract")
+                tiers[name] = value
+    require("RECOMMENDED_ROUTING" in seen and "DEFAULT_CONTEXT_TIER" in tiers,
+            "source defaults reader changed; inspect and research again")
+    if "RECOMMENDED_CONTEXT_TIER" in tiers:
+        tier = tiers["RECOMMENDED_CONTEXT_TIER"]
+        if tier.value != context:
+            replace(tier, json.dumps(context))
+    elif tiers["DEFAULT_CONTEXT_TIER"].value != context:
+        # Older runners use DEFAULT_CONTEXT_TIER for unsupported-tier recovery, too.
+        base = tiers["DEFAULT_CONTEXT_TIER"]
+        end = sum(map(len, lines[:base.end_lineno]))
+        newline = b"\r\n" if lines[base.lineno - 1].endswith(b"\r\n") else b"\n"
+        prefix = b"" if data[:end].endswith(b"\n") else newline
+        assignment = f"RECOMMENDED_CONTEXT_TIER = {json.dumps(context)}".encode()
+        changes.append((end, end, prefix + assignment + newline))
     for start, end, replacement in sorted(changes, reverse=True):
         data = data[:start] + replacement + data[end:]
     ast.parse(data)

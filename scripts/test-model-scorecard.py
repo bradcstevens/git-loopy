@@ -779,6 +779,31 @@ class BuildCommand(unittest.TestCase):
         self.assertEqual(before, {p.relative_to(self.repo): p.read_bytes() for p in self.repo.rglob("*")
                                   if p.is_file() and ".git" not in p.parts})
 
+    def test_unmeasured_role_can_only_keep_an_allowed_supported_incumbent(self):
+        path = self.skill / "profiles.json"
+        profiles = json.loads(path.read_text())
+        profiles.update(roles={"git-loopy:planning": profiles["roles"]["git-loopy:planning"]}, sdlc=[])
+        path.write_text(json.dumps(profiles))
+        self.assertEqual(self.build().returncode, 0)
+        initial = self.plan.read_bytes()
+        path = self.recorded / "leaderboard.json"
+        board = json.loads(path.read_text())
+        for i, model in enumerate(board["models"]):
+            model["shortName"] = board["browser"]["rows"][i]["name"] = f"Unrelated {i}"
+        path.write_text(json.dumps(board))
+        kept = self.build()
+        self.assertEqual(kept.returncode, 0, kept.stderr)
+        self.assertEqual(self.plan.read_bytes(), initial)
+        self.assertIn("unscored", (self.recorded / "scorecard.md").read_text())
+        path = self.recorded / "role-constraints.json"
+        constraints = json.loads(path.read_text())
+        constraints["roles"]["git-loopy:planning"]["allowed"] = []
+        path.write_text(json.dumps(constraints))
+        blocked = self.build()
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("no qualifying candidate", blocked.stderr)
+        self.assertEqual(self.plan.read_bytes(), initial)
+
     def test_recorded_inventory_provenance_is_not_inferred_from_its_filename(self):
         path = self.recorded / "models-git-loopy.json"
         original = json.loads(path.read_text())
@@ -1460,19 +1485,18 @@ class Capture(unittest.TestCase):
         body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>" for cells in rows)
         return f"<table><thead><tr><th>Model</th></tr></thead><tbody>{body}</tbody></table>"
 
-    def test_standalone_capture_requires_completed_browser_and_five_distinct_matches(self):
+    def test_public_capture_uses_optional_browser_checks_and_isolates_conflicting_rows(self):
         models = [row(f"Model {i}", 40 + i) for i in range(6)]
         rows = [{"name": f"Model {i}", "cells": [str(40 + i), "$0.50", "100", "5.00", "10.00"]}
                 for i in range(5)]
         cases = {
-            "html-only": None,
-            "html-declaration": {"source": "html", "rows": rows},
-            "incomplete": {"status": "incomplete", "rows": rows},
-            "few": {"rows": rows[:4]},
-            "duplicates": {"rows": [rows[0]] * 5},
-            "conflict": {"rows": [*rows, {"name": "Model 5", "cells": ["0", "$0.50", "100"]}]},
-            "partial-conflict": {"rows": [{**rows[0], "cells": ["40", "$0.50", "100", "9.99", "10.00"]}, *rows[1:]]},
-            "verified": {"rows": rows},
+            "no-browser": (None, 0, []),
+            "html-declaration": ({"source": "html", "rows": rows}, 0, []),
+            "incomplete": ({"status": "incomplete", "rows": rows}, 0, []),
+            "few": ({"rows": rows[:4]}, 4, []),
+            "duplicates": ({"rows": [rows[0]] * 5}, 1, []),
+            "conflict": ({"rows": [*rows, {"name": "Model 5", "cells": ["0", "$0.50", "100"]}]}, 5, ["Model 5"]),
+            "verified": ({"rows": rows}, 5, []),
         }
         with tempfile.TemporaryDirectory(dir=REPO) as directory:
             root = Path(directory)
@@ -1480,7 +1504,7 @@ class Capture(unittest.TestCase):
             source = root / "fixture.html"
             evidence_path = root / "browser.json"
             source.write_text(self.table(*[(entry["name"], *entry["cells"]) for entry in rows]) + self.page(models))
-            for case, evidence in cases.items():
+            for case, (evidence, matches, excluded) in cases.items():
                 with self.subTest(case=case):
                     output = root / f"{case}.json"
                     output.write_text("previous verified results\n")
@@ -1495,23 +1519,20 @@ class Capture(unittest.TestCase):
                         command,
                         capture_output=True, text=True, timeout=10,
                     )
-                    if case == "verified":
-                        self.assertEqual(result.returncode, 0, result.stderr)
-                        data = json.loads(output.read_text())
-                        self.assertEqual(data["verification"]["rows_matched"], 5)
-                        self.assertEqual(data["models"], models)
-                        self.assertEqual(data["browser"]["rows"], rows)
-                    else:
-                        self.assertNotEqual(result.returncode, 0)
-                        self.assertIn("capture not verified", result.stderr)
-                        self.assertEqual(output.read_text(), "previous verified results\n")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    data = json.loads(output.read_text())
+                    self.assertEqual(data["verification"]["rows_matched"], matches)
+                    self.assertEqual(data["verification"]["excluded_models"], excluded)
+                    self.assertEqual(data["models"], models)
+                    if not matches:
+                        self.assertNotEqual(data["verification"]["status"], "completed")
 
     def test_parse_models_decodes_flight_payload(self):
         models = capture.parse_models(self.page())
         self.assertEqual(models[0]["shortName"], "Model A (high)")
         self.assertIsNone(models[0]["x"])
 
-    def test_browser_capture_checks_current_metric_names_and_preserves_conflicting_results(self):
+    def test_browser_conflicts_exclude_the_variant_and_never_claim_a_match(self):
         models = [
             {"shortName": f"Model {i}", "intelligenceIndex": 40 + i,
              "intelligenceIndexCostPerTask": 0.5, "outputSpeed": 100,
@@ -1533,12 +1554,44 @@ class Capture(unittest.TestCase):
                        "--url", source.as_uri(), "--browser-evidence", str(evidence), "--out", str(output)]
             verified = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(verified.returncode, 0, verified.stderr)
-            previous = output.read_bytes()
             browser["rows"][0]["cells"][2] = "99"
             evidence.write_text(json.dumps(browser))
             conflict = subprocess.run(command, capture_output=True, text=True)
-            self.assertNotEqual(conflict.returncode, 0)
-            self.assertEqual(output.read_bytes(), previous)
+            self.assertEqual(conflict.returncode, 0, conflict.stderr)
+            check = json.loads(output.read_text())["verification"]
+            self.assertEqual(check["excluded_models"], ["Model 0"])
+            self.assertEqual((check["rows_matched"], check["conflicts"]), (4, 1))
+
+    def test_capture_checks_the_rendered_time_columns_not_hidden_speed_or_first_token(self):
+        models = [
+            {"shortName": f"Model {i}", "intelligenceIndex": 36.45, "intelligenceIndexCostPerTask": 1.93,
+             "intelligenceIndexTimePerTask": 449.35, "timeToFirstAnswerToken": 28.9776,
+             "outputSpeed": 138.1, "timeToFirstToken": 1.13}
+            for i in range(6)
+        ]
+        with tempfile.TemporaryDirectory(dir=REPO) as directory:
+            root = Path(directory)
+            page, browser, output = root / "page.html", root / "browser.json", root / "leaderboard.json"
+            page.write_text(self.page(models))
+            browser.write_text(json.dumps({
+                "source": "browser", "status": "completed", "page": page.as_uri(),
+                "captured_at": datetime.now(timezone.utc).isoformat(),
+                "rows": [{"name": f"Model {i}", "cells": ["36", "$1.93", "7.5", "28.98", "1M", "Model\nProviders"]}
+                         for i in range(6)],
+            }))
+            result = subprocess.run([sys.executable, "-I", "-S", str(SKILL / "scripts/capture_leaderboard.py"),
+                                     "--url", page.as_uri(), "--browser-evidence", str(browser), "--out", str(output)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(output.read_text())["verification"]["rows_matched"], 6)
+            observation = json.loads(browser.read_text())
+            observation["rows"][0]["cells"] = ["36", "$1.93", "7.5", "138", "28.98", "1.13", "1M"]
+            browser.write_text(json.dumps(observation))
+            result = subprocess.run([sys.executable, "-I", "-S", str(SKILL / "scripts/capture_leaderboard.py"),
+                                     "--url", page.as_uri(), "--browser-evidence", str(browser), "--out", str(output)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(output.read_text())["verification"]["rows_matched"], 6)
 
     def test_dollar_numbers_become_floats(self):
         self.assertEqual(capture._clean("$5.98"), 5.98)

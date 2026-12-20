@@ -12,6 +12,7 @@ each skill's header and matching agent.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -40,6 +41,7 @@ _PREFIX_VENDORS = {"claude": "Anthropic", "gpt": "OpenAI", "gemini": "Google", "
 BENCHMARKS = (
     "terminalBench40", "terminalbenchHard", "scicode", "lcr", "hle", "gpqa", "critpt",
     "gdpvalNormalized", "ifbench", "omniscienceNonHallucination", "tau2", "mmmuPro",
+    "terminalBench41", "critptHard", "hleDiamond", "sweBenchVerified",
 )
 # The dataset's current benchmark keys, inside each row's ``scores`` map; older captures
 # carried them as flat camelCase fields, which still take precedence.
@@ -56,6 +58,10 @@ _SCORE_KEYS = {
     "omniscienceNonHallucination": "omniscience-non-hallucination",
     "tau2": "tau2-bench",
     "mmmuPro": "mmmu-pro",
+    "terminalBench41": "terminalbench-4-1",
+    "critptHard": "critpt-v2-hard",
+    "hleDiamond": "hle-diamond",
+    "sweBenchVerified": "swe-bench-verified",
 }
 END_TO_END_TOKENS = 500
 MIN_SAMPLES = 5
@@ -90,6 +96,10 @@ def copilot_id(base: str) -> str:
     return base.lower().replace(" ", "-")
 
 
+def number(value):
+    return value if type(value) in (int, float) and math.isfinite(value) else None
+
+
 def _spread(row: dict) -> float | None:
     logs = []
     for low, high in (
@@ -104,14 +114,67 @@ def _spread(row: dict) -> float | None:
 def _metric(row: dict, *keys: str) -> float | None:
     """The first present, non-zero value among ``keys``: the dataset renames fields across captures."""
     for key in keys:
-        if row.get(key):
+        if number(row.get(key)) is not None and row[key] > 0:
             return row[key]
     return None
 
 
 def _benchmark(row: dict, name: str) -> float | None:
     value = row.get(name)
-    return (row.get("scores") or {}).get(_SCORE_KEYS[name]) if value is None else value
+    scores = row.get("scores")
+    if value is None and isinstance(scores, dict):
+        value = scores.get(_SCORE_KEYS[name])
+    return number(value)
+
+
+def correlate(leaderboard, listings, verification):
+    """Join public results locally. Only the two authenticated inventories can introduce IDs."""
+    models: dict[str, dict] = {}
+    for harness, listing in listings.items():
+        for model in listing["models"]:
+            if model["selectable"]:
+                entry = models.setdefault(model["id"], {"harnesses": {}, "results": []})
+                entry["harnesses"][harness] = {key: model[key] for key in ("efforts", "tier_prompt_caps")}
+
+    swe: dict[tuple[str, str], dict] = {}
+    for result in leaderboard.get("supplemental", []):
+        model_id = copilot_id(result["variant"])
+        if model_id not in models:
+            continue
+        entry = models[model_id]
+        entry["results"].append(result)
+        if result["source"] == "swebench" and result.get("effort") in EFFORTS:
+            key = model_id, result["effort"]
+            if key not in swe or (result.get("date") or "") > (swe[key].get("date") or ""):
+                swe[key] = result
+
+    rows = []
+    for row in leaderboard["models"]:
+        variant = parse_variant(row.get("shortName") or "")
+        if not variant:
+            continue
+        model_id, effort = copilot_id(variant[0]), variant[1]
+        if model_id not in models:
+            continue
+        entry = models[model_id]
+        label = row.get("name") or row["shortName"]
+        if label in verification["excluded_models"]:
+            entry["gap"] = "Browser conflict; excluded the affected measurement."
+            continue
+        if not row.get("deprecated"):
+            entry["results"].append({
+                "source": "aa", "variant": label, "effort": effort,
+                "metric": "Artificial Analysis Intelligence Index", "unit": "index",
+                "value": number(row.get("intelligenceIndex")), "estimated": bool(row.get("intelligenceIndexIsEstimated")),
+                "metrics": {k: v for k, v in row.items() if type(v) in (float, int) or k == "scores"},
+            })
+        if effort is not None and (model_id, effort) in swe:
+            row = {**row, "sweBenchVerified": swe[model_id, effort]["value"]}
+        rows.append(row)
+    for entry in models.values():
+        if not entry["results"]:
+            entry.setdefault("gap", "No matching current public measurements.")
+    return models, rows
 
 
 def build_candidates(rows: list[dict], listing: dict) -> list[dict]:
@@ -119,7 +182,7 @@ def build_candidates(rows: list[dict], listing: dict) -> list[dict]:
     models = {model["id"]: model for model in listing["models"] if model["selectable"]}
     chosen: dict[tuple[str, str | None], dict] = {}
     for row in rows:
-        if row.get("deprecated") or row.get("intelligenceIndex") is None:
+        if row.get("deprecated") or number(row.get("intelligenceIndex")) is None:
             continue
         parsed = parse_variant(row.get("shortName") or "")
         if not parsed:
@@ -132,7 +195,7 @@ def build_candidates(rows: list[dict], listing: dict) -> list[dict]:
             continue
         if not model["efforts"] and effort is not None:
             continue
-        cost, out_price = row.get("intelligenceIndexCostPerTask"), row.get("price1mOutputTokens")
+        cost, out_price = number(row.get("intelligenceIndexCostPerTask")), number(row.get("price1mOutputTokens"))
         first_answer = _metric(
             row, "medianTimeToFirstAnswerTokenSeconds", "timeToFirstAnswerToken",
             "medianTimeToFirstTokenSeconds", "timeToFirstToken",
@@ -346,8 +409,29 @@ def validate_constraints(constraints: dict, profiles: dict, *, before_inventory=
             raise ValueError(f"{role_id}: allowed must contain exact model/effort/context triples")
 
 
+def unscored(current, listing, pool, role, blocked, allowed, working_set, ratio):
+    """Missing measurements can preserve a choice, never rescue one known to be below the floor."""
+    if not current:
+        return None
+    name, effort = current["model"], current.get("effort")
+    if any(c["id"] == name and c["effort"] == effort for c in pool):
+        return None
+    model = next((m for m in listing["models"] if m["selectable"] and m["id"] == name), None)
+    if not model or effort not in (model["efforts"] or [None]) or effort in role.get("exclude_efforts", []):
+        return None
+    vendor = next((m.get("vendor") for m in listing["raw_models"] if m["id"] == name), None)
+    vendor = vendor or vendor_of(name, [pool])
+    if blocked and (not vendor or vendor.casefold() == blocked.casefold()):
+        return None
+    context = context_choice(role, model, working_set, ratio)
+    if allowed is not None and {"model": name, "effort": effort, "context": context["tier"]} not in allowed:
+        return None
+    return {**model, "effort": effort, "vendor": vendor, "ii": None, "ii_estimated": False,
+            "in_band": False, "score": None, "limitations": ["no comparable public measurement"]}
+
+
 def recommend(profiles: dict, pools: dict[str, list[dict]], working_sets: dict, main_model: str | None,
-              incumbents: dict | None = None, constraints: dict | None = None) -> dict:
+              incumbents: dict | None = None, constraints: dict | None = None, listings: dict | None = None) -> dict:
     if profiles.get("quality_requirement") != "band_floor":
         raise SystemExit("profiles.json quality_requirement must use the existing role band_floor")
     fields = [field["id"] for field in profiles["fields"]]
@@ -374,6 +458,8 @@ def recommend(profiles: dict, pools: dict[str, list[dict]], working_sets: dict, 
                 main_vendor if dependency == "main"
                 else picks[dependency]["pick"]["vendor"] if dependency else None
             )
+            if dependency and not blocked:
+                raise SystemExit(f"{role_id}: cannot establish {dependency}'s vendor for independent review")
             allowed = constraints["roles"][role_id]["allowed"] if constraints else None
             eligible = [
                 candidate for candidate in pools[role["harness"]]
@@ -386,16 +472,23 @@ def recommend(profiles: dict, pools: dict[str, list[dict]], working_sets: dict, 
                                         )["tier"]} in allowed)
             ]
             ranked = rank(role, eligible, build_scales(eligible), fields, blocked)
-            if not ranked:
+            incumbent = (incumbents or {}).get(role_id)
+            pick: dict | None
+            if ranked:
+                pick, reason = choose(ranked, incumbent)
+            else:
+                pick = unscored(incumbent, listings[role["harness"]], pools[role["harness"]], role, blocked,
+                                allowed, working_sets.get("roles", {}).get(role_id), ratio) if listings else None
+                reason = "retained supported incumbent, unscored: no comparable public measurement"
+            if not pick:
                 raise SystemExit(f"{role_id}: no qualifying candidate after harness, role, effort, "
                                  "diversity and minimum quality constraints; refresh evidence or review policy")
-            pick, reason = choose(ranked, (incumbents or {}).get(role_id))
             alternatives = [c for c in ranked if c is not pick]
             picks[role_id] = {
                 "pick": pick,
                 "runner_up": alternatives[0] if alternatives else None,
                 "top": [pick, *alternatives[:2]],
-                "eligible": ranked,
+                "eligible": ranked or [pick],
                 "reason": reason,
                 "blocked_vendor": blocked,
                 "context": context_choice(role, pick, working_sets.get("roles", {}).get(role_id), ratio),
@@ -412,7 +505,7 @@ def recommend(profiles: dict, pools: dict[str, list[dict]], working_sets: dict, 
 
 
 def recommend_skills(profiles: dict, picks: dict, working_sets: dict, listing: dict,
-                     incumbents: dict | None = None) -> dict:
+                     incumbents: dict | None = None, *, listings=None, pools=None, constraints=None) -> dict:
     """Each skill's header: its role's pick, with context fitted to the skill's own runs, else its role's.
 
     A skill runs in a Copilot CLI session, which chooses its own context tier, so every skill takes
@@ -429,10 +522,19 @@ def recommend_skills(profiles: dict, picks: dict, working_sets: dict, listing: d
         common = [c for c in result["eligible"] if c["id"] in models and (
             c["effort"] in models[c["id"]]["efforts"]
             if models[c["id"]]["efforts"] else c["effort"] is None)]
+        incumbent = (incumbents or {}).get(name)
+        if listings and (not common or result["pick"]["ii"] is None):
+            role = profiles["roles"][role_id]
+            held = unscored(incumbent, listings[role["harness"]], pools[role["harness"]], role,
+                            result["blocked_vendor"], constraints["roles"][role_id]["allowed"],
+                            working_sets.get("roles", {}).get(role_id), ratio)
+            common = [held] if held and held["id"] in models and held["effort"] in (
+                models[held["id"]]["efforts"] or [None]) else []
         if not common:
             raise SystemExit(f"skill {name}: no qualifying candidate common to {role_id} and copilot")
-        incumbent = (incumbents or {}).get(name)
-        if incumbent:
+        if common[0]["ii"] is None:
+            pick, reason = common[0], "retained supported skill incumbent, unscored"
+        elif incumbent:
             pick, reason = choose(common, incumbent)
         else:
             pick = result["pick"] if result["pick"] in common else common[0]
@@ -578,10 +680,10 @@ def _row(role_id: str, result: dict, now: dict) -> str:
         flags.append("outside band")
     if pick["ii_estimated"]:
         flags.append("II estimated")
-    ii = f"{pick['ii']:.1f}" + (f" ({', '.join(flags)})" if flags else "")
+    ii = "unscored" if pick["ii"] is None else f"{pick['ii']:.1f}" + (f" ({', '.join(flags)})" if flags else "")
     return (
         f"| {role_id.split(':', 1)[1]} | `{pick['id']}` | {pick['effort'] or 'n/a'} | "
-        f"{_k(context['cap'])} {context['tier']} | {pick['score']} | {ii} | "
+        f"{_k(context['cap'])} {context['tier']} | {pick['score'] or 'unscored'} | {ii} | "
         f"{_pair(result['runner_up'])} | {now.get(role_id, '—')} |"
     )
 
@@ -596,11 +698,11 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
         pick = result["pick"]
         sdlc_rows.append(
             f"| {entry['task']} | {entry['what']} | {entry['role']} | `{pick['id']}` | "
-            f"{pick['effort'] or 'n/a'} | {_k(result['context']['cap'])} {result['context']['tier']} | {pick['score']} |"
+            f"{pick['effort'] or 'n/a'} | {_k(result['context']['cap'])} {result['context']['tier']} | {pick['score'] or 'unscored'} |"
         )
     skill_rows = [
         f"| {name} | {entry['role']} | `{entry['model']}` | {entry['effort']} | {entry['context']} {entry['tier']} | "
-        f"{entry['score']} | {_k(entry['need'])} ({entry['need_source']}) | {(skill_now or {}).get(name, '—')} |"
+        f"{entry['score'] or 'unscored'} | {_k(entry['need'])} ({entry['need_source']}) | {(skill_now or {}).get(name, '—')} |"
         for name, entry in sorted((skills or {}).items())
     ]
     evidence_rows = []
@@ -608,6 +710,7 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
         result = picks[role_id]
         context = result["context"]
         top = "; ".join(
+            f"`{c['id']}` unscored" if c["ii"] is None else
             f"`{c['id']}` {c['effort'] or 'n/a'} {c['score']} "
             f"(evidence bounds {c['bounds'][0]:.1f}–{c['bounds'][1]:.1f}; "
             f"{'outside band; ' if not c['in_band'] else ''}"
@@ -615,7 +718,7 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
         blocked = f"; excludes {result['blocked_vendor']}" if result["blocked_vendor"] else ""
         priorities = ", ".join(f"{field} {weight:.1%}" for field, weight in
                                zip(role["priorities"], roc_weights(len(role["priorities"]))))
-        conditions = {json.dumps(c["conditions"], sort_keys=True) for c in result["eligible"]}
+        conditions = {json.dumps(c.get("conditions"), sort_keys=True) for c in result["eligible"]}
         comparison = (" recorded measurement conditions differ; comparisons are provisional."
                       if len(conditions) > 1 else "")
         evidence_rows.append(
@@ -638,8 +741,9 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
         "# Model scorecard",
         "",
         f"Generated {meta['generated']} by `/model-scorecard`; regenerate rather than edit.",
-        f"Leaderboard: {meta['page']}, captured {meta['captured']}: {meta['current_models']} current models; "
-        f"completed browser verification; {meta['rows_matched']} distinct visible rows matched the dataset with 0 conflicts.",
+        f"Leaderboard: {meta['page']}, captured {meta['captured']}: {meta['current_models']} current models. "
+        f"Browser spot check: {meta.get('browser_status', 'completed')}; {meta['rows_matched']} matched, "
+        f"{meta.get('conflicts', 0)} conflicts.",
         f"Harnesses: installed `copilot` {meta['copilot_version']} (subagents) and git-loopy's SDK CLI "
         f"{meta['sdk_version']} (task types). Compaction triggers at {meta['ratio']} of the window.",
         f"Working-set observation: {meta.get('working_set_captured_at') or 'undated recorded input'}; "
@@ -716,14 +820,15 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
         "contributions over 0–1; these are sensitivity bounds, not measured success rates or statistical "
         "confidence intervals. Equal rounded fit, overlapping bounds or differing recorded measurement "
         "conditions retain a qualifying incumbent. An ineligible incumbent is never retained.",
-        "- A scorecard is single-source comparison input, not an application-ready multi-lineage routing decision.",
+        "- A scorecard compares public results. Runtime choices still require compatible live settings.",
+        *meta.get("source_notes", []),
         "",
         "## Coverage gaps",
         "",
         *(f"- {role}: {reason}." for role, result in picks.items()
           for reason in result.get("excluded", [])),
         f"- Retired on the leaderboard, so unscored: {', '.join(gaps['retired']) or 'none'}.",
-        f"- Not on the leaderboard: {', '.join(gaps['absent']) or 'none'}.",
+        f"- No comparable result at a supported effort: {', '.join(gaps['absent']) or 'none'}.",
         "",
         "## Unmet prompt demand",
         "",
@@ -775,6 +880,7 @@ def main() -> int:
         help="directory of skills whose SKILL.md headers the Skills table's Now column reads",
     )
     parser.add_argument("--headers-out", type=Path, help="candidate picks; defaults to proposed-skill-headers.json beside --out")
+    parser.add_argument("--comparison-out", type=Path, help="private per-model evidence and ranked role choices")
     parser.add_argument("--report-only", action="store_true", help="label all catalog proposals as unapplied")
     args = parser.parse_args()
     PROJECTION_PATH = args.skills_root / "model-scorecard/scripts/sync_skill_headers.py"
@@ -786,12 +892,13 @@ def main() -> int:
     if args.git_loopy:
         managed.append(args.git_loopy.resolve())
     protected = {args.settings.expanduser().resolve(), Path("~/.config/git-loopy/config.toml").expanduser().resolve()}
-    for output in (args.out, headers_out):
+    outputs = [args.out, headers_out] + ([args.comparison_out] if args.comparison_out else [])
+    for output in outputs:
         if (output.is_symlink() or output.resolve() in protected
                 or any(output.resolve().is_relative_to(target) for target in managed)):
             parser.error("scorecard and proposed sizing outputs must stay outside managed targets")
-    if args.out.resolve() == headers_out.resolve():
-        parser.error("scorecard and proposed sizing need distinct output paths")
+    if len({path.resolve() for path in outputs}) != len(outputs):
+        parser.error("scorecard, comparison and proposed sizing need distinct output paths")
 
     load = lambda name: json.loads((args.run_dir / name).read_text())
     profiles, leaderboard = json.loads(args.profiles.read_text()), load("leaderboard.json")
@@ -830,7 +937,15 @@ def main() -> int:
         print(f"role constraints not verified: {error}; record current role-constraints.json "
               "from runtime access and escalation rules", file=sys.stderr)
         return 2
-    pools = {harness: build_candidates(leaderboard["models"], listing) for harness, listing in listings.items()}
+    models, rows = correlate(leaderboard, listings, verification)
+    pools = {harness: build_candidates(rows, listing) for harness, listing in listings.items()}
+    ranked_ids = {candidate["id"] for pool in pools.values() for candidate in pool}
+    for name, entry in models.items():
+        if name not in ranked_ids:
+            entry.setdefault("gap", "No comparable index for a supported effort; public guidance is not a score.")
+    sources = leaderboard.get("sources") or {"aa": {
+        "url": leaderboard["page"], "accessed_at": leaderboard["captured_at"], "snapshot_date": None,
+        "status": "ok", "notes": "Recorded Artificial Analysis comparison."}}
     _, now, now_sources = current_settings(args.settings, args.git_loopy)
     main_model = args.main_model
     saved = json.loads(active.read_text()).get("skills", {}) if active.is_file() else {}
@@ -843,16 +958,17 @@ def main() -> int:
             incumbents[role_id] = {"model": model, "effort": effort}
         if role_id in now:
             values = now[role_id].split()
-            incumbents[role_id] = {"model": values[0], "effort": values[1] if len(values) > 1 else None}
-    picks = recommend(profiles, pools, working_sets, main_model, incumbents, constraints)
-    skills = recommend_skills(profiles, picks, working_sets, listings["copilot-cli"], saved)
+            incumbents[role_id] = {"model": values[0], "effort": values[1] if len(values) > 1 and values[1] in EFFORTS else None}
+    picks = recommend(profiles, pools, working_sets, main_model, incumbents, constraints, listings)
+    skills = recommend_skills(profiles, picks, working_sets, listings["copilot-cli"], saved,
+                              listings=listings, pools=pools, constraints=constraints)
 
     for role_id, result in picks.items():
         pick, context = result["pick"], result["context"]
         listing = next(m for m in listings[profiles["roles"][role_id]["harness"]]["models"] if m["id"] == pick["id"])
         assert pick["effort"] is None or pick["effort"] in listing["efforts"], role_id
         assert context["tier"] == "default" or listing["long_cap"], role_id
-        assert 1 <= pick["score"] <= 100, role_id
+        assert pick["score"] is None or 1 <= pick["score"] <= 100, role_id
 
     meta = {
         "generated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
@@ -860,10 +976,13 @@ def main() -> int:
         "captured": leaderboard["captured_at"],
         "current_models": sum(not row.get("deprecated") for row in leaderboard["models"]),
         "rows_matched": verification["rows_matched"],
+        "browser_status": verification["status"],
+        "conflicts": verification["conflicts"],
+        "source_notes": [f"- {key}: {value['status']}. {value['notes']}" for key, value in sources.items()],
         "copilot_version": listings["copilot-cli"]["cli_version"],
         "sdk_version": listings["git-loopy"]["cli_version"],
         "ratio": (working_sets.get("compaction") or {}).get("ratio") or DEFAULT_COMPACTION_RATIO,
-        "gaps": coverage(list(listings.values()), list(pools.values()), leaderboard["models"]),
+        "gaps": coverage(list(listings.values()), list(pools.values()), rows),
         "now_sources": {key: value.replace(str(Path.home()), "~") for key, value in now_sources.items()},
         "main_model": main_model,
         "skills_root": str(args.skills_root).replace(str(Path.home()), "~"),
@@ -881,8 +1000,24 @@ def main() -> int:
     headers_out.write_text(
         json.dumps(headers_document(skills, listings["copilot-cli"], meta), indent=2) + "\n", encoding="utf-8"
     )
+    if args.comparison_out:
+        roles = {}
+        for role_id, result in picks.items():
+            ordered = [result["pick"], *(c for c in result["eligible"] if c is not result["pick"])]
+            roles[role_id] = {
+                "context": result["context"], "reason": result["reason"],
+                "candidates": [{k: c[k] for k in ("id", "effort", "vendor", "score", "ii", "limitations")}
+                               for c in ordered],
+            }
+        inputs = {name: hashlib.sha256((args.run_dir / name).read_bytes()).hexdigest() for name in (
+            "leaderboard.json", "role-constraints.json", "models-copilot.json", "models-git-loopy.json",
+            "working-sets.json")}
+        comparison = {"schema_version": 1, "inputs": inputs, "sources": sources, "models": models, "roles": roles,
+                      "browser": verification, "main_model": main_model, "compaction_ratio": meta["ratio"]}
+        args.comparison_out.parent.mkdir(parents=True, exist_ok=True)
+        args.comparison_out.write_text(json.dumps(comparison, indent=2, allow_nan=False) + "\n")
     summary = {
-        role_id: f"{r['pick']['id']} {r['pick']['effort'] or 'n/a'} {_k(r['context']['cap'])} {r['context']['tier']} score {r['pick']['score']}"
+        role_id: f"{r['pick']['id']} {r['pick']['effort'] or 'n/a'} {_k(r['context']['cap'])} {r['context']['tier']} score {r['pick']['score'] or 'unscored'}"
         for role_id, r in picks.items()
     }
     print(json.dumps(summary, indent=1))

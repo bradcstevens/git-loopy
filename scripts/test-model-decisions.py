@@ -87,7 +87,7 @@ class ManifestTests(unittest.TestCase):
         before = copy.deepcopy(self.data)
         self.assertEqual(
             guard.validate(self.data, NOW),
-            {"status": "valid", "profiles": 1, "copilot_builtins": 7,
+            {"status": "valid", "profiles": 1, "copilot_builtins": 7, "cited_evaluations": 2,
              "git_loopy_task_types": 7},
         )
         self.assertEqual(before, self.data)
@@ -192,9 +192,9 @@ class ManifestTests(unittest.TestCase):
             entry["model"] = "other"
         self.reject("evidence for its exact model")
 
-    def test_all_source_attempts_required(self):
+    def test_unneeded_sites_can_be_omitted(self):
         del self.data["sources"]["huggingface"]
-        self.reject("all five")
+        self.assertEqual(guard.validate(self.data, NOW)["status"], "valid")
 
     def test_blocked_source_is_recorded_but_not_evidence(self):
         self.data["sources"]["arena"]["status"] = "blocked"
@@ -247,15 +247,13 @@ class ManifestTests(unittest.TestCase):
             )
             return result
 
-    def test_cli_rejects_one_usable_evaluation(self):
+    def test_cli_accepts_one_usable_evaluation_without_a_site_quota(self):
         del self.data["evidence"]["repair"]
         self.data["profiles"]["shared"]["evidence"] = ["terminal"]
-        for source, info in self.data["sources"].items():
-            if source != "aa":
-                info["status"] = "blocked"
+        self.data["sources"] = {"aa": self.data["sources"]["aa"]}
         result = self.run_decision()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("two distinct usable evaluation lineages", result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["cited_evaluations"], 1)
 
     def test_cli_requires_explicit_evidence_provenance(self):
         for field, value, message in (
@@ -276,7 +274,7 @@ class ManifestTests(unittest.TestCase):
                 self.assertIn(message, result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
 
-    def test_cli_rejects_apparent_corroboration(self):
+    def test_cli_does_not_count_mirrors_or_uncited_summaries_as_corroboration(self):
         for case in ("mirror", "aggregation", "uncited", "scorecard", "guidance", "unknown-origin"):
             with self.subTest(case=case):
                 self.data = manifest()
@@ -293,8 +291,8 @@ class ManifestTests(unittest.TestCase):
                 else:
                     repair["lineage"] = None
                 result = self.run_decision()
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("two distinct usable evaluation lineages", result.stderr)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["cited_evaluations"], 1)
 
     def test_cli_counts_cited_experiments_not_websites_or_experiments_per_candidate(self):
         for case in ("one-surface", "comparison-candidate", "separate-profiles"):

@@ -1,5 +1,24 @@
 # Recorded research input and saved decision
 
+## Using a refresh comparison
+
+`research.py research-only --from-refresh <prepared-run>` consumes the private
+`scorecard/comparison.json`, original inputs and runtime baseline. Its `--input`
+is `{"runtime": {...}}` using the current contract below. Add `actors` only to
+supply current identities in place of those in `role-constraints.json`.
+For this route, `family` is the vendor. The main actor must match the preview.
+
+This command binds every discovered built-in and all seven task types to a
+runtime-only decision. It intersects ranked model, effort and tier choices
+for shared work, reserves compaction headroom, and selects a single supported
+git-loopy tier under the inspected Static recipe. It derives evidence, gaps,
+role bindings and rationales; do not transcribe the comparison into another
+manifest. A changed route needs an evaluation of the chosen variant. A
+retained unscored choice must match every bound role's current triple.
+Use the full input for explicit blind review or a separately researched plan.
+
+## Full research input
+
 `scripts/research.py research-only` accepts one UTF-8 JSON object. Use
 `schema_version: 1` from the bundled evidence manifest and `routing_version: 1`.
 Keep its `sources`, `evidence`, `coverage_gaps`, `profiles`, `copilot`,

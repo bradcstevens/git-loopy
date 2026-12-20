@@ -784,6 +784,107 @@ os.replace = interrupt
         self.assertEqual(self.snapshot(), before)
         self.assertIn('model = "gpt-6-astra"', override.read_text())
 
+    def test_project_is_source_previews_its_proposed_recipe_before_any_write(self):
+        f = self.fixture
+        recipe = f.source / "git-loopy/config.toml"
+        recipe.write_bytes(self.global_.read_bytes())
+        f.data["runtime"]["source_files"]["git-loopy/config.toml"] = hashlib.sha256(recipe.read_bytes()).hexdigest()
+        f.run = self.run = self.root / "private/source-project"
+        self.assertEqual(f.research().returncode, 0)
+        before = self.snapshot()
+        result = self.apply("--project", str(f.source))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.snapshot(), before)
+        preview = json.loads(result.stdout)["effective"]
+        self.assertEqual(preview["sessions"], preview["recipe"])
+        self.assertEqual(preview["sessions"]["implementation"]["effort"], "high")
+        applied = self.apply("--project", str(f.source), "--write")
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertEqual(json.loads(applied.stdout)["effective"]["sessions"], preview["sessions"])
+
+    def test_refresh_comparison_drives_shared_runtime_routes_and_skill_projection(self):
+        f = self.fixture
+        self.recipe_layout(split=False)
+        f.installed_roles(set(f.data["copilot"]) - {"task", "new-shipped-agent"})
+        card = examples.inventory.BuildCommand()
+        card.setUp()
+        self.addCleanup(card.doCleanups)
+        prepared = self.root / "private/prepared"
+        prepared.mkdir()
+        for label, filename in (("copilot-cli", "models-copilot"), ("sdk", "models-git-loopy")):
+            data = json.dumps(f.data["observations"][label])
+            (prepared / f"{label}.json").write_text(data)
+            (card.recorded / f"{filename}.json").write_text(data)
+        now = f.data["runtime"]["observed_at"]
+        board = json.loads((card.recorded / "leaderboard.json").read_text())
+        board["captured_at"] = now
+        for i, (model, vendor) in enumerate((("GPT-6.1 Sol", "OpenAI"), ("Claude Opus 5.5", "Anthropic"))):
+            name = model + " (high)"
+            board["models"][i].update(shortName=name, modelCreatorName=vendor)
+            board["browser"]["rows"][i]["name"] = name
+        (card.recorded / "leaderboard.json").write_text(json.dumps(board))
+        actors = {key: {"model": model, "family": vendor, "observed_at": now, "source": "Recorded current actor"}
+                  for key, model, vendor in (("parent", "claude-opus-5.5", "Anthropic"),
+                                             ("implementer", "gpt-6.1-sol", "OpenAI"))}
+        constraints = {"schema_version": 1, "source": "Recorded role access", "captured_at": now,
+                       "actors": actors, "roles": {}}
+        current = {"copilot": {}, "sessions": {}, "observed_at": now}
+        for role, spec in f.data["constraints"].items():
+            entry = {**spec, "allowed": [*spec["allowed"], {**spec["allowed"][0], "context": "long_context"}]}
+            constraints["roles"][role.replace("git_loopy:", "git-loopy:")] = entry
+            namespace, key = role.split(":")
+            current["copilot" if namespace == "copilot" else "sessions"][key] = f.data["current"][role]
+        (card.recorded / "role-constraints.json").write_text(json.dumps(constraints))
+        (prepared / "runtime-before.json").write_text(json.dumps(current))
+        result = card.build(main_model=actors["parent"]["model"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("model: gpt-6.1-sol", card.plan.read_text())
+        self.assertIn("model: gpt-6.1-sol", (card.repo / ".github/agents/plan.agent.md").read_text())
+        shutil.copytree(card.recorded, prepared / "scorecard")
+        f.data = {"runtime": f.data["runtime"]}
+        f.run = self.run = self.root / "private/decision"
+        result = f.research("--from-refresh", str(prepared))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        decision = json.loads((self.run / "decision.json").read_text())
+        self.assertEqual(decision["target_scope"], "runtime-only")
+        self.assertEqual(decision["copilot"]["general-purpose"], decision["git_loopy"]["implementation"])
+        self.assertEqual(decision["copilot"]["code-review"], decision["git_loopy"]["review"])
+        self.assertIn("## Model coverage", (self.run / "findings.md").read_text())
+        self.assertIn("| gpt-6.1-sol | copilot-cli, sdk |", (self.run / "findings.md").read_text())
+        path = f.private / "actors.json"
+        path.write_text(json.dumps(actors))
+        result = self.apply("--actors", str(path), "--write")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        actual = json.loads(result.stdout)["effective"]
+        self.assertEqual(len(actual["copilot"]), 6)
+        self.assertEqual(len(actual["sessions"]), 7)
+        self.assertEqual(actual["sessions"]["review"]["model"], "claude-opus-5.5")
+        self.assertEqual({v["context"] for v in actual["sessions"].values()}, {"long_context"})
+        self.assert_recipe_tiers("long_context")
+
+    def recipe_layout(self, *, split):
+        f = self.fixture
+        relative = "git-loopy/python/git_loopy/config.py"
+        source = f.source / relative
+        text = "".join(line for line in source.read_text().splitlines(keepends=True)
+                       if not line.startswith("RECOMMENDED_CONTEXT_TIER = "))
+        if split:
+            text += '\nRECOMMENDED_CONTEXT_TIER = "default"\n'
+        source.write_text(text)
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        f.data["runtime"]["source_files"][relative] = digest
+        f.data["runtime"]["static_recipe"]["source_files"][relative] = digest
+
+    def assert_recipe_tiers(self, recommended):
+        tiers = subprocess.check_output([
+            PYTHON, "-I", "-B", "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); from git_loopy import config; "
+            "print(config.RECOMMENDED_CONTEXT_TIER, config.RunConfig().context_tier, "
+            "config.gate_context_tier('claude-haiku-4.5', 'long_context')[0])",
+            str(self.fixture.source / "git-loopy/python"),
+        ], text=True, env=self.fixture.env, cwd=self.root)
+        self.assertEqual(tiers.strip(), f"{recommended} default default")
+
     def test_concurrent_reader_edit_stops_replacement_and_restores_owned_targets(self):
         source = self.fixture.source / "git-loopy/python/git_loopy/session.py"
         original = source.read_bytes()
@@ -855,6 +956,7 @@ os.replace = concurrent
 
     def test_common_long_context_reaches_real_sessions_and_source_defaults_on_replay(self):
         f = self.fixture
+        self.recipe_layout(split=True)
         for profile in f.data["profiles"].values():
             profile["context"] = "long_context"
         for contract in f.data["constraints"].values():
@@ -867,6 +969,7 @@ os.replace = concurrent
         actual = json.loads(result.stdout)["effective"]
         for surface in ("sessions", "global", "recipe", "canonical"):
             self.assertEqual({row["context"] for row in actual[surface].values()}, {"long_context"})
+        self.assert_recipe_tiers("long_context")
         again = self.apply("--write")
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual(json.loads(again.stdout)["status"], "unchanged")

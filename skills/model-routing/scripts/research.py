@@ -53,7 +53,7 @@ def prepare(data, source, catalog, now):
     observations = object_value(decision.get("observations"), "observations")
     require(set(observations) == {"copilot-cli", "sdk"},
             "record separate copilot-cli and sdk observations")
-    models = {}
+    models: dict[str, dict] = {}
     for harness, observation in observations.items():
         observation = validate_reuse(observation, harness, observation["cli_identity"], observation["cli_version"],
                                      observation["account"])
@@ -75,6 +75,11 @@ def prepare(data, source, catalog, now):
         "observed_at": min(row["captured_at"] for row in observations.values()),
         "builtin_agents": installed["builtin_agents"], "models": models,
     }
+    covered = {entry["model"] for entry in decision["evidence"].values()}
+    gaps = decision.setdefault("coverage_gaps", {})
+    for model, capability in models.items():
+        if capability["selectable"] and model not in covered:
+            gaps.setdefault(model, "No exact public observation recovered for this listed ID.")
     decision["checkouts"] = {"git_loopy": str(source), "skills": str(catalog)}
     decision["created_at"] = now.isoformat()
     try:
@@ -134,6 +139,24 @@ def report(decision):
         lines.extend(["", "## Eligible by authenticated listing, not an explicit policy grant", *listed])
     if unresolved:
         lines.extend(["", "## Unverified policy (excluded)", *unresolved])
+    lines.extend(["", "## Model coverage", "",
+                  "| Model | Available in | Public measurements | Guidance |",
+                  "| --- | --- | --- | --- |"])
+    for name, model in sorted(decision["inventory"]["models"].items()):
+        if not model["selectable"]:
+            continue
+        harnesses = [label for label, listing in sorted(decision["observations"].items())
+                     if any(row["id"] == name and row["selectable"] for row in listing["models"])]
+        measured, guidance = set(), set()
+        for result in decision["evidence"].values():
+            if result["model"] != name:
+                continue
+            if result["kind"] == "evaluation":
+                measured.add(f"{result['source']}: {result['finding']}")
+            elif result["kind"] == "guidance":
+                guidance.add(result["finding"])
+        lines.append(f"| {cell(name)} | {', '.join(harnesses)} | {cell('; '.join(sorted(measured)) or 'Unscored')} "
+                     f"| {cell('; '.join(sorted(guidance)) or 'None')} |")
     lines.extend(["", "## Coverage gaps"])
     lines.extend(f"- {cell(model)}: {cell(gap)}" for model, gap in sorted(decision["coverage_gaps"].items()))
     if not decision["coverage_gaps"]:
@@ -163,11 +186,12 @@ def main():
     parser.add_argument("--run-dir", type=Path, required=True, help="Private run outside Git; new for research")
     parser.add_argument("--source", type=Path, help="Explicit git-loopy source checkout")
     parser.add_argument("--skills-repo", type=Path, help="Explicit target skills catalog checkout")
+    parser.add_argument("--from-refresh", type=Path, help="Use a prepared comparison and --input runtime contract")
     parser.add_argument("--blind", action="store_true", help="Request billable blind review")
     args = parser.parse_args()
     try:
         if args.command == "reconcile":
-            require(not args.blind and args.source is None and args.skills_repo is None,
+            require(not args.blind and args.source is None and args.skills_repo is None and not args.from_refresh,
                     "reconcile uses the frozen run only; no new research or paid review")
             run = args.run_dir.expanduser().absolute()
             outside_git(run)
@@ -188,7 +212,15 @@ def main():
                     f"source checkout missing {relative}; resolve --source before research")
         require((catalog / "skills/model-scorecard/profiles.json").is_file(),
                 "skills checkout missing profiles.json; resolve --skills-repo before research")
-        decision = prepare(read(args.input), source, catalog, datetime.now(timezone.utc))
+        now = datetime.now(timezone.utc)
+        data = read(args.input)
+        if args.from_refresh:
+            from refresh_plan import plan
+
+            require(not args.blind, "use the full public review input for an explicitly requested blind review")
+            outside_git(args.from_refresh)
+            data = plan(args.from_refresh, data, read, now)
+        decision = prepare(data, source, catalog, now)
         if args.blind:
             require(decision["status"] == "research-complete",
                     "blind review requires an eligible independent proposal; resolve blocked research first: "

@@ -29,6 +29,15 @@ It stops at the first failure and reports what changed, what did not run and
 where to resume. Completed stages are not automatically rolled back. No paid
 review runs unless you explicitly request `/model-routing refresh --blind`.
 
+Start with the installed CLI and SDK model lists. The scorecard collects
+public measurements and GitHub task guidance, joins them to those lists
+locally, and records gaps per model. A browser sample is optional. Hugging
+Face's Artificial Analysis embed is not a second experiment. The private
+[refresh comparison](../skills/model-routing/references/decision.md#using-a-refresh-comparison)
+feeds runtime selection directly: shared work needs a shared model, effort
+and tier, and git-loopy needs one tier across its seven task routes. This
+updates the settings used for issue work, not the issues or their labels.
+
 Refresh checks [pinned role access](../skills/model-routing/references/roles.md#pinned-role-evidence)
 separately from Planner launch readiness. If maintainer symlinks cause
 installation drift, the readers can verify their own pinned revisions locally
@@ -43,8 +52,9 @@ role/runtime constraints, and saves a private versioned decision plus generated
 current/proposed tables. No reviewer account, setup, service call, billing,
 dependency installation or managed-target change is required by its command.
 
-The agent collects evidence using the five-source, two-independent-experiment
-gate. The offline command consumes those recorded observations and measurements:
+The agent uses the best available attributable evidence for the licensed
+models. There is no site quota. The offline command consumes those recorded
+observations and measurements:
 
 ```sh
 python3 "<installed-model-routing>/scripts/research.py" research-only \
@@ -203,7 +213,9 @@ evidence blocks eligibility; a complete report alone is not an eligible decision
 Inspect and cite amended source contracts rather than carrying historical
 model, effort or vendor rules into a new checkout. These source-default rules
 do not establish Dynamic reviewer access. Overrides, unsupported choices and stale or
-changed prerequisites block every target write. Application preserves main
+changed prerequisites block every target write. When the project is the
+source checkout itself, preview uses the proposed recipe as its project
+Config, retaining the measured tier. Application preserves main
 settings, custom agents, comments, modes, symlinks, project overrides, measured
 routing and escalation. It verifies effective readback and a no-change second
 comparison, including separate installed-runtime reader/session checks and
