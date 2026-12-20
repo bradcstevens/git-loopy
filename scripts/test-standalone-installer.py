@@ -69,6 +69,96 @@ def _init_disposable_candidate(root: Path, files: dict[str, str]) -> harness_mod
     return remote
 
 
+class FeedConfigIsolationGateTests(unittest.TestCase):
+    """Run synthetic feed-isolation negative checks before any real installer call."""
+
+    def setUp(self) -> None:
+        base = _default_scratch_base()
+        self.scratch = harness_mod._allocate_disposable_dir(base, "feed-gate-")
+        self.addCleanup(shutil.rmtree, self.scratch, True)
+
+    def test_00_synthetic_feed_allowlist_strips_auth_proxies_and_rejects_userinfo_tls_bypass_and_fallbacks(self) -> None:
+        caller_home = self.scratch / "caller-home"
+        caller_home.mkdir(parents=True)
+        (caller_home / ".npmrc").write_text(
+            "_auth=YmFzZTY0c2VjcmV0\n"
+            "//npm.pkg.github.com/:_authToken=ghp_supersecret_token\n"
+            "//registry.corp.example.invalid/:_password=secretpass\n"
+            "proxy=http://proxy.corp.example.invalid:8080/\n"
+            "https-proxy=http://proxy.corp.example.invalid:8443/\n"
+            "script-shell=/bin/evil\n",
+            encoding="utf-8",
+        )
+        fake_bin = self.scratch / "fake-bin"
+        fake_bin.mkdir()
+        ca_file = self.scratch / "corp-ca.pem"
+        ca_file.write_text("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", encoding="utf-8")
+        fake_npm = fake_bin / "npm"
+        fake_npm.write_text(
+            "#!/bin/sh\n"
+            "cat <<'EOF'\n"
+            "{\n"
+            '  "registry": "https://npm.corp.example.invalid/",\n'
+            '  "@corp-scope:registry": "https://scoped.corp.example.invalid/",\n'
+            f'  "cafile": "{ca_file}",\n'
+            '  "strict-ssl": true,\n'
+            '  "proxy": "http://proxy.corp.example.invalid:8080/",\n'
+            '  "https-proxy": "http://proxy.corp.example.invalid:8443/",\n'
+            '  "//npm.pkg.github.com/:_authToken": "ghp_supersecret_token",\n'
+            '  "_auth": "YmFzZTY0c2VjcmV0"\n'
+            "}\n"
+            "EOF\n",
+            encoding="utf-8",
+        )
+        fake_npm.chmod(0o755)
+
+        cfg = harness_mod.resolve_host_feed_config(
+            {
+                "HOME": str(caller_home),
+                "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
+                "UV_DEFAULT_INDEX": "https://pypi.corp.example.invalid/simple/",
+                "PIP_INDEX_URL": "https://pypi.corp.example.invalid/simple/",
+                "NUGET_SOURCE": "https://nuget.corp.example.invalid/v3/index.json",
+                "NODE_EXTRA_CA_CERTS": str(ca_file),
+                "HTTP_PROXY": "http://proxy.corp.example.invalid:8080",
+                "HTTPS_PROXY": "http://proxy.corp.example.invalid:8443",
+                "npm_config_proxy": "http://proxy.corp.example.invalid:8080",
+                "npm_config__authToken": "ghp_supersecret_token",
+            },
+            query_npm=True,
+        )
+        iso_home = self.scratch / "iso-home"
+        env = harness_mod.build_isolated_env(
+            iso_home,
+            npm_cache=self.scratch / "npm-cache",
+            feed_config=cfg,
+        )
+        npmrc = (iso_home / ".npmrc").read_text(encoding="utf-8")
+        self.assertIn("registry=https://npm.corp.example.invalid/", npmrc)
+        self.assertIn("@corp-scope:registry=https://scoped.corp.example.invalid/", npmrc)
+        self.assertIn(f"cafile={ca_file}", npmrc)
+        self.assertIn("strict-ssl=true", npmrc)
+        for forbidden in ("_auth", "_authToken", "ghp_supersecret", "_password", "proxy=", "script-shell"):
+            self.assertNotIn(forbidden, npmrc)
+        for forbidden_env in ("HTTP_PROXY", "HTTPS_PROXY", "npm_config_proxy", "npm_config__authToken"):
+            self.assertNotIn(forbidden_env, env)
+
+        for bad_env, pattern in (
+            ({"npm_config_registry": "https://user:secret@npm.corp.example.invalid/"}, "userinfo"),
+            ({"UV_DEFAULT_INDEX": "https://token@pypi.corp.example.invalid/simple/"}, "userinfo"),
+            ({"NODE_TLS_REJECT_UNAUTHORIZED": "0"}, "disabled TLS"),
+            ({"npm_config_strict_ssl": "false"}, "disabled TLS"),
+            ({"UV_INSECURE_HOST": "pypi.corp.example.invalid"}, "disabled TLS"),
+            ({"PIP_TRUSTED_HOST": "pypi.corp.example.invalid"}, "disabled TLS"),
+            ({"GIT_SSL_NO_VERIFY": "1"}, "disabled TLS"),
+            ({"UV_EXTRA_INDEX_URL": "https://fallback.example.invalid/simple/"}, "fallback"),
+            ({"PIP_EXTRA_INDEX_URL": "https://fallback.example.invalid/simple/"}, "fallback"),
+            ({"UV_INDEX": "https://fallback.example.invalid/simple/"}, "fallback"),
+        ):
+            with self.assertRaisesRegex(harness_mod.StandaloneInstallError, pattern):
+                harness_mod.resolve_host_feed_config(bad_env, query_npm=False)
+
+
 class StandaloneSkillInstallerSuite(unittest.TestCase):
     scratch: Path
     harness: harness_mod.StandaloneInstallerHarness
@@ -517,6 +607,14 @@ def main(argv: list[str] | None = None) -> int:
     args, unittest_args = parser.parse_known_args(argv)
     if args.staged:
         INCLUDE_STAGED = True
+    if not unittest_args:
+        loader = unittest.TestLoader()
+        runner = unittest.TextTestRunner(verbosity=2)
+        gate_result = runner.run(loader.loadTestsFromTestCase(FeedConfigIsolationGateTests))
+        if not gate_result.wasSuccessful() or gate_result.skipped:
+            return 1
+        real_result = runner.run(loader.loadTestsFromTestCase(StandaloneSkillInstallerSuite))
+        return 0 if real_result.wasSuccessful() and not real_result.skipped else 1
     program = unittest.main(module=__name__, argv=[sys.argv[0], *unittest_args], exit=False, verbosity=2)
     return 0 if program.result.wasSuccessful() and not program.result.skipped else 1
 

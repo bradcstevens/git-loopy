@@ -109,7 +109,7 @@ def test_offline_public_inventory_notices_and_no_recursive_discovery_overrides(
     assert not (repo_root / "scripts/upstream-sync/skills/upstream-sync/SKILL.md").exists()
 
 
-def test_feed_resolution_preserves_caller_config_without_hardcoded_host_registries(
+def test_feed_resolution_allowlists_nonsecret_feeds_and_rejects_auth_userinfo_tls_bypass_and_fallbacks(
     tmp_path: Path, repo_root: Path, harness_mod
 ) -> None:
     # Ensure shipped harness source contains no hardcoded machine-specific registry or scope.
@@ -120,25 +120,69 @@ def test_feed_resolution_preserves_caller_config_without_hardcoded_host_registri
         assert "@jinlee794" not in text
         assert "registry.npmjs.org" not in text
 
+    # Synthetic caller home with hostile/secret .npmrc entries + fake `npm` binary reporting effective config.
     caller_home = tmp_path / "caller-home"
     caller_home.mkdir()
     (caller_home / ".npmrc").write_text(
         "prefix=/host/specific/prefix\n"
         "cache=/host/specific/cache\n"
-        "registry=https://npm.corp.example.invalid/\n"
-        "@custom-scope:registry=https://scoped.corp.example.invalid/\n"
-        "//pkg.corp.example.invalid/:_authToken=secret-token\n",
+        "_auth=YmFzZTY0c2VjcmV0\n"
+        "//npm.pkg.github.com/:_authToken=ghp_supersecret_do_not_copy\n"
+        "//registry.corp.example.invalid/:username=alice\n"
+        "//registry.corp.example.invalid/:_password=secretpass\n"
+        "proxy=http://proxy.corp.example.invalid:8080/\n"
+        "https-proxy=http://proxy.corp.example.invalid:8443/\n"
+        "script-shell=/tmp/evil-shell\n",
         encoding="utf-8",
     )
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    fake_npm = fake_bin / "npm"
+    ca_bundle = tmp_path / "corp-ca.pem"
+    ca_bundle.write_text("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", encoding="utf-8")
+    fake_npm.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "config" ] && [ "$2" = "list" ] && [ "$3" = "--json" ]; then\n'
+        "  cat <<'EOF'\n"
+        "{\n"
+        '  "registry": "https://npm.corp.example.invalid/",\n'
+        '  "@custom-scope:registry": "https://scoped.corp.example.invalid/",\n'
+        f'  "cafile": "{ca_bundle}",\n'
+        '  "strict-ssl": true,\n'
+        '  "proxy": "http://proxy.corp.example.invalid:8080/",\n'
+        '  "https-proxy": "http://proxy.corp.example.invalid:8443/",\n'
+        '  "//npm.pkg.github.com/:_authToken": "ghp_supersecret_do_not_copy",\n'
+        '  "_auth": "YmFzZTY0c2VjcmV0",\n'
+        '  "script-shell": "/tmp/evil-shell"\n'
+        "}\n"
+        "EOF\n"
+        "  exit 0\n"
+        "fi\n"
+        "exit 1\n",
+        encoding="utf-8",
+    )
+    fake_npm.chmod(0o755)
+
     caller_env = {
         "HOME": str(caller_home),
-        "npm_config_registry": "https://npm.corp.example.invalid/",
+        "PATH": f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
         "UV_DEFAULT_INDEX": "https://pypi.corp.example.invalid/simple/",
         "PIP_INDEX_URL": "https://pypi.corp.example.invalid/simple/",
         "NUGET_SOURCE": "https://nuget.corp.example.invalid/v3/index.json",
+        "NODE_EXTRA_CA_CERTS": str(ca_bundle),
+        "SSL_CERT_FILE": str(ca_bundle),
+        # Proxy & arbitrary npm_config_* vars in caller env must NOT be copied into isolated env.
+        "HTTP_PROXY": "http://proxy.corp.example.invalid:8080",
+        "HTTPS_PROXY": "http://proxy.corp.example.invalid:8443",
+        "http_proxy": "http://proxy.corp.example.invalid:8080",
+        "https_proxy": "http://proxy.corp.example.invalid:8443",
+        "npm_config_proxy": "http://proxy.corp.example.invalid:8080",
+        "npm_config_https_proxy": "http://proxy.corp.example.invalid:8443",
+        "npm_config__auth": "YmFzZTY0c2VjcmV0",
+        "npm_config_script_shell": "/tmp/evil-shell",
     }
 
-    feed_cfg = harness_mod.resolve_host_feed_config(caller_env, query_npm=False)
+    feed_cfg = harness_mod.resolve_host_feed_config(caller_env, query_npm=True)
     isolated_home = tmp_path / "isolated-home"
     isolated_cache = tmp_path / "isolated-cache"
     env = harness_mod.build_isolated_env(
@@ -151,18 +195,94 @@ def test_feed_resolution_preserves_caller_config_without_hardcoded_host_registri
     assert env["XDG_CONFIG_HOME"] == str(isolated_home / ".config")
     assert env["COPILOT_HOME"] == str(isolated_home / ".copilot")
     assert env["npm_config_registry"] == "https://npm.corp.example.invalid/"
+    assert env["npm_config_cafile"] == str(ca_bundle)
+    assert env["npm_config_strict_ssl"] == "true"
     assert env["UV_DEFAULT_INDEX"] == "https://pypi.corp.example.invalid/simple/"
     assert env["PIP_INDEX_URL"] == "https://pypi.corp.example.invalid/simple/"
     assert env["NUGET_SOURCE"] == "https://nuget.corp.example.invalid/v3/index.json"
+    assert env["NODE_EXTRA_CA_CERTS"] == str(ca_bundle)
+    assert env["SSL_CERT_FILE"] == str(ca_bundle)
     assert env["DO_NOT_TRACK"] == "1"
     assert env["DISABLE_TELEMETRY"] == "1"
+
+    for excluded in (
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "npm_config_proxy",
+        "npm_config_https_proxy",
+        "npm_config__auth",
+        "npm_config_script_shell",
+    ):
+        assert excluded not in env, f"{excluded} leaked into isolated environment"
 
     isolated_npmrc = (isolated_home / ".npmrc").read_text(encoding="utf-8")
     assert "registry=https://npm.corp.example.invalid/" in isolated_npmrc
     assert "@custom-scope:registry=https://scoped.corp.example.invalid/" in isolated_npmrc
-    assert "//pkg.corp.example.invalid/:_authToken=secret-token" in isolated_npmrc
-    assert "prefix=" not in isolated_npmrc
-    assert "cache=/host/specific/cache" not in isolated_npmrc
+    assert f"cafile={ca_bundle}" in isolated_npmrc
+    assert "strict-ssl=true" in isolated_npmrc
+    for secret_or_host_item in (
+        "_auth",
+        "_authToken",
+        "ghp_supersecret",
+        "_password",
+        "username",
+        "proxy=",
+        "https-proxy=",
+        "script-shell",
+        "prefix=",
+        "cache=/host/specific/cache",
+    ):
+        assert secret_or_host_item not in isolated_npmrc, (
+            f"forbidden setting {secret_or_host_item!r} leaked into isolated .npmrc"
+        )
+
+    # Synthetic negative fixtures: reject userinfo, disabled TLS, and fallback feeds fail-closed.
+    negative_envs = [
+        ({"npm_config_registry": "https://user:pass@npm.corp.example.invalid/"}, "userinfo"),
+        ({"npm_config_@corp:registry": "https://token@scoped.corp.example.invalid/"}, "userinfo"),
+        ({"UV_DEFAULT_INDEX": "https://user:secret@pypi.corp.example.invalid/simple/"}, "userinfo"),
+        ({"NUGET_SOURCE": "https://token@nuget.corp.example.invalid/v3/index.json"}, "userinfo"),
+        ({"NODE_TLS_REJECT_UNAUTHORIZED": "0"}, "disabled TLS"),
+        ({"npm_config_strict_ssl": "false"}, "disabled TLS"),
+        ({"GIT_SSL_NO_VERIFY": "true"}, "disabled TLS"),
+        ({"UV_INSECURE_HOST": "pypi.corp.example.invalid"}, "disabled TLS"),
+        ({"PIP_TRUSTED_HOST": "pypi.corp.example.invalid"}, "disabled TLS"),
+        ({"UV_EXTRA_INDEX_URL": "https://fallback.example.invalid/simple/"}, "fallback"),
+        ({"PIP_EXTRA_INDEX_URL": "https://fallback.example.invalid/simple/"}, "fallback"),
+        ({"PIP_FIND_LINKS": "https://fallback.example.invalid/wheels/"}, "fallback"),
+        ({"UV_INDEX": "https://fallback.example.invalid/simple/"}, "fallback"),
+    ]
+    for bad_env, expected_reason in negative_envs:
+        with pytest.raises(harness_mod.StandaloneInstallError, match=expected_reason):
+            harness_mod.resolve_host_feed_config(bad_env, query_npm=False)
+
+    # Effective `npm config list --json` reporting strict-ssl=false or userinfo in registry also fails closed.
+    bad_npm = tmp_path / "bad-npm-bin"
+    bad_npm.mkdir()
+    bad_npm_exe = bad_npm / "npm"
+    bad_npm_exe.write_text(
+        "#!/bin/sh\n"
+        'echo \'{"registry":"https://npm.corp.example.invalid/","strict-ssl":false}\'\n',
+        encoding="utf-8",
+    )
+    bad_npm_exe.chmod(0o755)
+    with pytest.raises(harness_mod.StandaloneInstallError, match="strict-ssl=false"):
+        harness_mod.resolve_host_feed_config({"PATH": str(bad_npm)}, query_npm=True)
+
+    # build_isolated_env also rejects auth or proxy injection via extra_env.
+    for bad_extra in (
+        {"npm_config__authToken": "ghp_secret"},
+        {"HTTPS_PROXY": "http://proxy.corp.example.invalid:8443"},
+    ):
+        with pytest.raises(harness_mod.StandaloneInstallError, match="proxy or auth"):
+            harness_mod.build_isolated_env(
+                tmp_path / "extra-home",
+                npm_cache=tmp_path / "extra-cache",
+                feed_config=feed_cfg,
+                extra_env=bad_extra,
+            )
 
 
 def test_materialize_candidate_preserves_clean_head_refuses_preexisting_and_supports_staged_changes(

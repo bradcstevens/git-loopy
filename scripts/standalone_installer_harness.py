@@ -6,10 +6,11 @@ against a candidate Git repository in isolated client environments so #1070,
 #1071-1074 and #1081 share one real boundary with no test-only installer substitute.
 
 Feed, provenance and isolation invariants enforced on every invocation:
-- Resolves the caller's configured package-feed settings (``npm`` user config /
-  registries / proxies / CA, Python ``UV_DEFAULT_INDEX`` / ``PIP_INDEX_URL``,
-  and NuGet ``NUGET_SOURCE``) *before* switching ``HOME`` and ``XDG_CONFIG_HOME``
-  to disposable directories, never hardcoding host-specific registries or scopes.
+- Resolves only necessary nonsecret registry, scoped-registry and CA settings
+  via strict allowlist and effective ``npm config`` *before* switching ``HOME``
+  and ``XDG_CONFIG_HOME`` to disposable directories: never reads or copies host
+  ``.npmrc`` auth/config wholesale, strips URL userinfo, refuses disabled TLS,
+  and excludes proxy and fallback-feed variables.
 - Pins ``skills@1.10.1`` for reproducible gates and disables ``skills.sh``
   telemetry/audit requests via ``DO_NOT_TRACK=1`` and ``DISABLE_TELEMETRY=1``.
 - Materializes clean-HEAD candidates with their exact Git commit SHA and tree OID
@@ -29,6 +30,7 @@ import re
 import shutil
 import subprocess
 from typing import Mapping, Sequence
+from urllib.parse import urlparse
 
 
 PINNED_SKILLS_CLI_VERSION = "1.10.1"
@@ -175,52 +177,92 @@ def parse_listed_skill_names(raw_output: str) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class HostFeedConfig:
-    """Package-feed configuration captured from the caller before isolating HOME."""
+    """Allowlisted nonsecret package-feed and CA configuration resolved before isolating HOME."""
 
     npmrc_lines: tuple[str, ...] = ()
     passthrough_env: tuple[tuple[str, str], ...] = ()
 
 
-_PASSTHROUGH_FEED_ENV_KEYS: tuple[str, ...] = (
+_SCOPED_REGISTRY_KEY_RE = re.compile(r"^@[a-z0-9][a-z0-9._-]*/?:registry$", re.IGNORECASE)
+_SCOPED_REGISTRY_ENV_RE = re.compile(
+    r"^npm_config_@[a-z0-9][a-z0-9._-]*[:_]{1,2}registry$",
+    re.IGNORECASE,
+)
+
+_URL_FEED_ENV_KEYS: tuple[str, ...] = (
     "npm_config_registry",
     "NPM_CONFIG_REGISTRY",
-    "npm_config_proxy",
-    "npm_config_https_proxy",
-    "npm_config_noproxy",
-    "npm_config_cafile",
-    "npm_config_strict_ssl",
-    "NODE_EXTRA_CA_CERTS",
     "UV_DEFAULT_INDEX",
-    "UV_INDEX",
-    "UV_INDEX_URL",
-    "UV_EXTRA_INDEX_URL",
-    "UV_NATIVE_TLS",
     "PIP_INDEX_URL",
-    "PIP_EXTRA_INDEX_URL",
-    "PIP_CERT",
+    "NUGET_SOURCE",
+)
+
+_CA_PATH_ENV_KEYS: tuple[str, ...] = (
+    "npm_config_cafile",
+    "NPM_CONFIG_CAFILE",
+    "NODE_EXTRA_CA_CERTS",
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
     "REQUESTS_CA_BUNDLE",
-    "NUGET_SOURCE",
-    "HTTP_PROXY",
-    "HTTPS_PROXY",
-    "NO_PROXY",
-    "http_proxy",
-    "https_proxy",
-    "no_proxy",
+    "PIP_CERT",
 )
 
-_SAFE_NPM_CONFIG_KEYS: frozenset[str] = frozenset(
-    {
-        "registry",
-        "proxy",
-        "https-proxy",
-        "noproxy",
-        "cafile",
-        "strict-ssl",
-        "replace-registry-host",
-    }
+_FORBIDDEN_TLS_BYPASS_ENV_KEYS: tuple[str, ...] = (
+    "NODE_TLS_REJECT_UNAUTHORIZED",
+    "npm_config_strict_ssl",
+    "NPM_CONFIG_STRICT_SSL",
+    "UV_INSECURE_HOST",
+    "PIP_TRUSTED_HOST",
+    "GIT_SSL_NO_VERIFY",
 )
+
+_FORBIDDEN_FALLBACK_FEED_ENV_KEYS: tuple[str, ...] = (
+    "UV_EXTRA_INDEX_URL",
+    "UV_INDEX",
+    "UV_INDEX_URL",
+    "PIP_EXTRA_INDEX_URL",
+    "PIP_FIND_LINKS",
+)
+
+
+def _validate_nonsecret_feed_url(raw_url: str, *, source: str) -> str:
+    """Accept only clean http(s) feed URLs without embedded credentials/userinfo."""
+    candidate = raw_url.strip()
+    if not candidate or any(ch in candidate for ch in ("\r", "\n", "\x00")):
+        raise StandaloneInstallError(f"invalid empty or multiline feed URL in {source}")
+    parsed = urlparse(candidate)
+    if parsed.scheme not in {"https", "http"} or not parsed.hostname:
+        raise StandaloneInstallError(
+            f"feed URL in {source} must be an explicit http(s) URL with hostname, got {raw_url!r}"
+        )
+    if parsed.username is not None or parsed.password is not None or "@" in (parsed.netloc or ""):
+        raise StandaloneInstallError(
+            f"refusing feed URL with embedded userinfo/credentials in {source}"
+        )
+    if parsed.query or parsed.fragment:
+        raise StandaloneInstallError(
+            f"refusing feed URL with query/fragment parameters in {source}"
+        )
+    return candidate
+
+
+def _validate_ca_path(raw_path: str, *, source: str) -> str:
+    candidate = raw_path.strip()
+    if not candidate or any(ch in candidate for ch in ("\r", "\n", "\x00")):
+        raise StandaloneInstallError(f"invalid CA path in {source}")
+    return str(Path(candidate).expanduser())
+
+
+def _is_truthy_disabled_tls(key: str, value: str) -> bool:
+    lowered = value.strip().lower()
+    if key == "NODE_TLS_REJECT_UNAUTHORIZED":
+        return lowered in {"0", "false", "no", "off"}
+    if key.lower() == "npm_config_strict_ssl":
+        return lowered in {"0", "false", "no", "off"}
+    if key == "GIT_SSL_NO_VERIFY":
+        return lowered in {"1", "true", "yes", "on"}
+    # UV_INSECURE_HOST / PIP_TRUSTED_HOST: any non-empty value disables TLS verification for a host.
+    return bool(lowered)
 
 
 def resolve_host_feed_config(
@@ -228,46 +270,37 @@ def resolve_host_feed_config(
     *,
     query_npm: bool = True,
 ) -> HostFeedConfig:
-    """Capture the caller's configured package feeds before switching ``HOME``.
+    """Resolve allowlisted nonsecret registry, scoped-registry and CA settings before switching ``HOME``.
 
-    Preserves user ``.npmrc`` lines (excluding host-coupled ``prefix``/``cache``
-    paths), scoped registries and auth entries, plus effective ``npm config``
-    feed settings and Python/NuGet feed environment variables. Never hardcodes
-    machine-specific registries or package scopes.
+    Never reads or copies caller ``.npmrc`` files directly (avoiding auth tokens,
+    ``_auth``, ``//host/:_authToken``, proxies, scripts, or arbitrary settings).
+    Rejects URL userinfo, disabled TLS verification, and fallback/extra index feeds.
     """
     src_env = os.environ if environ is None else environ
-    lines: list[str] = []
-    seen_lines: set[str] = set()
 
-    def _add_line(raw_line: str) -> None:
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith(("#", ";")):
-            return
-        key_part = stripped.split("=", 1)[0].strip().lower()
-        if key_part in {"prefix", "cache", "userconfig", "globalconfig", "init-module"}:
-            return
-        if stripped not in seen_lines:
-            seen_lines.add(stripped)
-            lines.append(stripped)
+    # Fail closed on disabled TLS or fallback feed env vars in caller input.
+    for key in _FORBIDDEN_TLS_BYPASS_ENV_KEYS:
+        val = src_env.get(key)
+        if val is not None and _is_truthy_disabled_tls(key, val):
+            raise StandaloneInstallError(
+                f"refusing disabled TLS verification in {key}"
+            )
+    for key in _FORBIDDEN_FALLBACK_FEED_ENV_KEYS:
+        val = src_env.get(key)
+        if val is not None and val.strip():
+            raise StandaloneInstallError(
+                f"refusing fallback/extra package feed variable {key}"
+            )
 
-    userconfig_candidates: list[Path] = []
-    explicit_userconfig = src_env.get("npm_config_userconfig") or src_env.get("NPM_CONFIG_USERCONFIG")
-    if explicit_userconfig:
-        userconfig_candidates.append(Path(explicit_userconfig))
-    caller_home = src_env.get("HOME") or src_env.get("USERPROFILE")
-    if caller_home:
-        userconfig_candidates.append(Path(caller_home) / ".npmrc")
+    npm_entries: dict[str, str] = {}
 
-    for candidate in userconfig_candidates:
-        if candidate.is_file():
-            for raw in candidate.read_text(encoding="utf-8", errors="replace").splitlines():
-                _add_line(raw)
-            break
-
-    if query_npm and shutil.which("npm", path=src_env.get("PATH")):
+    npm_bin = shutil.which("npm", path=src_env.get("PATH"))
+    if query_npm and npm_bin:
+        npm_env = dict(src_env)
+        npm_env.setdefault("PATH", os.environ.get("PATH", ""))
         completed = subprocess.run(
-            ["npm", "config", "list", "--json"],
-            env=dict(src_env),
+            [npm_bin, "config", "list", "--json"],
+            env=npm_env,
             capture_output=True,
             text=True,
             check=False,
@@ -278,28 +311,91 @@ def resolve_host_feed_config(
             except json.JSONDecodeError:
                 parsed = {}
             if isinstance(parsed, dict):
+                strict_ssl = parsed.get("strict-ssl")
+                if strict_ssl is False or (
+                    isinstance(strict_ssl, str) and strict_ssl.strip().lower() in {"0", "false", "no", "off"}
+                ):
+                    raise StandaloneInstallError(
+                        "refusing effective npm config with strict-ssl=false"
+                    )
                 for key, value in sorted(parsed.items()):
-                    if value is None or value == "" or isinstance(value, (list, dict)):
+                    if not isinstance(value, str) or not value.strip():
                         continue
-                    is_scoped_registry = key.startswith("@") and key.endswith(":registry")
-                    if key in _SAFE_NPM_CONFIG_KEYS or is_scoped_registry:
-                        rendered = "true" if value is True else "false" if value is False else str(value)
-                        _add_line(f"{key}={rendered}")
+                    if key == "registry":
+                        npm_entries["registry"] = _validate_nonsecret_feed_url(
+                            value, source="effective npm config 'registry'"
+                        )
+                    elif _SCOPED_REGISTRY_KEY_RE.match(key) and not key.endswith("/:registry"):
+                        npm_entries[key] = _validate_nonsecret_feed_url(
+                            value, source=f"effective npm config {key!r}"
+                        )
+                    elif key == "cafile":
+                        npm_entries["cafile"] = _validate_ca_path(
+                            value, source="effective npm config 'cafile'"
+                        )
+
+    # Explicit environment overrides take precedence and work even when query_npm=False.
+    env_registry = src_env.get("npm_config_registry") or src_env.get("NPM_CONFIG_REGISTRY")
+    if env_registry and env_registry.strip():
+        npm_entries["registry"] = _validate_nonsecret_feed_url(
+            env_registry, source="npm_config_registry"
+        )
+
+    env_cafile = src_env.get("npm_config_cafile") or src_env.get("NPM_CONFIG_CAFILE")
+    if env_cafile and env_cafile.strip():
+        npm_entries["cafile"] = _validate_ca_path(env_cafile, source="npm_config_cafile")
+
+    for key, val in sorted(src_env.items()):
+        if not val or not val.strip():
+            continue
+        if "//" in key or key.lower().startswith("_auth") or any(
+            token_marker in key.lower()
+            for token_marker in ("authtoken", "_auth", "password", "username", "token", "cert", "keyfile")
+        ):
+            continue
+        if _SCOPED_REGISTRY_ENV_RE.match(key):
+            raw_scope = key[len("npm_config_") :]
+            scope_name = re.split(r"[:_]{1,2}registry$", raw_scope, flags=re.IGNORECASE)[0]
+            canonical_key = f"{scope_name}:registry"
+            npm_entries[canonical_key] = _validate_nonsecret_feed_url(val, source=key)
+
+    lines: list[str] = []
+    if "registry" in npm_entries:
+        lines.append(f"registry={npm_entries['registry']}")
+    for key in sorted(k for k in npm_entries if k not in {"registry", "cafile"}):
+        lines.append(f"{key}={npm_entries[key]}")
+    if "cafile" in npm_entries:
+        lines.append(f"cafile={npm_entries['cafile']}")
+    lines.append("strict-ssl=true")
 
     passthrough: list[tuple[str, str]] = []
-    for key in _PASSTHROUGH_FEED_ENV_KEYS:
+    seen_env: set[str] = set()
+    if "registry" in npm_entries:
+        passthrough.append(("npm_config_registry", npm_entries["registry"]))
+        seen_env.add("npm_config_registry")
+    if "cafile" in npm_entries:
+        passthrough.append(("npm_config_cafile", npm_entries["cafile"]))
+        seen_env.add("npm_config_cafile")
+
+    for key in _URL_FEED_ENV_KEYS:
+        if key in {"npm_config_registry", "NPM_CONFIG_REGISTRY"}:
+            continue
         val = src_env.get(key)
-        if val:
-            passthrough.append((key, val))
-    # Also preserve any scoped npm_config_@scope__registry env vars if set.
-    for key, val in sorted(src_env.items()):
-        if (
-            val
-            and key.lower().startswith("npm_config_")
-            and key not in {k for k, _ in passthrough}
-            and ("registry" in key.lower() or "proxy" in key.lower() or "cafile" in key.lower())
-        ):
-            passthrough.append((key, val))
+        if val and val.strip():
+            validated = _validate_nonsecret_feed_url(val, source=key)
+            passthrough.append((key, validated))
+            seen_env.add(key)
+
+    for key in _CA_PATH_ENV_KEYS:
+        if key in {"npm_config_cafile", "NPM_CONFIG_CAFILE"}:
+            continue
+        val = src_env.get(key)
+        if val and val.strip() and key not in seen_env:
+            passthrough.append((key, _validate_ca_path(val, source=key)))
+            seen_env.add(key)
+
+    if src_env.get("UV_NATIVE_TLS", "").strip().lower() in {"1", "true", "yes"}:
+        passthrough.append(("UV_NATIVE_TLS", "1"))
 
     return HostFeedConfig(
         npmrc_lines=tuple(lines),
@@ -315,7 +411,19 @@ def build_isolated_env(
     extra_env: Mapping[str, str] | None = None,
     path_override: str | None = None,
 ) -> dict[str, str]:
-    """Construct a hermetic client environment preserving resolved feeds and disabling telemetry."""
+    """Construct a hermetic client environment preserving allowlisted feeds and disabling telemetry."""
+    if extra_env:
+        # Validate extra_env against TLS/fallback/userinfo/auth/proxy rules.
+        resolve_host_feed_config(extra_env, query_npm=False)
+        for key in extra_env:
+            lowered = key.lower()
+            if (
+                lowered in {"http_proxy", "https_proxy", "all_proxy", "npm_config_proxy", "npm_config_https_proxy"}
+                or (lowered.startswith("npm_config_") and any(tok in lowered for tok in ("auth", "token", "password", "//")))
+            ):
+                raise StandaloneInstallError(
+                    f"refusing proxy or auth override {key} in isolated environment"
+                )
     resolved_feeds = feed_config if feed_config is not None else resolve_host_feed_config()
     home.mkdir(parents=True, exist_ok=True)
     copilot_home = home / ".copilot"
@@ -353,6 +461,7 @@ def build_isolated_env(
             "XDG_STATE_HOME": str(home / ".local" / "state"),
             "npm_config_userconfig": str(npmrc),
             "npm_config_cache": str(npm_cache),
+            "npm_config_strict_ssl": "true",
             "npm_config_update_notifier": "false",
             "npm_config_audit": "false",
             "npm_config_fund": "false",
