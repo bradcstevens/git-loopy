@@ -1,25 +1,27 @@
 #!/usr/bin/env python3
 """Reusable standalone-installer harness and public Skill inventory (#1070).
 
-Drives the real supported ``skills`` CLI (``npx skills``) against a candidate
-Git repository in fully isolated client environments so #1070, #1071-1074 and
-#1081 share one real boundary with no test-only installer substitute.
+Drives the real supported ``skills`` CLI (pinned at ``skills@1.10.1`` via ``npx``)
+against a candidate Git repository in isolated client environments so #1070,
+#1071-1074 and #1081 share one real boundary with no test-only installer substitute.
 
-Corporate feed and telemetry invariants enforced on every isolated invocation:
-- ``npm_config_registry=https://packagefeedproxy.microsoft.io/npm/`` and a
-  disposable ``~/.npmrc`` preserving the corporate npm feed rules.
-- ``DO_NOT_TRACK=1`` and ``DISABLE_TELEMETRY=1`` so ``skills.sh`` telemetry and
-  audit endpoints are never contacted.
-- Stripped ``GIT_CONFIG_PARAMETERS`` / ``GIT_CONFIG_*`` overrides so host
-  ``core.fsmonitor`` settings cannot break ``skills`` CLI's ``simple-git`` clone.
-- Sequential isolation with complete cleanup of temporary repositories, client
-  homes and scratch directories on exit.
+Feed, provenance and isolation invariants enforced on every invocation:
+- Resolves the caller's configured package-feed settings (``npm`` user config /
+  registries / proxies / CA, Python ``UV_DEFAULT_INDEX`` / ``PIP_INDEX_URL``,
+  and NuGet ``NUGET_SOURCE``) *before* switching ``HOME`` and ``XDG_CONFIG_HOME``
+  to disposable directories, never hardcoding host-specific registries or scopes.
+- Pins ``skills@1.10.1`` for reproducible gates and disables ``skills.sh``
+  telemetry/audit requests via ``DO_NOT_TRACK=1`` and ``DISABLE_TELEMETRY=1``.
+- Materializes clean-HEAD candidates with their exact Git commit SHA and tree OID
+  intact (never rewriting via ``git add`` or deleting preexisting directories),
+  with an explicit ``include_staged=True`` mode for proving staged index changes
+  without mutating the source checkout.
 """
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass, field
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -29,9 +31,8 @@ import subprocess
 from typing import Mapping, Sequence
 
 
-CORPORATE_NPM_REGISTRY = "https://packagefeedproxy.microsoft.io/npm/"
-CORPORATE_PYPI_INDEX = "https://packagefeedproxy.microsoft.io/pypi/simple/"
-CORPORATE_NUGET_SOURCE = "https://packagefeedproxy.microsoft.io/nuget/v3/index.json"
+PINNED_SKILLS_CLI_VERSION = "1.10.1"
+PINNED_SKILLS_NPX_PACKAGE = f"skills@{PINNED_SKILLS_CLI_VERSION}"
 
 REQUIRED_LICENSE_NOTICES: tuple[str, ...] = (
     "MIT License",
@@ -172,14 +173,150 @@ def parse_listed_skill_names(raw_output: str) -> tuple[str, ...]:
     return tuple(names)
 
 
+@dataclass(frozen=True)
+class HostFeedConfig:
+    """Package-feed configuration captured from the caller before isolating HOME."""
+
+    npmrc_lines: tuple[str, ...] = ()
+    passthrough_env: tuple[tuple[str, str], ...] = ()
+
+
+_PASSTHROUGH_FEED_ENV_KEYS: tuple[str, ...] = (
+    "npm_config_registry",
+    "NPM_CONFIG_REGISTRY",
+    "npm_config_proxy",
+    "npm_config_https_proxy",
+    "npm_config_noproxy",
+    "npm_config_cafile",
+    "npm_config_strict_ssl",
+    "NODE_EXTRA_CA_CERTS",
+    "UV_DEFAULT_INDEX",
+    "UV_INDEX",
+    "UV_INDEX_URL",
+    "UV_EXTRA_INDEX_URL",
+    "UV_NATIVE_TLS",
+    "PIP_INDEX_URL",
+    "PIP_EXTRA_INDEX_URL",
+    "PIP_CERT",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "REQUESTS_CA_BUNDLE",
+    "NUGET_SOURCE",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+)
+
+_SAFE_NPM_CONFIG_KEYS: frozenset[str] = frozenset(
+    {
+        "registry",
+        "proxy",
+        "https-proxy",
+        "noproxy",
+        "cafile",
+        "strict-ssl",
+        "replace-registry-host",
+    }
+)
+
+
+def resolve_host_feed_config(
+    environ: Mapping[str, str] | None = None,
+    *,
+    query_npm: bool = True,
+) -> HostFeedConfig:
+    """Capture the caller's configured package feeds before switching ``HOME``.
+
+    Preserves user ``.npmrc`` lines (excluding host-coupled ``prefix``/``cache``
+    paths), scoped registries and auth entries, plus effective ``npm config``
+    feed settings and Python/NuGet feed environment variables. Never hardcodes
+    machine-specific registries or package scopes.
+    """
+    src_env = os.environ if environ is None else environ
+    lines: list[str] = []
+    seen_lines: set[str] = set()
+
+    def _add_line(raw_line: str) -> None:
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith(("#", ";")):
+            return
+        key_part = stripped.split("=", 1)[0].strip().lower()
+        if key_part in {"prefix", "cache", "userconfig", "globalconfig", "init-module"}:
+            return
+        if stripped not in seen_lines:
+            seen_lines.add(stripped)
+            lines.append(stripped)
+
+    userconfig_candidates: list[Path] = []
+    explicit_userconfig = src_env.get("npm_config_userconfig") or src_env.get("NPM_CONFIG_USERCONFIG")
+    if explicit_userconfig:
+        userconfig_candidates.append(Path(explicit_userconfig))
+    caller_home = src_env.get("HOME") or src_env.get("USERPROFILE")
+    if caller_home:
+        userconfig_candidates.append(Path(caller_home) / ".npmrc")
+
+    for candidate in userconfig_candidates:
+        if candidate.is_file():
+            for raw in candidate.read_text(encoding="utf-8", errors="replace").splitlines():
+                _add_line(raw)
+            break
+
+    if query_npm and shutil.which("npm", path=src_env.get("PATH")):
+        completed = subprocess.run(
+            ["npm", "config", "list", "--json"],
+            env=dict(src_env),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if completed.returncode == 0:
+            try:
+                parsed = json.loads(completed.stdout)
+            except json.JSONDecodeError:
+                parsed = {}
+            if isinstance(parsed, dict):
+                for key, value in sorted(parsed.items()):
+                    if value is None or value == "" or isinstance(value, (list, dict)):
+                        continue
+                    is_scoped_registry = key.startswith("@") and key.endswith(":registry")
+                    if key in _SAFE_NPM_CONFIG_KEYS or is_scoped_registry:
+                        rendered = "true" if value is True else "false" if value is False else str(value)
+                        _add_line(f"{key}={rendered}")
+
+    passthrough: list[tuple[str, str]] = []
+    for key in _PASSTHROUGH_FEED_ENV_KEYS:
+        val = src_env.get(key)
+        if val:
+            passthrough.append((key, val))
+    # Also preserve any scoped npm_config_@scope__registry env vars if set.
+    for key, val in sorted(src_env.items()):
+        if (
+            val
+            and key.lower().startswith("npm_config_")
+            and key not in {k for k, _ in passthrough}
+            and ("registry" in key.lower() or "proxy" in key.lower() or "cafile" in key.lower())
+        ):
+            passthrough.append((key, val))
+
+    return HostFeedConfig(
+        npmrc_lines=tuple(lines),
+        passthrough_env=tuple(passthrough),
+    )
+
+
 def build_isolated_env(
     home: Path,
     *,
     npm_cache: Path,
+    feed_config: HostFeedConfig | None = None,
     extra_env: Mapping[str, str] | None = None,
     path_override: str | None = None,
 ) -> dict[str, str]:
-    """Construct a hermetic client environment preserving corporate feeds and disabling telemetry."""
+    """Construct a hermetic client environment preserving resolved feeds and disabling telemetry."""
+    resolved_feeds = feed_config if feed_config is not None else resolve_host_feed_config()
     home.mkdir(parents=True, exist_ok=True)
     copilot_home = home / ".copilot"
     copilot_home.mkdir(parents=True, exist_ok=True)
@@ -188,14 +325,13 @@ def build_isolated_env(
     npm_cache.mkdir(parents=True, exist_ok=True)
 
     npmrc = home / ".npmrc"
-    npmrc.write_text(
-        f"registry={CORPORATE_NPM_REGISTRY}\n"
-        f"@jinlee794:registry={CORPORATE_NPM_REGISTRY}\n"
-        "update-notifier=false\n"
-        "audit=false\n"
-        "fund=false\n",
-        encoding="utf-8",
-    )
+    npmrc_body = [
+        *resolved_feeds.npmrc_lines,
+        "update-notifier=false",
+        "audit=false",
+        "fund=false",
+    ]
+    npmrc.write_text("\n".join(npmrc_body) + "\n", encoding="utf-8")
 
     env: dict[str, str] = {}
     for key in ("PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "LANG", "LC_ALL", "TMPDIR", "TMP", "TEMP"):
@@ -203,6 +339,9 @@ def build_isolated_env(
             env[key] = os.environ[key]
     if path_override is not None:
         env["PATH"] = path_override
+
+    for key, val in resolved_feeds.passthrough_env:
+        env[key] = val
 
     env.update(
         {
@@ -214,12 +353,9 @@ def build_isolated_env(
             "XDG_STATE_HOME": str(home / ".local" / "state"),
             "npm_config_userconfig": str(npmrc),
             "npm_config_cache": str(npm_cache),
-            "npm_config_registry": CORPORATE_NPM_REGISTRY,
             "npm_config_update_notifier": "false",
             "npm_config_audit": "false",
             "npm_config_fund": "false",
-            "UV_DEFAULT_INDEX": CORPORATE_PYPI_INDEX,
-            "PIP_INDEX_URL": CORPORATE_PYPI_INDEX,
             "DO_NOT_TRACK": "1",
             "DISABLE_TELEMETRY": "1",
             "CI": "1",
@@ -232,55 +368,192 @@ def build_isolated_env(
     return env
 
 
-def materialize_candidate_git_remote(source_repo: Path, dest_bare_repo: Path) -> str:
-    """Create a bare ``file://`` Git remote from ``source_repo``'s tracked index/HEAD.
+@dataclass(frozen=True)
+class CandidateGitRemote:
+    """Materialized bare ``file://`` Git remote and its exact commit/tree identity."""
 
-    Includes staged index state when ``source_repo`` is a working tree so
-    uncommitted candidate changes on the integration worktree can be tested
-    through the real Git-clone path of ``npx skills`` without mutating ``source_repo``.
+    url: str
+    repo_path: Path
+    commit_oid: str
+    tree_oid: str
+    staged: bool
+
+
+def materialize_candidate_git_remote(
+    source_repo: Path,
+    dest_bare_repo: Path,
+    *,
+    revision: str = "HEAD",
+    include_staged: bool = False,
+) -> CandidateGitRemote:
+    """Materialize a bare ``file://`` Git remote without deleting preexisting paths or mutating ``source_repo``.
+
+    - Clean-head mode (``include_staged=False``, default): clones ``source_repo``
+      as a bare repository and points ``HEAD`` -> ``refs/heads/candidate`` at the
+      exact resolved ``revision^{commit}``, preserving both the exact commit SHA
+      and exact Git tree OID.
+    - Staged mode (``include_staged=True``): when the Git index of ``source_repo``
+      differs from ``HEAD^{tree}``, writes the staged index tree into the bare
+      clone using ``GIT_ALTERNATE_OBJECT_DIRECTORIES`` + ``repack -a -d`` so
+      staged changes can be proved without writing a single object or ref back
+      into ``source_repo``.
     """
+    if dest_bare_repo.exists() or dest_bare_repo.is_symlink():
+        raise StandaloneInstallError(
+            f"refusing to overwrite or delete preexisting destination path: {dest_bare_repo}"
+        )
+    dest_bare_repo.parent.mkdir(parents=True, exist_ok=True)
+
     clean_env = {
         k: v
         for k, v in os.environ.items()
         if not k.startswith("GIT_CONFIG_") and k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
     }
-    staging = dest_bare_repo.parent / f"{dest_bare_repo.name}-work"
-    if staging.exists():
-        shutil.rmtree(staging)
-    staging.mkdir(parents=True)
-    try:
-        subprocess.run(["git", "init", "-q", "-b", "main", str(staging)], env=clean_env, check=True)
-        subprocess.run(["git", "-C", str(staging), "config", "user.name", "Candidate Harness"], env=clean_env, check=True)
-        subprocess.run(["git", "-C", str(staging), "config", "user.email", "harness@example.invalid"], env=clean_env, check=True)
-        subprocess.run(["git", "-C", str(staging), "config", "commit.gpgsign", "false"], env=clean_env, check=True)
+    base_commit = subprocess.run(
+        ["git", "-c", "core.fsmonitor=false", "-C", str(source_repo), "rev-parse", "--verify", f"{revision}^{{commit}}"],
+        env=clean_env,
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout.strip()
+    base_tree = subprocess.run(
+        ["git", "-c", "core.fsmonitor=false", "-C", str(source_repo), "rev-parse", "--verify", f"{base_commit}^{{tree}}"],
+        env=clean_env,
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout.strip()
 
-        tracked = subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", "-C", str(source_repo), "ls-files", "-z"],
-            env=clean_env,
-            capture_output=True,
+    subprocess.run(
+        ["git", "clone", "--bare", "--no-local", "-q", str(source_repo), str(dest_bare_repo)],
+        env=clean_env,
+        check=True,
+    )
+
+    target_commit = base_commit
+    target_tree = base_tree
+    used_staged = False
+
+    if include_staged:
+        git_dir = Path(
+            subprocess.run(
+                ["git", "-c", "core.fsmonitor=false", "-C", str(source_repo), "rev-parse", "--path-format=absolute", "--git-dir"],
+                env=clean_env,
+                capture_output=True,
+                check=True,
+                text=True,
+            ).stdout.strip()
+        )
+        common_dir = Path(
+            subprocess.run(
+                ["git", "-c", "core.fsmonitor=false", "-C", str(source_repo), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                env=clean_env,
+                capture_output=True,
+                check=True,
+                text=True,
+            ).stdout.strip()
+        )
+        index_file = git_dir / "index"
+        if index_file.is_file():
+            tmp_index = dest_bare_repo / "candidate-staged.index"
+            shutil.copy2(index_file, tmp_index)
+            try:
+                alt_env = {
+                    **clean_env,
+                    "GIT_INDEX_FILE": str(tmp_index),
+                    "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(common_dir / "objects"),
+                }
+                staged_tree = subprocess.run(
+                    ["git", "-C", str(dest_bare_repo), "write-tree"],
+                    env=alt_env,
+                    capture_output=True,
+                    check=True,
+                    text=True,
+                ).stdout.strip()
+                if staged_tree != base_tree:
+                    commit_env = {
+                        **clean_env,
+                        "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(common_dir / "objects"),
+                        "GIT_AUTHOR_NAME": "Staged Candidate",
+                        "GIT_AUTHOR_EMAIL": "staged@example.invalid",
+                        "GIT_COMMITTER_NAME": "Staged Candidate",
+                        "GIT_COMMITTER_EMAIL": "staged@example.invalid",
+                    }
+                    target_commit = subprocess.run(
+                        [
+                            "git",
+                            "-C",
+                            str(dest_bare_repo),
+                            "commit-tree",
+                            staged_tree,
+                            "-p",
+                            base_commit,
+                            "-m",
+                            "staged candidate index",
+                        ],
+                        env=commit_env,
+                        capture_output=True,
+                        check=True,
+                        text=True,
+                    ).stdout.strip()
+                    target_tree = staged_tree
+                    used_staged = True
+            finally:
+                tmp_index.unlink(missing_ok=True)
+
+    subprocess.run(
+        ["git", "-C", str(dest_bare_repo), "update-ref", "refs/heads/candidate", target_commit],
+        env=clean_env,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(dest_bare_repo), "symbolic-ref", "HEAD", "refs/heads/candidate"],
+        env=clean_env,
+        check=True,
+    )
+    if used_staged:
+        common_dir = Path(
+            subprocess.run(
+                ["git", "-c", "core.fsmonitor=false", "-C", str(source_repo), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                env=clean_env,
+                capture_output=True,
+                check=True,
+                text=True,
+            ).stdout.strip()
+        )
+        subprocess.run(
+            ["git", "-C", str(dest_bare_repo), "repack", "-a", "-d", "-q"],
+            env={**clean_env, "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(common_dir / "objects")},
             check=True,
-        ).stdout.decode("utf-8")
-        for rel in tracked.split("\0"):
-            if not rel:
-                continue
-            src_file = source_repo / rel
-            if not src_file.exists() and not src_file.is_symlink():
-                continue
-            dst_file = staging / rel
-            dst_file.parent.mkdir(parents=True, exist_ok=True)
-            if src_file.is_symlink():
-                dst_file.symlink_to(os.readlink(src_file))
-            else:
-                shutil.copy2(src_file, dst_file)
+        )
 
-        subprocess.run(["git", "-C", str(staging), "add", "-A"], env=clean_env, check=True)
-        subprocess.run(["git", "-C", str(staging), "commit", "-q", "-m", "candidate snapshot"], env=clean_env, check=True)
-        if dest_bare_repo.exists():
-            shutil.rmtree(dest_bare_repo)
-        subprocess.run(["git", "clone", "--bare", "-q", str(staging), str(dest_bare_repo)], env=clean_env, check=True)
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
-    return dest_bare_repo.resolve().as_uri()
+    verified_commit = subprocess.run(
+        ["git", "-C", str(dest_bare_repo), "rev-parse", "HEAD"],
+        env=clean_env,
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout.strip()
+    verified_tree = subprocess.run(
+        ["git", "-C", str(dest_bare_repo), "rev-parse", "HEAD^{tree}"],
+        env=clean_env,
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout.strip()
+    if verified_commit != target_commit or verified_tree != target_tree:
+        raise StandaloneInstallError(
+            f"candidate remote mismatch: got commit {verified_commit} (tree {verified_tree}), "
+            f"expected commit {target_commit} (tree {target_tree})"
+        )
+
+    return CandidateGitRemote(
+        url=dest_bare_repo.resolve().as_uri(),
+        repo_path=dest_bare_repo.resolve(),
+        commit_oid=verified_commit,
+        tree_oid=verified_tree,
+        staged=used_staged,
+    )
 
 
 @dataclass
@@ -328,23 +601,53 @@ class StandaloneInstallerHarness:
     """Reusable driver for the real ``skills`` CLI in disposable client homes."""
 
     scratch_root: Path
+    skills_version: str = PINNED_SKILLS_CLI_VERSION
+    feed_config: HostFeedConfig = field(default_factory=resolve_host_feed_config)
     npm_cache: Path = field(init=False)
     _skills_bin: Path | None = field(default=None, init=False, repr=False)
-    _npx_Env: dict[str, str] | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.scratch_root.mkdir(parents=True, exist_ok=True)
         self.npm_cache = self.scratch_root / "npm-cache"
         self.npm_cache.mkdir(parents=True, exist_ok=True)
 
+    @property
+    def npx_package_spec(self) -> str:
+        return f"skills@{self.skills_version}"
+
+    @staticmethod
+    def require_authoring_tools(
+        environ: Mapping[str, str] | None = None,
+    ) -> dict[str, str]:
+        """Fail closed when any required authoring/installer tool is absent."""
+        search_path = (os.environ if environ is None else environ).get("PATH")
+        resolved: dict[str, str] = {}
+        missing: list[str] = []
+        for tool in ("git", "node", "npm", "npx"):
+            found = shutil.which(tool, path=search_path)
+            if found is None:
+                missing.append(tool)
+            else:
+                resolved[tool] = found
+        if missing:
+            raise StandaloneInstallError(
+                f"missing required standalone installer authoring tool(s): {', '.join(missing)}"
+            )
+        return resolved
+
     def _ensure_skills_cli(self) -> Path:
-        """Resolve ``npx --yes skills`` once through the corporate feed into ``self.npm_cache``."""
+        """Resolve ``npx --yes --package=skills@<pinned> skills`` once into ``self.npm_cache``."""
         if self._skills_bin is not None and self._skills_bin.is_file():
             return self._skills_bin
+        self.require_authoring_tools()
         bootstrap_home = self.scratch_root / "bootstrap-home"
-        env = build_isolated_env(bootstrap_home, npm_cache=self.npm_cache)
+        env = build_isolated_env(
+            bootstrap_home,
+            npm_cache=self.npm_cache,
+            feed_config=self.feed_config,
+        )
         completed = subprocess.run(
-            ["npx", "--yes", "skills", "--version"],
+            ["npx", "--yes", f"--package={self.npx_package_spec}", "skills", "--version"],
             cwd=str(self.scratch_root),
             env=env,
             capture_output=True,
@@ -353,15 +656,29 @@ class StandaloneInstallerHarness:
         )
         if completed.returncode != 0:
             raise StandaloneInstallError(
-                f"failed to bootstrap `npx skills` from {CORPORATE_NPM_REGISTRY}: "
+                f"failed to bootstrap `{self.npx_package_spec}` via configured npm feed: "
                 f"{completed.stderr or completed.stdout}"
             )
-        candidates = sorted(self.npm_cache.glob("_npx/*/node_modules/.bin/skills"))
-        if not candidates:
+        observed_version = completed.stdout.strip().splitlines()[-1].strip() if completed.stdout.strip() else ""
+        if observed_version != self.skills_version:
             raise StandaloneInstallError(
-                f"npx succeeded ({completed.stdout.strip()}) but left no cached skills binary under {self.npm_cache}"
+                f"pinned `{self.npx_package_spec}` resolved unexpected CLI version {observed_version!r}"
             )
-        self._skills_bin = candidates[-1]
+        matched_bins: list[Path] = []
+        for pkg_json in sorted(self.npm_cache.glob("_npx/*/node_modules/skills/package.json")):
+            try:
+                meta = json.loads(pkg_json.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if meta.get("version") == self.skills_version:
+                bin_candidate = pkg_json.parent.parent / ".bin" / "skills"
+                if bin_candidate.is_file():
+                    matched_bins.append(bin_candidate)
+        if not matched_bins:
+            raise StandaloneInstallError(
+                f"npx succeeded ({observed_version}) but left no cached {self.npx_package_spec} binary under {self.npm_cache}"
+            )
+        self._skills_bin = matched_bins[-1]
         return self._skills_bin
 
     def run_skills_cli(
@@ -373,7 +690,7 @@ class StandaloneInstallerHarness:
         via_npx: bool = False,
         extra_env: Mapping[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
-        """Run the real ``skills`` CLI inside ``home`` and ``cwd``."""
+        """Run the real pinned ``skills`` CLI inside ``home`` and ``cwd``."""
         cwd.mkdir(parents=True, exist_ok=True)
         if not (cwd / ".git").exists():
             clean_git_env = {
@@ -382,10 +699,15 @@ class StandaloneInstallerHarness:
                 if not k.startswith("GIT_CONFIG_") and k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
             }
             subprocess.run(["git", "init", "-q", str(cwd)], env=clean_git_env, check=True)
-        env = build_isolated_env(home, npm_cache=self.npm_cache, extra_env=extra_env)
+        env = build_isolated_env(
+            home,
+            npm_cache=self.npm_cache,
+            feed_config=self.feed_config,
+            extra_env=extra_env,
+        )
         if via_npx:
             self._ensure_skills_cli()
-            cmd = ["npx", "--offline", "--yes", "skills", *args]
+            cmd = ["npx", "--offline", "--yes", f"--package={self.npx_package_spec}", "skills", *args]
         else:
             cmd = [str(self._ensure_skills_cli()), *args]
         return subprocess.run(
@@ -521,7 +843,7 @@ class StandaloneInstallerHarness:
         copilot_bin = shutil.which("copilot")
         if copilot_bin is None:
             return discover_client_skills(home=home, cwd=cwd)
-        env = build_isolated_env(home, npm_cache=self.npm_cache)
+        env = build_isolated_env(home, npm_cache=self.npm_cache, feed_config=self.feed_config)
         completed = subprocess.run(
             [copilot_bin, "skill", "list", "--json"],
             cwd=str(cwd),
@@ -835,7 +1157,8 @@ def verify_isolated_skill_package(
 def export_inventory_manifest() -> dict:
     """Return a JSON-serializable summary of the public standalone inventory and modes."""
     return {
-        "installer": "npx skills",
+        "installer": f"npx --package={PINNED_SKILLS_NPX_PACKAGE} skills",
+        "pinned_skills_cli_version": PINNED_SKILLS_CLI_VERSION,
         "top_level_count": len(top_level_public_names()),
         "nested_selectable_count": len(nested_public_names()),
         "total_selectable_count": len(all_selectable_public_names()),

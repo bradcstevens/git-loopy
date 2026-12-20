@@ -1,0 +1,262 @@
+"""Offline verification of the public standalone Skill inventory and notices (#1070).
+
+Runs entirely offline in Python with zero Node, npm, npx or network prerequisites,
+keeping the Python Integration feedback loop fast and network-free while guarding:
+- Public inventory completeness (45 top-level + 4 nested Foundry Skills = 49) and
+  mode declarations in ``scripts/standalone_installer_harness.py``.
+- Presence of both MIT notices and the ``mattpocock/skills`` attribution inside
+  every public Skill package's ``LICENSE``, plus absence of root recursive-discovery
+  overrides (``SKILL.md``, ``skills.sh.json``, ``.claude-plugin/*``) and absence of
+  live ``upstream-sync/SKILL.md``.
+- Host feed resolution and isolated environment construction without hardcoded
+  machine-specific registries or package scopes.
+- Clean-HEAD exact Git commit/tree preservation, preexisting-directory refusal,
+  and ``include_staged=True`` staged-index materialization without mutating the
+  source repository.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+
+PROVENANCE_RELPATH = "docs/skills/import-provenance.json"
+
+
+def _find_repo_root() -> Path | None:
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "docs" / "adr").is_dir() and (parent / "GLOSSARY.md").is_file():
+            return parent
+    return None
+
+
+def _load_harness(repo_root: Path):
+    harness_path = repo_root / "scripts" / "standalone_installer_harness.py"
+    spec = importlib.util.spec_from_file_location("standalone_installer_harness", harness_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def repo_root() -> Path:
+    root = _find_repo_root()
+    if root is None:  # pragma: no cover - installed-wheel run
+        pytest.skip("repo root not found (installed-wheel run)")
+    return root
+
+
+@pytest.fixture(scope="module")
+def harness_mod(repo_root: Path):
+    return _load_harness(repo_root)
+
+
+def test_offline_public_inventory_notices_and_no_recursive_discovery_overrides(
+    repo_root: Path, harness_mod
+) -> None:
+    if shutil.which("git") is None:  # pragma: no cover
+        pytest.skip("git is required to inspect tracked Skill files")
+
+    provenance = json.loads((repo_root / PROVENANCE_RELPATH).read_text(encoding="utf-8"))
+    license_sha256 = provenance["layout"]["license_sha256"]
+
+    manifest = harness_mod.export_inventory_manifest()
+    assert manifest["pinned_skills_cli_version"] == "1.10.1"
+    assert manifest["top_level_count"] == provenance["layout"]["top_level_public_skill_count"] == 45
+    assert manifest["nested_selectable_count"] == len(provenance["layout"]["nested_public_skill_prompts"]) == 4
+    assert manifest["total_selectable_count"] == 49
+
+    tracked_prompts = sorted(
+        path
+        for path in subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "-C", str(repo_root), "ls-files", "*SKILL.md"],
+            capture_output=True,
+            check=True,
+            text=True,
+        ).stdout.splitlines()
+        if path.strip()
+    )
+    spec_prompts = sorted(f"{spec.source_dir}/SKILL.md" for spec in harness_mod.PUBLIC_SKILL_SPECS)
+    assert tracked_prompts == spec_prompts
+
+    for spec in harness_mod.PUBLIC_SKILL_SPECS:
+        assert spec.supported_modes, f"public Skill {spec.name} declares no supported modes"
+        assert spec.isolation_group in {"1070", "1071", "1072", "1073", "1074"}
+        skill_dir = repo_root / spec.source_dir
+        harness_mod.verify_skill_notice(skill_dir, expected_sha256=license_sha256)
+
+    for discovery_override in (
+        "SKILL.md",
+        "skills.sh.json",
+        ".claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+    ):
+        assert not (repo_root / discovery_override).exists(), (
+            f"candidate must not rely on root discovery override {discovery_override}"
+        )
+
+    assert (repo_root / "scripts/upstream-sync/skills/upstream-sync/SKILL.archived.md").is_file()
+    assert not (repo_root / "scripts/upstream-sync/skills/upstream-sync/SKILL.md").exists()
+
+
+def test_feed_resolution_preserves_caller_config_without_hardcoded_host_registries(
+    tmp_path: Path, repo_root: Path, harness_mod
+) -> None:
+    # Ensure shipped harness source contains no hardcoded machine-specific registry or scope.
+    harness_source = (repo_root / "scripts" / "standalone_installer_harness.py").read_text(encoding="utf-8")
+    suite_source = (repo_root / "scripts" / "test-standalone-installer.py").read_text(encoding="utf-8")
+    for text in (harness_source, suite_source):
+        assert "packagefeedproxy" not in text
+        assert "@jinlee794" not in text
+        assert "registry.npmjs.org" not in text
+
+    caller_home = tmp_path / "caller-home"
+    caller_home.mkdir()
+    (caller_home / ".npmrc").write_text(
+        "prefix=/host/specific/prefix\n"
+        "cache=/host/specific/cache\n"
+        "registry=https://npm.corp.example.invalid/\n"
+        "@custom-scope:registry=https://scoped.corp.example.invalid/\n"
+        "//pkg.corp.example.invalid/:_authToken=secret-token\n",
+        encoding="utf-8",
+    )
+    caller_env = {
+        "HOME": str(caller_home),
+        "npm_config_registry": "https://npm.corp.example.invalid/",
+        "UV_DEFAULT_INDEX": "https://pypi.corp.example.invalid/simple/",
+        "PIP_INDEX_URL": "https://pypi.corp.example.invalid/simple/",
+        "NUGET_SOURCE": "https://nuget.corp.example.invalid/v3/index.json",
+    }
+
+    feed_cfg = harness_mod.resolve_host_feed_config(caller_env, query_npm=False)
+    isolated_home = tmp_path / "isolated-home"
+    isolated_cache = tmp_path / "isolated-cache"
+    env = harness_mod.build_isolated_env(
+        isolated_home,
+        npm_cache=isolated_cache,
+        feed_config=feed_cfg,
+    )
+
+    assert env["HOME"] == str(isolated_home)
+    assert env["XDG_CONFIG_HOME"] == str(isolated_home / ".config")
+    assert env["COPILOT_HOME"] == str(isolated_home / ".copilot")
+    assert env["npm_config_registry"] == "https://npm.corp.example.invalid/"
+    assert env["UV_DEFAULT_INDEX"] == "https://pypi.corp.example.invalid/simple/"
+    assert env["PIP_INDEX_URL"] == "https://pypi.corp.example.invalid/simple/"
+    assert env["NUGET_SOURCE"] == "https://nuget.corp.example.invalid/v3/index.json"
+    assert env["DO_NOT_TRACK"] == "1"
+    assert env["DISABLE_TELEMETRY"] == "1"
+
+    isolated_npmrc = (isolated_home / ".npmrc").read_text(encoding="utf-8")
+    assert "registry=https://npm.corp.example.invalid/" in isolated_npmrc
+    assert "@custom-scope:registry=https://scoped.corp.example.invalid/" in isolated_npmrc
+    assert "//pkg.corp.example.invalid/:_authToken=secret-token" in isolated_npmrc
+    assert "prefix=" not in isolated_npmrc
+    assert "cache=/host/specific/cache" not in isolated_npmrc
+
+
+def test_materialize_candidate_preserves_clean_head_refuses_preexisting_and_supports_staged_changes(
+    tmp_path: Path, harness_mod
+) -> None:
+    if shutil.which("git") is None:  # pragma: no cover
+        pytest.skip("git is required to test candidate Git remote materialization")
+
+    clean_env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("GIT_CONFIG_") and k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
+    }
+    src = tmp_path / "src"
+    src.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(src)], env=clean_env, check=True)
+    subprocess.run(["git", "-C", str(src), "config", "user.name", "Test"], env=clean_env, check=True)
+    subprocess.run(["git", "-C", str(src), "config", "user.email", "test@example.invalid"], env=clean_env, check=True)
+    subprocess.run(["git", "-C", str(src), "config", "commit.gpgsign", "false"], env=clean_env, check=True)
+    (src / "skills" / "tdd").mkdir(parents=True)
+    (src / "skills" / "tdd" / "SKILL.md").write_text(
+        "---\nname: tdd\ndescription: Clean head.\n---\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "-C", str(src), "add", "-A"], env=clean_env, check=True)
+    subprocess.run(["git", "-C", str(src), "commit", "-q", "-m", "initial"], env=clean_env, check=True)
+
+    head_sha = subprocess.run(
+        ["git", "-C", str(src), "rev-parse", "HEAD"], env=clean_env, capture_output=True, check=True, text=True
+    ).stdout.strip()
+    head_tree = subprocess.run(
+        ["git", "-C", str(src), "rev-parse", "HEAD^{tree}"], env=clean_env, capture_output=True, check=True, text=True
+    ).stdout.strip()
+
+    clean_remote = harness_mod.materialize_candidate_git_remote(src, tmp_path / "clean.git")
+    assert clean_remote.commit_oid == head_sha
+    assert clean_remote.tree_oid == head_tree
+    assert clean_remote.staged is False
+
+    # Preexisting destination directory is never deleted or overwritten.
+    existing = tmp_path / "existing.git"
+    existing.mkdir()
+    marker = existing / "do-not-delete.txt"
+    marker.write_text("intact", encoding="utf-8")
+    with pytest.raises(harness_mod.StandaloneInstallError, match="preexisting destination"):
+        harness_mod.materialize_candidate_git_remote(src, existing)
+    assert marker.read_text(encoding="utf-8") == "intact"
+
+    # Staged index change is captured when include_staged=True without mutating src HEAD.
+    (src / "skills" / "tdd" / "SKILL.md").write_text(
+        "---\nname: tdd\ndescription: Staged change.\n---\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "-C", str(src), "add", "skills/tdd/SKILL.md"], env=clean_env, check=True)
+    staged_tree = subprocess.run(
+        ["git", "-C", str(src), "write-tree"], env=clean_env, capture_output=True, check=True, text=True
+    ).stdout.strip()
+
+    staged_remote = harness_mod.materialize_candidate_git_remote(
+        src, tmp_path / "staged.git", include_staged=True
+    )
+    assert staged_remote.staged is True
+    assert staged_remote.tree_oid == staged_tree
+    assert staged_remote.commit_oid != head_sha
+
+    src_head_after = subprocess.run(
+        ["git", "-C", str(src), "rev-parse", "HEAD"], env=clean_env, capture_output=True, check=True, text=True
+    ).stdout.strip()
+    assert src_head_after == head_sha
+
+    blob_in_staged_remote = subprocess.run(
+        ["git", "-C", str(staged_remote.repo_path), "show", "HEAD:skills/tdd/SKILL.md"],
+        env=clean_env,
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout
+    assert "Staged change." in blob_in_staged_remote
+
+
+def test_parse_listed_skill_names_and_offline_package_verification_fail_closed(
+    tmp_path: Path, harness_mod
+) -> None:
+    sample_output = (
+        "\x1b[36m┌   skills\x1b[39m\n"
+        "◇  Available Skills\n"
+        "│\n"
+        "│    ask\n"
+        "│      Choose a skill.\n"
+        "│    tdd\n"
+        "│      Test-driven development.\n"
+        "└  Use --skill <name> to install specific skills\n"
+    )
+    assert harness_mod.parse_listed_skill_names(sample_output) == ("ask", "tdd")
+
+    with pytest.raises(harness_mod.StandaloneInstallError, match="missing required standalone installer authoring tool"):
+        harness_mod.StandaloneInstallerHarness.require_authoring_tools({"PATH": str(tmp_path)})
