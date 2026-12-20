@@ -157,7 +157,7 @@ az cognitiveservices account deployment delete --name <account> --resource-group
 
 - **preset** - Quick deployment to best region with automatic configuration
 - **microsoft-foundry** - Parent skill for all Azure AI Foundry operations
-- **[quota](../../../quota/quota.md)** — For quota viewing, increase requests, and troubleshooting quota errors, defer to this skill instead of duplicating guidance
+- **[quota](references/quota/quota.md)** — Bundled quota reference for quota viewing, increase requests, and troubleshooting quota errors
 - **rbac** - Manage permissions and access control
 
 ---

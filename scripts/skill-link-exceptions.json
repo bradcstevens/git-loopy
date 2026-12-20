@@ -1,17 +1,1 @@
-{
-  "skills/microsoft-foundry/models/deploy-model/SKILL.md": [
-    "skills/microsoft-foundry/quota/quota.md"
-  ],
-  "skills/microsoft-foundry/models/deploy-model/capacity/SKILL.md": [
-    "skills/microsoft-foundry/models/deploy-model/SKILL.md",
-    "skills/microsoft-foundry/models/deploy-model/customize/SKILL.md",
-    "skills/microsoft-foundry/models/deploy-model/preset/SKILL.md",
-    "skills/microsoft-foundry/quota/quota.md"
-  ],
-  "skills/microsoft-foundry/models/deploy-model/customize/SKILL.md": [
-    "skills/microsoft-foundry/quota/quota.md"
-  ],
-  "skills/microsoft-foundry/models/deploy-model/preset/SKILL.md": [
-    "skills/microsoft-foundry/quota/quota.md"
-  ]
-}
+{}

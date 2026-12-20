@@ -328,6 +328,141 @@ SHARED_RESOURCE_RULES: tuple[SharedResourceRule, ...] = (
         transform="skill_body",
         executable=False,
     ),
+    SharedResourceRule(
+        rule_id="foundry-quota-guide",
+        source="skills/microsoft-foundry/quota/quota.md",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/references/quota/quota.md",
+            "skills/microsoft-foundry/models/deploy-model/capacity/references/quota/quota.md",
+            "skills/microsoft-foundry/models/deploy-model/customize/references/quota/quota.md",
+            "skills/microsoft-foundry/models/deploy-model/preset/references/quota/quota.md",
+        ),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="foundry-quota-workflows",
+        source="skills/microsoft-foundry/quota/references/workflows.md",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/references/quota/references/workflows.md",
+            "skills/microsoft-foundry/models/deploy-model/capacity/references/quota/references/workflows.md",
+            "skills/microsoft-foundry/models/deploy-model/customize/references/quota/references/workflows.md",
+            "skills/microsoft-foundry/models/deploy-model/preset/references/quota/references/workflows.md",
+        ),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="foundry-quota-error-resolution",
+        source="skills/microsoft-foundry/quota/references/error-resolution.md",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/references/quota/references/error-resolution.md",
+            "skills/microsoft-foundry/models/deploy-model/capacity/references/quota/references/error-resolution.md",
+            "skills/microsoft-foundry/models/deploy-model/customize/references/quota/references/error-resolution.md",
+            "skills/microsoft-foundry/models/deploy-model/preset/references/quota/references/error-resolution.md",
+        ),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="foundry-quota-troubleshooting",
+        source="skills/microsoft-foundry/quota/references/troubleshooting.md",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/references/quota/references/troubleshooting.md",
+            "skills/microsoft-foundry/models/deploy-model/capacity/references/quota/references/troubleshooting.md",
+            "skills/microsoft-foundry/models/deploy-model/customize/references/quota/references/troubleshooting.md",
+            "skills/microsoft-foundry/models/deploy-model/preset/references/quota/references/troubleshooting.md",
+        ),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="foundry-quota-optimization",
+        source="skills/microsoft-foundry/quota/references/optimization.md",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/references/quota/references/optimization.md",
+            "skills/microsoft-foundry/models/deploy-model/capacity/references/quota/references/optimization.md",
+            "skills/microsoft-foundry/models/deploy-model/customize/references/quota/references/optimization.md",
+            "skills/microsoft-foundry/models/deploy-model/preset/references/quota/references/optimization.md",
+        ),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="foundry-quota-capacity-planning",
+        source="skills/microsoft-foundry/quota/references/capacity-planning.md",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/references/quota/references/capacity-planning.md",
+            "skills/microsoft-foundry/models/deploy-model/capacity/references/quota/references/capacity-planning.md",
+            "skills/microsoft-foundry/models/deploy-model/customize/references/quota/references/capacity-planning.md",
+            "skills/microsoft-foundry/models/deploy-model/preset/references/quota/references/capacity-planning.md",
+        ),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="foundry-quota-ptu-guide",
+        source="skills/microsoft-foundry/quota/references/ptu-guide.md",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/references/quota/references/ptu-guide.md",
+            "skills/microsoft-foundry/models/deploy-model/capacity/references/quota/references/ptu-guide.md",
+            "skills/microsoft-foundry/models/deploy-model/customize/references/quota/references/ptu-guide.md",
+            "skills/microsoft-foundry/models/deploy-model/preset/references/quota/references/ptu-guide.md",
+        ),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="foundry-deploy-model-project-selection",
+        source="skills/microsoft-foundry/models/deploy-model/SKILL.md",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/capacity/references/project-selection.md",
+            "skills/microsoft-foundry/models/deploy-model/customize/references/project-selection.md",
+            "skills/microsoft-foundry/models/deploy-model/preset/references/project-selection.md",
+        ),
+        transform="skill_body_strip_subskill_links",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="foundry-generate-deployment-name-sh",
+        source="skills/microsoft-foundry/models/deploy-model/scripts/generate_deployment_name.sh",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/preset/scripts/generate_deployment_name.sh",
+            "skills/microsoft-foundry/models/deploy-model/customize/scripts/generate_deployment_name.sh",
+        ),
+        transform="verbatim_file",
+        executable=True,
+    ),
+    SharedResourceRule(
+        rule_id="foundry-generate-deployment-name-ps1",
+        source="skills/microsoft-foundry/models/deploy-model/scripts/generate_deployment_name.ps1",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/preset/scripts/generate_deployment_name.ps1",
+            "skills/microsoft-foundry/models/deploy-model/customize/scripts/generate_deployment_name.ps1",
+        ),
+        transform="verbatim_file",
+        executable=False,
+    ),
+    SharedResourceRule(
+        rule_id="foundry-generate-deployment-url-sh",
+        source="skills/microsoft-foundry/models/deploy-model/scripts/generate_deployment_url.sh",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/preset/scripts/generate_deployment_url.sh",
+            "skills/microsoft-foundry/models/deploy-model/customize/scripts/generate_deployment_url.sh",
+        ),
+        transform="verbatim_file",
+        executable=True,
+    ),
+    SharedResourceRule(
+        rule_id="foundry-generate-deployment-url-ps1",
+        source="skills/microsoft-foundry/models/deploy-model/scripts/generate_deployment_url.ps1",
+        targets=(
+            "skills/microsoft-foundry/models/deploy-model/preset/scripts/generate_deployment_url.ps1",
+            "skills/microsoft-foundry/models/deploy-model/customize/scripts/generate_deployment_url.ps1",
+        ),
+        transform="verbatim_file",
+        executable=False,
+    ),
 )
 
 
@@ -409,6 +544,23 @@ def render_rule_bytes(repo_root: Path, rule: SharedResourceRule) -> bytes:
         )
         return render_generated_markdown(rewritten, source_relpath=rule.source)
 
+    if rule.transform == "skill_body_strip_subskill_links":
+        text = raw.decode("utf-8")
+        body = strip_yaml_frontmatter(text, source_label=rule.source)
+        # Convert parent->child SKILL.md Markdown links into inline code spans and
+        # rewrite parent-level references/... links to ../... for child references/.
+        rewritten = re.sub(
+            r"\[([^\]]+)\]\((?:preset|customize|capacity)/SKILL\.md\)",
+            r"`\1`",
+            body,
+        )
+        rewritten = re.sub(
+            r"(\]\()(?:\./)?references/",
+            r"\1",
+            rewritten,
+        )
+        return render_generated_markdown(rewritten, source_relpath=rule.source)
+
     if rule.transform == "skill_body":
         text = raw.decode("utf-8")
         body = strip_yaml_frontmatter(text, source_label=rule.source)
@@ -467,7 +619,7 @@ def _extract_relative_markdown_links(markdown_text: str) -> tuple[str, ...]:
         unspanned = re.sub(r"`[^`]*`", "", line)
         for match in _MARKDOWN_LINK_RE.finditer(unspanned):
             raw = match.group(1).strip()
-            if not raw or raw.startswith(("#", "http://", "https://", "mailto:")):
+            if not raw or raw.startswith(("#", "//")) or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", raw):
                 continue
             cleaned = raw.split("#", 1)[0].split("?", 1)[0].strip()
             if cleaned:
@@ -641,7 +793,7 @@ def copy_minimal_shared_resource_candidate(
         src_skill = source_repo / skill_rel
         dst_skill = dest_repo / skill_rel
         if skill_rel in full_copy_skills:
-            shutil.copytree(src_skill, dst_skill)
+            shutil.copytree(src_skill, dst_skill, dirs_exist_ok=True)
         else:
             dst_skill.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src_skill / "SKILL.md", dst_skill / "SKILL.md")

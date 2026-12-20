@@ -70,7 +70,7 @@ For detailed step-by-step instructions, see [workflow reference](references/work
 | Error | Symptom | Resolution |
 |-------|---------|------------|
 | Auth failure | `az account show` returns error | Run `az login` then `az account set --subscription <id>` |
-| No quota | All regions show 0 capacity | Defer to the [quota skill](../../../quota/quota.md) for increase requests and troubleshooting; check existing deployments; try alternative models |
+| No quota | All regions show 0 capacity | Follow the bundled [quota guide](references/quota/quota.md) for increase requests and troubleshooting; check existing deployments; try alternative models |
 | Model not found | Empty capacity list | Verify model name with `az cognitiveservices account list-models`; check case sensitivity |
 | Name conflict | "deployment already exists" | Append suffix to deployment name (handled automatically by `generate_deployment_name` script) |
 | Region unavailable | Region doesn't support model | Select a different region from the available list |
@@ -100,7 +100,7 @@ az cognitiveservices account deployment delete --name <acct> --resource-group <r
 ## Related Skills
 
 - **microsoft-foundry** - Parent skill for Azure AI Foundry operations
-- **[quota](../../../quota/quota.md)** — For quota viewing, increase requests, and troubleshooting quota errors, defer to this skill
+- **[quota](references/quota/quota.md)** — Bundled quota reference for quota viewing, increase requests, and troubleshooting quota errors
 - **azure-quick-review** - Review Azure resources for compliance
 - **azure-cost-estimation** - Estimate costs for Azure deployments
 - **azure-validate** - Validate Azure infrastructure before deployment

@@ -32,7 +32,7 @@ Finds available Azure OpenAI model capacity across all accessible regions and pr
 - ✅ User got a quota error and needs to find an alternative location
 - ✅ User asks "best region and project for deploying model X"
 
-**After discovery → hand off to [preset](../preset/SKILL.md) or [customize](../customize/SKILL.md) for actual deployment.**
+**After discovery → optionally suggest the separate `/preset` or `/customize` skill as the next step for actual deployment (do not require sibling installation for discovery).**
 
 ## Scripts
 
@@ -116,20 +116,20 @@ Add a "Quota Available" column to the ranked output from Phase 3:
 | westus3 | 90K TPM | ✅ | 1 | ❌ 0 (at limit) |
 | swedencentral | 100K TPM | ✅ | 0 | ✅ 100K |
 
-Regions/SKUs where `quotaAvailable = 0` should be marked with ❌ in the results. If no region has available quota, hand off to the [quota skill](../../../quota/quota.md) for increase requests and troubleshooting.
+Regions/SKUs where `quotaAvailable = 0` should be marked with ❌ in the results. If no region has available quota, follow the bundled [quota guide](references/quota/quota.md) for increase requests and troubleshooting.
 
 ### Phase 4: Present Results and Hand Off
 
 After the script outputs the ranked table (now annotated with quota info), present it to the user and ask:
 
-1. 🚀 **Quick deploy** to top recommendation with defaults → route to [preset](../preset/SKILL.md)
-2. ⚙️ **Custom deploy** with version/SKU/capacity/RAI selection → route to [customize](../customize/SKILL.md)
+1. 🚀 **Quick deploy** to top recommendation with defaults → suggest optional `/preset` as a separate next task
+2. ⚙️ **Custom deploy** with version/SKU/capacity/RAI selection → suggest optional `/customize` as a separate next task
 3. 📊 **Check another model** or capacity target → re-run Phase 2
 4. ❌ Cancel
 
 ### Phase 5: Confirm Project Before Deploying
 
-Before handing off to preset or customize, **always confirm the target project** with the user. See the [Project Selection](../SKILL.md#project-selection-all-modes) rules in the parent router.
+Before recommending `/preset` or `/customize`, **always confirm the target project** with the user. Follow the bundled [Project Selection](references/project-selection.md#project-selection-all-modes) rules.
 
 If the discovery table shows a sample project for the chosen region, suggest it as the default. Otherwise, query projects in that region and let the user pick.
 
@@ -137,13 +137,13 @@ If the discovery table shows a sample project for the chosen region, suggest it 
 
 | Error | Cause | Resolution |
 |-------|-------|------------|
-| "No capacity found" | Model not available or all at quota | Hand off to [quota skill](../../../quota/quota.md) for increase requests and troubleshooting |
+| "No capacity found" | Model not available or all at quota | Follow the bundled [quota guide](references/quota/quota.md) for increase requests and troubleshooting |
 | Script auth error | `az login` expired | Re-run `az login` |
 | Empty version list | Model not in region catalog | Try a different region: `./scripts/query_capacity.sh <model> "" eastus` |
 | "No projects found" | No AI Services resources | Guide to `project/create` skill or Azure Portal |
 
 ## Related Skills
 
-- **[preset](../preset/SKILL.md)** — Quick deployment after capacity discovery
-- **[customize](../customize/SKILL.md)** — Custom deployment after capacity discovery
-- **[quota](../../../quota/quota.md)** — For quota viewing, increase requests, and troubleshooting quota errors, defer to this skill instead of duplicating guidance
+- **`/preset`** — Optional next task for quick deployment after capacity discovery
+- **`/customize`** — Optional next task for custom deployment after capacity discovery
+- **[quota](references/quota/quota.md)** — Bundled quota reference for quota viewing, increase requests, and troubleshooting quota errors

@@ -1203,7 +1203,7 @@ def local_markdown_links(markdown_file: Path) -> tuple[str, ...]:
         unspanned = re.sub(r"`[^`]*`", "", line)
         for match in _MARKDOWN_LINK_RE.finditer(unspanned):
             raw = match.group(1).strip()
-            if not raw or raw.startswith(("#", "http://", "https://", "mailto:")):
+            if not raw or raw.startswith(("#", "//")) or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", raw):
                 continue
             target = raw.split("#", 1)[0].split("?", 1)[0].strip()
             if target:

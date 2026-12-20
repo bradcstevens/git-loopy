@@ -102,4 +102,5 @@ python3 scripts/test-standalone-installer.py || fail=1
 python3 scripts/test-interview-skills.py || fail=1
 python3 scripts/test-delivery-skills.py || fail=1
 python3 scripts/test-planning-skills.py || fail=1
+python3 scripts/test-tool-skills.py || fail=1
 exit "$fail"

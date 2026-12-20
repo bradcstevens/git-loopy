@@ -263,7 +263,7 @@ if [ -z "$AVAILABLE_REGIONS" ]; then
   echo "No regions have available capacity for $MODEL_NAME with GlobalStandard SKU."
   echo ""
   echo "Next Steps:"
-  echo "1. Request quota increase — use the quota skill (../../../quota/quota.md)"
+  echo "1. Request quota increase — follow the bundled quota guide (references/quota/quota.md)"
   echo ""
   echo "2. Check existing deployments (may be using quota):"
   echo "   az cognitiveservices account deployment list \\"

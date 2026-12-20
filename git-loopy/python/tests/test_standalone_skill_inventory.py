@@ -459,6 +459,53 @@ def test_offline_shared_skill_resources_and_drift_detection(
     ):
         assert (repo_root / packaged_ref).is_file(), f"missing packaged #1073 reference: {packaged_ref}"
 
+    # Nested and tool-backed Skills (#1074) carry self-contained packaged resources,
+    # need zero cross-Skill link exceptions, and keep model-family projections in sync.
+    link_exceptions = json.loads(
+        (repo_root / "scripts/skill-link-exceptions.json").read_text(encoding="utf-8")
+    )
+    assert link_exceptions == {}, f"expected zero cross-Skill link exceptions, got: {link_exceptions}"
+    for nested_resource in (
+        "skills/microsoft-foundry/models/deploy-model/scripts/generate_deployment_name.sh",
+        "skills/microsoft-foundry/models/deploy-model/scripts/generate_deployment_name.ps1",
+        "skills/microsoft-foundry/models/deploy-model/references/quota/quota.md",
+        "skills/microsoft-foundry/models/deploy-model/capacity/references/project-selection.md",
+        "skills/microsoft-foundry/models/deploy-model/capacity/references/quota/quota.md",
+        "skills/microsoft-foundry/models/deploy-model/customize/references/project-selection.md",
+        "skills/microsoft-foundry/models/deploy-model/customize/references/quota/quota.md",
+        "skills/microsoft-foundry/models/deploy-model/customize/scripts/generate_deployment_name.sh",
+        "skills/microsoft-foundry/models/deploy-model/customize/scripts/generate_deployment_url.sh",
+        "skills/microsoft-foundry/models/deploy-model/preset/references/project-selection.md",
+        "skills/microsoft-foundry/models/deploy-model/preset/references/quota/quota.md",
+        "skills/microsoft-foundry/models/deploy-model/preset/scripts/generate_deployment_name.sh",
+        "skills/microsoft-foundry/models/deploy-model/preset/scripts/generate_deployment_url.sh",
+        "skills/wizard/template.sh",
+        "skills/playwright-cli/references/session-management.md",
+    ):
+        assert (repo_root / nested_resource).is_file(), f"missing packaged #1074 resource: {nested_resource}"
+
+    # Verify all 49 public Skills have zero escaping or broken relative Markdown links offline.
+    for spec in harness_mod.PUBLIC_SKILL_SPECS:
+        sdir = (repo_root / spec.source_dir).resolve()
+        for md in sorted(sdir.rglob("*.md")):
+            for target in harness_mod.local_markdown_links(md):
+                resolved = (md.parent / target).resolve()
+                assert resolved.is_relative_to(sdir), (
+                    f"{spec.name}: {md.relative_to(sdir)} links outside package -> {target}"
+                )
+                assert resolved.exists(), (
+                    f"{spec.name}: {md.relative_to(sdir)} links to missing resource -> {target}"
+                )
+
+    inv_check = subprocess.run(
+        [sys.executable, "-B", str(repo_root / "scripts/sync-model-inventory.py"), "--check"],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert inv_check.returncode == 0, inv_check.stdout + inv_check.stderr
+
     # 2. Disposable fixture: source edit without updating consumer fails naming stale consumer; regeneration restores sync.
     mini_rules = (
         sync_mod.SharedResourceRule(
