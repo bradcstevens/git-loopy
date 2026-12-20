@@ -52,15 +52,24 @@ def verify_history_preserving_import(
     source_commit: str,
 ) -> tuple[str, tuple[str, ...]]:
     """Prove both original commits are reachable ancestors of a genuine merge."""
+    head = _git(repo, "rev-parse", "--verify", f"{candidate}^{{commit}}").strip()
     for label, rev in (("destination base", destination_base), ("source commit", source_commit)):
         if not re.fullmatch(r"[0-9a-f]{40}", rev):
             raise AssertionError(f"{label} must be a 40-char lowercase SHA, got {rev!r}")
-        resolved = _git(repo, "rev-parse", "--verify", f"{rev}^{{commit}}").strip()
+        probe = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--verify", f"{rev}^{{commit}}"],
+            capture_output=True,
+            text=True,
+        )
+        if probe.returncode != 0:
+            raise AssertionError(
+                f"{label} {rev} is not an ancestor of candidate {head}: "
+                "commit object is absent from repository history "
+                "(snapshot, squashed or rebased imports are rejected)"
+            )
+        resolved = probe.stdout.strip()
         if resolved != rev:
             raise AssertionError(f"{label} resolved to {resolved!r}, expected {rev!r}")
-
-    head = _git(repo, "rev-parse", "--verify", f"{candidate}^{{commit}}").strip()
-    for label, rev in (("destination base", destination_base), ("source commit", source_commit)):
         check = subprocess.run(
             ["git", "-C", str(repo), "merge-base", "--is-ancestor", rev, head],
             capture_output=True,

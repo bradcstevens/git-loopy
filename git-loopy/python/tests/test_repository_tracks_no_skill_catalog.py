@@ -157,12 +157,15 @@ def test_a_checkout_is_never_used_as_the_runners_live_skill_source(
 
     for workdir in (repo_root, checkout_with_skills):
         directories = session_module._skill_directories(str(workdir))
-        assert directories == [str(tmp_path / "config" / "git-loopy" / "skills")]
+        expected_installed = (tmp_path / "config" / "git-loopy" / "skills").resolve()
+        assert [Path(os.path.abspath(entry)).resolve() for entry in directories] == [
+            expected_installed
+        ]
         resolved_workdir = workdir.resolve()
         for entry in directories:
-            entry_path = Path(os.path.abspath(entry))
-            assert entry_path != resolved_workdir / "skills"
-            assert resolved_workdir not in entry_path.parents
+            entry_path = Path(os.path.abspath(entry)).resolve()
+            assert entry_path != (resolved_workdir / "skills").resolve()
+            assert (resolved_workdir / "skills").resolve() not in entry_path.parents
 
 
 class _TrackingGit:
