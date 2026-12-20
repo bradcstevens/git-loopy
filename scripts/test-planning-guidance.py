@@ -113,11 +113,17 @@ class PlanningGuidanceTests(unittest.TestCase):
 
     def test_grilling_loads_both_skills_and_records_without_routing(self):
         text = self.skill("grill-with-docs")
-        self.assertIn('Call the Skill tool twice, for "grilling" and "domain-modeling".', text)
+        self.assertIn("references/grilling.md", text)
+        self.assertIn("references/domain-modeling/procedure.md", text)
+        self.assertIn("Do not require or\ninstall `/grilling` or `/domain-modeling`.", text)
+        self.assertNotIn('Call the Skill tool twice, for "grilling" and "domain-modeling".', text)
         self.assertIn("## Record the decision", text)
         self.assertIn("GLOSSARY.md", text)
         self.assertIn("**Never answer your own grilling questions.**", text)
         self.assertNotIn('Call the Skill tool with "next"', text)
+        grill_me = self.skill("grill-me")
+        self.assertIn("references/grilling.md", grill_me)
+        self.assertNotIn('Call the Skill tool with "grilling".', grill_me)
 
     def test_spec_is_a_durable_planning_document_before_decomposition(self):
         text = self.skill("to-spec")

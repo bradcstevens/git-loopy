@@ -48,6 +48,16 @@ def _load_harness(repo_root: Path):
     return module
 
 
+def _load_sync_module(repo_root: Path):
+    sync_path = repo_root / "scripts" / "sync-shared-skill-resources.py"
+    spec = importlib.util.spec_from_file_location("sync_shared_skill_resources", sync_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 @pytest.fixture(scope="module")
 def repo_root() -> Path:
     root = _find_repo_root()
@@ -59,6 +69,11 @@ def repo_root() -> Path:
 @pytest.fixture(scope="module")
 def harness_mod(repo_root: Path):
     return _load_harness(repo_root)
+
+
+@pytest.fixture(scope="module")
+def sync_mod(repo_root: Path):
+    return _load_sync_module(repo_root)
 
 
 def test_offline_public_inventory_notices_and_no_recursive_discovery_overrides(
@@ -380,3 +395,70 @@ def test_parse_listed_skill_names_and_offline_package_verification_fail_closed(
 
     with pytest.raises(harness_mod.StandaloneInstallError, match="missing required standalone installer authoring tool"):
         harness_mod.StandaloneInstallerHarness.require_authoring_tools({"PATH": str(tmp_path)})
+
+
+def test_offline_shared_skill_resources_and_drift_detection(
+    tmp_path: Path, repo_root: Path, harness_mod, sync_mod
+) -> None:
+    # 1. Tracked tree is in sync with all shared resource rules (including LICENSE + interview/domain resources).
+    sync_mod.sync_shared_resources(repo_root, write=False)
+    expected_dirs = tuple(sorted(spec.source_dir for spec in harness_mod.PUBLIC_SKILL_SPECS))
+    assert tuple(sorted(sync_mod.PUBLIC_SKILL_DIRECTORIES)) == expected_dirs
+
+    # Generated private Markdown files carry no YAML frontmatter and never use basename SKILL.md.
+    for rule in sync_mod.SHARED_RESOURCE_RULES:
+        for target_rel in rule.targets:
+            assert Path(target_rel).name.lower() != "skill.md"
+            target_path = repo_root / target_rel
+            assert target_path.is_file() and not target_path.is_symlink()
+            if target_rel.endswith(".md"):
+                assert not target_path.read_text(encoding="utf-8").lstrip().startswith("---")
+
+    # 2. Disposable fixture: source edit without updating consumer fails naming stale consumer; regeneration restores sync.
+    mini_rules = (
+        sync_mod.SharedResourceRule(
+            rule_id="test-license",
+            source="LICENSE",
+            targets=("skills/grill-me/LICENSE", "skills/grill-with-docs/LICENSE"),
+            transform="license_notice",
+        ),
+        sync_mod.SharedResourceRule(
+            rule_id="test-grilling",
+            source="skills/grilling/SKILL.md",
+            targets=("skills/grill-me/references/grilling.md", "skills/grill-with-docs/references/grilling.md"),
+            transform="skill_body",
+        ),
+    )
+    shutil.copy2(repo_root / "LICENSE", tmp_path / "LICENSE")
+    for rel in ("skills/grilling", "skills/grill-me", "skills/grill-with-docs"):
+        shutil.copytree(repo_root / rel, tmp_path / rel)
+
+    sync_mod.sync_shared_resources(tmp_path, rules=mini_rules, write=False)
+
+    # Mutate source without regenerating consumer.
+    src_prompt = tmp_path / "skills/grilling/SKILL.md"
+    src_prompt.write_text(src_prompt.read_text(encoding="utf-8") + "\nExtra round rule.\n", encoding="utf-8")
+    with pytest.raises(sync_mod.SharedResourceDriftError, match="skills/grill-with-docs/references/grilling.md"):
+        sync_mod.sync_shared_resources(tmp_path, rules=mini_rules, write=False)
+
+    # Regenerate deterministically and verify repeatability.
+    updated = sync_mod.sync_shared_resources(tmp_path, rules=mini_rules, write=True)
+    assert updated == [
+        "skills/grill-me/references/grilling.md",
+        "skills/grill-with-docs/references/grilling.md",
+    ]
+    assert sync_mod.sync_shared_resources(tmp_path, rules=mini_rules, write=True) == []
+    sync_mod.sync_shared_resources(tmp_path, rules=mini_rules, write=False)
+
+    # Refuse SKILL.md target basename so private resources can never register extra Skills.
+    illegal_rule = (
+        sync_mod.SharedResourceRule(
+            rule_id="illegal-skill-md",
+            source="skills/grilling/SKILL.md",
+            targets=("skills/grill-me/references/SKILL.md",),
+            transform="skill_body",
+        ),
+    )
+    with pytest.raises(sync_mod.SharedResourceDriftError, match="must never use basename SKILL.md"):
+        sync_mod.sync_shared_resources(tmp_path, rules=illegal_rule, write=True)
+

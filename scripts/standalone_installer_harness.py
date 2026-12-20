@@ -1241,16 +1241,21 @@ def verify_isolated_skill_package(
     resolved_root = skill_dir.resolve()
     broken_links: list[str] = []
     escaped_links: list[str] = []
-    for target in local_markdown_links(skill_md):
-        candidate = (skill_dir / target).resolve()
-        try:
-            candidate.relative_to(resolved_root)
-        except ValueError:
-            if not allow_parent_escapes:
-                escaped_links.append(target)
-            continue
-        if not candidate.exists():
-            broken_links.append(target)
+    markdown_files = sorted(
+        md for md in skill_dir.rglob("*.md") if md.is_file() and not md.is_symlink()
+    )
+    for md_file in markdown_files:
+        rel_source = md_file.relative_to(skill_dir).as_posix()
+        for target in local_markdown_links(md_file):
+            candidate = (md_file.parent / target).resolve()
+            try:
+                candidate.relative_to(resolved_root)
+            except ValueError:
+                if not allow_parent_escapes:
+                    escaped_links.append(f"{rel_source} -> {target}")
+                continue
+            if not candidate.exists():
+                broken_links.append(f"{rel_source} -> {target}")
 
     if escaped_links:
         raise StandaloneInstallError(

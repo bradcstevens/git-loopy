@@ -64,6 +64,7 @@ if [ "$fail" -eq 0 ]; then
   echo "ok: $count skill(s) valid"
 fi
 
+python3 scripts/sync-shared-skill-resources.py --check || fail=1
 python3 skills/model-scorecard/scripts/sync_skill_headers.py --skills-repo "$REPO" --check || fail=1
 python3 scripts/test-lint-skills.py || fail=1
 scripts/test-chain.sh || fail=1
@@ -98,4 +99,5 @@ python3 scripts/test-pr-guidance.py || fail=1
 python3 scripts/test-chief-of-staff.py || fail=1
 python3 scripts/test-retro.py || fail=1
 python3 scripts/test-standalone-installer.py || fail=1
+python3 scripts/test-interview-skills.py || fail=1
 exit "$fail"

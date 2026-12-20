@@ -7,8 +7,11 @@ context: 272K
 disable-model-invocation: true
 ---
 
-Call the Skill tool twice, for "grilling" and "domain-modeling".
-Stop if either is unavailable. Read `docs/agents/domain.md` to locate
+Read and follow the packaged interview procedure in [references/grilling.md](./references/grilling.md)
+and the domain-modeling procedure in [references/domain-modeling/procedure.md](./references/domain-modeling/procedure.md)
+(with [GLOSSARY-FORMAT.md](./references/domain-modeling/GLOSSARY-FORMAT.md) and
+[ADR-FORMAT.md](./references/domain-modeling/ADR-FORMAT.md)). Do not require or
+install `/grilling` or `/domain-modeling`. Read `docs/agents/domain.md` to locate
 `GLOSSARY.md` and ADRs when configured.
 
 **Never answer your own grilling questions.** Wait for each round and the

@@ -7,4 +7,10 @@ context: 272K
 disable-model-invocation: true
 ---
 
-Call the Skill tool with "grilling".
+Read and follow the packaged interview procedure in [references/grilling.md](./references/grilling.md).
+Do not require or install `/grilling`.
+
+**Never answer your own grilling questions.** Wait for the human's answers each
+round, and do not act on the result until the human confirms you have reached a
+shared understanding.
+
