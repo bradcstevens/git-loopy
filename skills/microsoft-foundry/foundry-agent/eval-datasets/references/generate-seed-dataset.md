@@ -34,7 +34,7 @@ Example row:
 
 Collect the agent's full context from `agent_get` or local `agent.yaml` in the selected agent root:
 
-- **Agent name** — from the selected metadata file
+- Agent name — from the selected metadata file
 - **Instructions** — the system prompt / instructions field
 - **Tools** — list of tools with names, descriptions, and parameter schemas
 - **Protocols** — supported protocols (responses, a2a, mcp)
@@ -180,7 +180,7 @@ Update `.foundry/datasets/manifest.json` by appending a new entry to the `datase
 
 ## Next Steps
 
-- **Run evaluation** → [observe skill Step 2](../../observe/references/evaluate-step.md)
+- Run evaluation → [observe skill Step 2](../../observe/references/evaluate-step.md)
 - **Curate or edit rows** → [Dataset Curation](dataset-curation.md)
 - **Version after edits** → [Dataset Versioning](dataset-versioning.md)
 - **Harvest production traces later** → [Trace-to-Dataset Pipeline](trace-to-dataset.md)

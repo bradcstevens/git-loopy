@@ -67,7 +67,7 @@ Check each candidate against these questions. They decide the slot:
 - **Routing**: which labels, statuses or fields can a run read to know its kind (explore, implement, rework)?
 - **Thread**: can a human answer an agent in comments, and does that reply trigger the next run?
 - **Identity**: is there an API plus a bot identity, so runs act as themselves and humans tell agent from colleague? Does the bot cost a seat?
-- **Native agents**: can a ticket be assigned to an agent directly? Which agents, on which plan, metered how? What does it read: the ticket at assignment, or the whole thread?
+- Native agents: can a ticket be assigned to an agent directly? Which agents, on which plan, metered how? What does it read: the ticket at assignment, or the whole thread?
 - **Outside filing**: how does a ticket source or customer create tickets: forms, email, chat, API? Which plan unlocks it?
 - **Hosting**: SaaS only, or self-hosted, and under which licence?
 

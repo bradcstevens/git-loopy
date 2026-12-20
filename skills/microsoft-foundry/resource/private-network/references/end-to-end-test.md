@@ -21,7 +21,7 @@ Options:
 
 Three phases:
 1. **Network** — DNS resolution + port 443 reachability
-2. **Agent Lifecycle** — Create agent, thread, run, verify, cleanup
+2. Agent Lifecycle — Create agent, thread, run, verify, cleanup
 3. **Isolation Proof** — Repeat with VPN off — expect 403
 
 > ⚠️ Chromium browsers may bypass VPN DNS via Secure DNS (DoH). If portal shows "Error loading agents" but CLI works, disable Secure DNS.

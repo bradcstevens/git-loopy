@@ -39,7 +39,7 @@ _Avoid_: Loop, pipeline, autopilot
 How many hops a single target's lineage has taken since a human last spoke. Counted per target, not
 per session, so one stuck target cannot be masked by unrelated activity.
 
-**Checkpoint boundary**:
+*Checkpoint boundary*:
 The point where the chain stops spawning and asks a human. Reached when a route is not allowlisted,
 is marked HITL, or trips a guard. It is the **checkpoint** of `/loop-me`'s vocabulary, pushed as far
 right as the work allows.
@@ -98,7 +98,7 @@ lock. Its worktree is removed only when clean; otherwise it becomes a **retained
 A completed run whose tracker lookup did not answer, recorded apart from `no-evidence`. Its cause is
 kept; a transient failure leaves the target retryable, while a permanent one halts it.
 
-**Abandoned run**:
+*Abandoned run*:
 A bound reservation whose reserving parent ended before the run completed. `chain.sh recover`
 reclaims it only once that parent is proven gone, never on age alone. A legacy row whose parent
 identity cannot be evaluated has no proof to wait for, so it is reclaimed once it is stale.
@@ -180,13 +180,13 @@ The kinds of edge one skill can have to another. See `docs/skill-connections.md`
 **Routes to**:
 Names the next owner and target. The next owner may start in the same conversation or in fresh context.
 
-**Runs inside**:
+*Runs inside*:
 Nested in the caller's session, owning no transition and recording nothing of its own.
 
 **Publishes to**:
 Leaves a durable evidence comment that a later session reads back.
 
-**Reads config from**:
+*Reads config from*:
 Depends on files another skill wrote.
 
 **Spawns**:

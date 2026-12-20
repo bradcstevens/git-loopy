@@ -19,7 +19,7 @@ Extract production traces from App Insights using KQL, transform them into evalu
 
 When a repo contains multiple agent roots, this workflow updates only the selected agent root's `.foundry/datasets/`, `.foundry/results/`, and metadata files. Do **not** merge sibling agent folders.
 
-> 💡 **Run all KQL queries** using **`monitor_resource_log_query`** (Azure MCP tool) against the App Insights resource. This is preferred over delegating to the `azure-kusto` skill.
+> 💡 Run all KQL queries using **`monitor_resource_log_query`** (Azure MCP tool) against the App Insights resource. This is preferred over delegating to the `azure-kusto` skill.
 
 > ⚠️ **Always pass `subscription` explicitly** to Azure MCP tools — they don't extract it from resource IDs.
 
@@ -318,7 +318,7 @@ After persisting, update `.foundry/datasets/manifest.json` with lineage informat
 
 After creating a dataset:
 - **Sync to Foundry** → Step 5 below (recommended for shared/CI use)
-- **Run evaluation** → [observe skill Step 2](../../observe/references/evaluate-step.md)
+- Run evaluation → [observe skill Step 2](../../observe/references/evaluate-step.md)
 - **Version and tag** → [Dataset Versioning](dataset-versioning.md)
 - **Organize into splits** → [Dataset Organization](dataset-organization.md)
 

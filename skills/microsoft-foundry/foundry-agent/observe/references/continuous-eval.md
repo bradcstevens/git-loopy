@@ -42,8 +42,8 @@ DO NOT USE FOR: running a one-off batch evaluation (use [observe](../observe.md)
 
 The tool auto-detects the agent's kind and uses the appropriate backend:
 
-- **Prompt agents** — evaluation runs are triggered automatically each time the agent produces a response. Parameters: `samplingRate` (percentage of responses to evaluate), `maxHourlyRuns`.
-- **Hosted agents** — evaluation runs are triggered on an hourly schedule, pulling recent traces from App Insights. Parameters: `intervalHours` (hours between runs), `maxTraces` (max data points per run).
+- Prompt agents — evaluation runs are triggered automatically each time the agent produces a response. Parameters: `samplingRate` (percentage of responses to evaluate), `maxHourlyRuns`.
+- Hosted agents — evaluation runs are triggered on an hourly schedule, pulling recent traces from App Insights. Parameters: `intervalHours` (hours between runs), `maxTraces` (max data points per run).
 
 The user does not need to choose between these — the tool handles it based on agent kind.
 

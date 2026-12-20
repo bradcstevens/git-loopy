@@ -66,7 +66,7 @@ The main flow runs idea → ship: `/grill-with-docs` → `/to-spec` → decompos
 `/code-review` → `/push`. Decomposition is a fresh `git-loopy plan <spec>` when the tracker is
 supported, the repository has tracker instructions and chain hook configuration, and `git-loopy`
 is on `PATH`. The Planner reads the published spec, not the preceding conversation. The fallback
-is `/to-tickets` in the current conversation. [**Skill connections**](docs/skill-connections.md)
+is `/to-tickets` in the current conversation. [Skill connections](docs/skill-connections.md)
 lists the inputs, companions and output of every skill, including standalone tools.
 
 ## Skills

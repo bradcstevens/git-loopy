@@ -110,6 +110,6 @@ Present as a table:
 
 ## Next Steps
 
-- **Run targeted evaluation** → [observe skill Step 2](../../observe/references/evaluate-step.md) (pass filtered `inputData`)
+- Run targeted evaluation → [observe skill Step 2](../../observe/references/evaluate-step.md) (pass filtered `inputData`)
 - **Compare splits** → [Dataset Comparison](dataset-comparison.md)
 - **Track lineage** → [Eval Lineage](eval-lineage.md)

@@ -9,7 +9,7 @@ Create new hosted agent applications for Microsoft Foundry, or convert existing 
 | **Samples Repo** | `microsoft-foundry/foundry-samples` |
 | **Python Samples** | `samples/python/hosted-agents/` |
 | **C# Samples** | `samples/csharp/hosted-agents/` |
-| **Hosted Agents Docs** | https://learn.microsoft.com/azure/ai-foundry/agents/concepts/hosted-agents |
+| Hosted Agents Docs | https://learn.microsoft.com/azure/ai-foundry/agents/concepts/hosted-agents |
 | **Default Selection** | `Python` + `responses` + `Microsoft Agent Framework` |
 | **Best For** | Creating new or converting existing agent projects for Foundry |
 
@@ -29,7 +29,7 @@ Create new hosted agent applications for Microsoft Foundry, or convert existing 
 Check the user's workspace for existing agent project indicators:
 
 - **No agent-related code found** → **Greenfield**. Proceed to Greenfield Workflow (Step 2).
-- **Existing agent code present** → **Brownfield**. Proceed to Brownfield Workflow.
+- Existing agent code present → **Brownfield**. Proceed to Brownfield Workflow.
 
 ### Step 2: Gather Requirements (Greenfield)
 
@@ -165,7 +165,7 @@ Scan the project to determine:
 
 3. **Target protocol** — If the user has not specified one, infer whether the project should target `responses` or `invocations` based on the existing caller contract
 4. **Entry point** — Identify the main script/entrypoint that creates and runs the agent
-5. **Agent object** — Identify the agent instance that needs to be wrapped (e.g., a `BaseAgent` subclass, a compiled `StateGraph`, or an existing server/app)
+5. Agent object — Identify the agent instance that needs to be wrapped (e.g., a `BaseAgent` subclass, a compiled `StateGraph`, or an existing server/app)
 
 ### Step B2: Add Hosting Adapter Dependency
 
@@ -279,11 +279,11 @@ Apply these to both greenfield and brownfield projects:
 
 5. **Deploy handoff** — After the agent has been created and local verification succeeds, explicitly tell the user that they can deploy the agent if they want, and ask them to say `deploy agent to foundry` to continue with the deploy sub-skill.
 
-6. **Tool integration** — Hosted agents access tools through [Foundry Toolbox](references/use-toolbox-in-hosted-agent.md), NOT by wiring tools directly. If the user needs tools (web search, AI search, code execution, file search, MCP servers, etc.), follow the toolbox integration guide. The toolbox provides a single MCP-compatible endpoint that handles credential injection and tool discovery.
+6. Tool integration — Hosted agents access tools through [Foundry Toolbox](references/use-toolbox-in-hosted-agent.md), NOT by wiring tools directly. If the user needs tools (web search, AI search, code execution, file search, MCP servers, etc.), follow the toolbox integration guide. The toolbox provides a single MCP-compatible endpoint that handles credential injection and tool discovery.
 
 7. **Reserved environment variables** — The Foundry platform injects environment variables into every hosted agent container at startup. You MUST NOT generate, suggest, or configure any of these in `.env` files, `agent.yaml` `environment_variables`, or application code:
 
-   **Blocked prefixes** (any variable starting with these is reserved):
+   Blocked prefixes (any variable starting with these is reserved):
    - `FOUNDRY_*` — platform-injected identity, session, project, and toolset variables
    - `AGENT_*` — reserved for platform use
 

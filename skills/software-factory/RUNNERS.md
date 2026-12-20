@@ -86,7 +86,7 @@ Check each candidate against these, with the factory's runs in hand:
 - **Prices and free allowances.** As of 2026-10, GitHub had announced a per-minute fee for self-hosted runners, then postponed it.
 - **Beta, preview and early-access status**, and which plans unlock a feature. As of 2026-12, the Copilot agent tasks API is in public preview.
 - **Default timeouts and max run length** per tier.
-- **Trigger integrations** on bundled platforms: which ticket trackers and chat tools start a run.
+- Trigger integrations on bundled platforms: which ticket trackers and chat tools start a run.
 - **Startup times**, which are vendor claims; measure them if they matter.
 
 The type traits above (who owns the loop, who owns the machine, which slots it fills) change slowly; trust them over any number here.

@@ -6,7 +6,7 @@ Create and manage prompt agents in Azure Foundry Agent Service using MCP tools o
 
 | Property | Value |
 |----------|-------|
-| **Agent Type** | Prompt (`kind: "prompt"`) |
+| Agent Type | Prompt (`kind: "prompt"`) |
 | **Primary Tool** | Foundry MCP server (`foundry_agents_*`) |
 | **Fallback SDK** | `azure-ai-projects` v2.x preview |
 | **Auth** | `DefaultAzureCredential` / `az login` |

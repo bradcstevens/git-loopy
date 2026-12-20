@@ -99,4 +99,4 @@ Before finalizing, verify dataset quality:
 
 - **Version the approved dataset** → [Dataset Versioning](dataset-versioning.md)
 - **Organize into splits** → [Dataset Organization](dataset-organization.md)
-- **Run evaluation** → [observe skill Step 2](../../observe/references/evaluate-step.md)
+- Run evaluation → [observe skill Step 2](../../observe/references/evaluate-step.md)

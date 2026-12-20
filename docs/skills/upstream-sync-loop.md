@@ -195,7 +195,7 @@ Copilot usage bills to the token owner's seat.
 
 ## Disturbances
 
-- **Other agents and maintainers** work the same tickets from their own worktrees. Their pull
+- Other agents and maintainers work the same tickets from their own worktrees. Their pull
   requests and fresh branches are claims, and the loop skips claimed tickets.
 - **Concurrent merges** move `main` under an open loop pull request. The gate sees the conflict,
   and the next run fixes it; `README.md`'s skill index is always regenerated, never hand-merged.

@@ -30,7 +30,7 @@ Continuous evaluation uses Foundry-native MCP tools to automatically assess agen
 
 Use the [continuous evaluation reference](continuous-eval.md) to configure monitoring. The workflow:
 
-1. **Check existing config** — call `continuous_eval_get` to see if monitoring is already active.
+1. Check existing config — call `continuous_eval_get` to see if monitoring is already active.
 2. **Select evaluators** — recommend starting with the same evaluators used in batch evals for consistent comparison:
    - **Quality evaluators** (require `deploymentName`): e.g., groundedness, coherence, relevance, task_adherence
    - **Safety evaluators**: e.g., violence, indirect_attack, hate_unfairness

@@ -121,7 +121,7 @@ If user accepts all defaults (latest version, GlobalStandard SKU, recommended ca
 | **Deployment name exists** | Name conflict | Auto-incremented name generation |
 | **Authentication failed** | Not logged in | Run `az login` |
 | **Permission denied** | Insufficient permissions | Assign Cognitive Services Contributor role |
-| **Capacity query fails** | API/permissions/network error | **DEPLOYMENT BLOCKED**: Will not proceed without valid quota data |
+| **Capacity query fails** | API/permissions/network error | DEPLOYMENT BLOCKED: Will not proceed without valid quota data |
 
 ### Troubleshooting Commands
 

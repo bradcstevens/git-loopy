@@ -25,8 +25,8 @@ chain's GitHub issue/PR and ledger paths are not the local Markdown fallback.
 | Edge | Contract |
 | --- | --- |
 | **Routes to** | Names the next owner and target. Honor its session boundary. A user-invoked skill is a recommendation for the human unless the caller explicitly reads its procedure. |
-| **Runs inside** | A nested helper returns to its caller, which owns any evidence or successor. For example, `/implement` calls `/tdd`; its test work does not start another transition. |
-| **Reads config from** | A consumer uses the artifact produced earlier: tracker rules, triage roles, domain paths, or model picks. |
+| Runs inside | A nested helper returns to its caller, which owns any evidence or successor. For example, `/implement` calls `/tdd`; its test work does not start another transition. |
+| Reads config from | A consumer uses the artifact produced earlier: tracker rules, triage roles, domain paths, or model picks. |
 | **Publishes to** | Evidence names completed work and its exact target. Post it after the durable artifact exists; an intent or a running process is not completion. |
 | **Spawns** | An explicitly launched in-session chain agent owns its transition and records evidence on its ticket. This is separate from a nested review or a detached handoff. |
 

@@ -34,7 +34,7 @@ Troubleshoot and debug Foundry agents by collecting hosted-agent session logs, d
 
 Use the project endpoint and agent name from the project context (see Common: Project Context Resolution). Ask the user only for values not already resolved:
 - **Project endpoint** — AI Foundry project endpoint URL
-- **Agent name** — Name of the agent to troubleshoot
+- Agent name — Name of the agent to troubleshoot
 
 ### Step 2: Determine Agent Type
 
@@ -46,7 +46,7 @@ Use `agent_get` with `projectEndpoint` and `agentName` to retrieve the agent def
 
 Hosted-agent logs are scoped to individual **sessions** (sandbox instances).
 
-1. **Check agent version status** — Use `agent_get` to verify the agent version status is `active`. If it is not active, the agent may still be provisioning or may have failed to become active.
+1. Check agent version status — Use `agent_get` to verify the agent version status is `active`. If it is not active, the agent may still be provisioning or may have failed to become active.
 
 2. **List sessions** — Hosted-agent logs require a `sessionId`. If the user does not have one, list available sessions:
    ```bash
@@ -56,7 +56,7 @@ Hosted-agent logs are scoped to individual **sessions** (sandbox instances).
      --resource "https://ai.azure.com"
    ```
 
-3. **Retrieve session logs** — The log stream endpoint uses Server-Sent Events (SSE). Use `curl` with a timeout:
+3. Retrieve session logs — The log stream endpoint uses Server-Sent Events (SSE). Use `curl` with a timeout:
    ```bash
    TOKEN=$(az account get-access-token --resource "https://ai.azure.com" --query accessToken -o tsv)
    curl -s --max-time 15 \
@@ -68,9 +68,9 @@ Hosted-agent logs are scoped to individual **sessions** (sandbox instances).
 
    > ⚠️ **404 is expected** if the session sandbox has not been created yet. Advise the user to send a message to the agent first to trigger sandbox creation, then retry.
 
-4. **Interpret the logs** — Each SSE frame is `event: log\ndata: {...}\n\n`:
+4. Interpret the logs — Each SSE frame is `event: log\ndata: {...}\n\n`:
    - **Preamble** (first event): JSON with `session_state`, `session_id`, `agent`, `version`, `last_accessed`
-   - **Log lines** (subsequent events): JSON with `stream` (`stdout`/`stderr`/`status`), `message`, and `timestamp`
+   - Log lines (subsequent events): JSON with `stream` (`stdout`/`stderr`/`status`), `message`, and `timestamp`
    - **Error events**: `event: error` frames indicate server-side errors within the session sandbox
 
    Present the logs to the user and highlight any errors or warnings found.
@@ -95,8 +95,8 @@ Use `* contains "<response_id>"` or `* contains "<agent_name>"` filters to narro
 ### Step 6: Summarize Findings
 
 Present a summary to the user including:
-- **Agent type and status** — hosted or prompt; hosted agent version status when relevant
-- **Log errors** — key errors from hosted-agent session logs
+- Agent type and status — hosted or prompt; hosted agent version status when relevant
+- Log errors — key errors from hosted-agent session logs
 - **Telemetry insights** — exceptions, failed requests, latency trends
 - **Recommended actions** — specific steps to resolve identified issues
 

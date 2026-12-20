@@ -5,7 +5,7 @@ Run structured experiments that compare how an agent performs across different d
 ## Experiment Structure
 
 An experiment consists of:
-1. **Pinned agent version** — the same agent evaluated on each dataset
+1. Pinned agent version — the same agent evaluated on each dataset
 2. **Varied dataset versions** — the versions being compared
 3. **Same evaluators** — applied consistently across all runs
 4. **Comparison results** — which dataset version the agent performs better on

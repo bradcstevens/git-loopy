@@ -152,11 +152,11 @@ On any metadata write (deploy, auto-setup, dataset refresh, or trace-to-dataset 
 ### Step 5: Collect Missing Values
 
 Use the `ask_user` or `askQuestions` tool **only for values not resolved** from the user's message, session context, metadata, or azd bootstrap. Common values skills may need:
-- **Agent root** — Target folder containing `.foundry/agent-metadata*.yaml`
+- Agent root — Target folder containing `.foundry/agent-metadata*.yaml`
 - **Metadata file** — `agent-metadata.yaml` for local/dev, or an explicit sidecar such as `agent-metadata.prod.yaml`
 - **Environment** — `dev`, `prod`, or another environment key from metadata
 - **Project endpoint** — AI Foundry project endpoint URL
-- **Agent name** — Name of the target agent
+- Agent name — Name of the target agent
 
 > 💡 **Tip:** If the user already provides the agent path, environment, project endpoint, or agent name, extract it directly — do not ask again.
 

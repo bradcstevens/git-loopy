@@ -17,7 +17,7 @@ Create and manage agent deployments in Azure AI Foundry. For hosted agents, this
 
 USE FOR: deploy agent to foundry, push agent to foundry, ship my agent, build and deploy container agent, deploy hosted agent, create hosted agent, deploy prompt agent, ACR build, container image for agent, docker build for foundry, redeploy agent, update agent deployment, clone agent, delete agent, azd deploy hosted agent, azd ai agent, azd up for agent, deploy agent with azd.
 
-> ⚠️ **DO NOT manually run** `azd up`, `azd deploy`, `az acr build`, `docker build`, or `agent_update` **without reading this skill first.** This skill orchestrates the full deployment pipeline: project scan → env var collection → Dockerfile generation → image build → agent creation → verification. Running CLI commands or calling MCP tools individually skips critical steps (env var confirmation, schema validation, RBAC setup, invocation verification).
+> ⚠️ DO NOT manually run `azd up`, `azd deploy`, `az acr build`, `docker build`, or `agent_update` **without reading this skill first.** This skill orchestrates the full deployment pipeline: project scan → env var collection → Dockerfile generation → image build → agent creation → verification. Running CLI commands or calling MCP tools individually skips critical steps (env var confirmation, schema validation, RBAC setup, invocation verification).
 
 ## MCP Tools
 
@@ -109,7 +109,7 @@ docker push <acr-name>.azurecr.io/<repository>:<tag>
 ### Step 4: Collect Agent Configuration
 
 Use the project endpoint and ACR name from the project context. Ask the user only for values not already resolved:
-- **Agent name** — Unique name for the agent
+- Agent name — Unique name for the agent
 - **Model deployment** — Model deployment name (e.g., `gpt-4o`)
 
 ### Step 5: Get Agent Definition Schema
@@ -173,7 +173,7 @@ Follow [After Deployment — Auto-Create Evaluators & Dataset](#after-deployment
 ### Step 1: Collect Agent Configuration
 
 Use the project endpoint from the project context (see Common: Project Context Resolution). Ask the user only for values not already resolved:
-- **Agent name** — Unique name for the agent
+- Agent name — Unique name for the agent
 - **Model deployment** — Model deployment name (e.g., `gpt-4o`)
 - **Instructions** — System prompt (optional)
 - **Temperature** — Response randomness 0-2 (optional, default varies by model)
@@ -387,8 +387,8 @@ Use `agent_get` without `agentName` to list all agents, or with `agentName` to g
 When running in non-interactive mode (e.g., `nonInteractive: true` or YOLO mode), the skill skips user confirmation prompts and uses sensible defaults:
 
 - **Environment variables** — Uses values resolved from `azd env get-values` and project defaults without prompting for confirmation
-- **Agent name** — Must be provided in the initial user message or derived sensibly from the project context; if missing, the skill fails with an error instead of prompting
-- **Hosted agent verification** — Automatically continues into RBAC and invocation verification without additional prompts once deployment succeeds
+- Agent name — Must be provided in the initial user message or derived sensibly from the project context; if missing, the skill fails with an error instead of prompting
+- Hosted agent verification — Automatically continues into RBAC and invocation verification without additional prompts once deployment succeeds
 
 > ⚠️ **Warning:** In non-interactive mode, ensure all required values (project endpoint, agent name, ACR image) are provided upfront in the user message or available via `azd env get-values`. Missing values will cause the deployment to fail rather than prompt.
 

@@ -108,7 +108,7 @@ Stored in `customDimensions` on **both `requests` and `traces`** tables (NOT on 
 > 💡 **Version enrichment:** Some hosted-agent `requests` telemetry emits `gen_ai.agent.id` in `<foundry-agent-name>:<version>` format. When that delimiter is present, split on `:` to recover `agentVersion`; if it is absent, keep filtering on the requests-scoped name fields and leave version blank.
 
 > ⚠️ **`gen_ai.agent.name` means different things on different tables:**
-> - On `requests`: the **Foundry agent name** (user-visible) → e.g., `hosted-agent-022-001`
+> - On `requests`: the *Foundry agent name* (user-visible) → e.g., `hosted-agent-022-001`
 > - On `dependencies`: the **code-level class name** → e.g., `BingSearchAgent`
 >
 > **Always start from `requests`** when filtering by the Foundry agent name the user knows.

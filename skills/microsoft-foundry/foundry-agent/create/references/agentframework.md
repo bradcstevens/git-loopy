@@ -10,7 +10,7 @@ Best practices when building hosted agents with Microsoft Agent Framework for de
 | **MS Learn Overview** | https://learn.microsoft.com/agent-framework/overview/agent-framework-overview |
 | **Quick Start** | https://learn.microsoft.com/agent-framework/tutorials/quick-start |
 | **User Guide** | https://learn.microsoft.com/agent-framework/user-guide/overview |
-| **Hosted Agents Concepts** | https://learn.microsoft.com/azure/ai-foundry/agents/concepts/hosted-agents |
+| Hosted Agents Concepts | https://learn.microsoft.com/azure/ai-foundry/agents/concepts/hosted-agents |
 | **Python Samples (MAF repo)** | https://github.com/microsoft/agent-framework/tree/main/python/samples |
 | **.NET Samples (MAF repo)** | https://github.com/microsoft/agent-framework/tree/main/dotnet/samples |
 | **PyPI** | https://pypi.org/project/agent-framework/ |
@@ -64,7 +64,7 @@ Always use a virtual environment. Never use bare `python` or `pip` — use venv-
 
 Agent Framework supports single-agent and multi-agent workflow patterns using graph-based orchestration:
 
-- **Single Agent** — Basic agent with tools, RAG, or MCP integration
+- Single Agent — Basic agent with tools, RAG, or MCP integration
 - **Multi-Agent Workflow** — Graph-based orchestration connecting multiple agents and deterministic functions
 - **Advanced Patterns** — Reflection, switch-case, fan-out/fan-in, loop, human-in-the-loop
 

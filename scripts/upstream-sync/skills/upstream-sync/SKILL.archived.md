@@ -123,7 +123,7 @@ changed.
 2. Use the spec template in `to-spec/SKILL.md` to publish a human-ready spec titled
    `Spec: Sync git-loopy-skills with mattpocock/skills <release>`. It states each change, what each
    counterpart here takes and keeps under `references/sync-rules.md`, the retirements and
-   additions, and the impact on git-loopy. It pins the release's sha as **Upstream pin**, carries
+   additions, and the impact on git-loopy. It pins the release's sha as *Upstream pin*, carries
    the label `upstream-sync`, and ends with the loop's marker:
    `<!-- upstream-sync:spec target=<sha> release=<tag> -->`.
 3. Use the issue template in `to-tickets/SKILL.md`. Create native sub-issues and

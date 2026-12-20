@@ -23,7 +23,7 @@ When you start tracing, Playwright creates a `traces/` directory with several fi
 
 ### `trace-{timestamp}.trace`
 
-**Action log** - The main trace file containing:
+Action log - The main trace file containing:
 - Every action performed (clicks, fills, navigations)
 - DOM snapshots before and after each action
 - Screenshots at each step
@@ -33,7 +33,7 @@ When you start tracing, Playwright creates a `traces/` directory with several fi
 
 ### `trace-{timestamp}.network`
 
-**Network log** - Complete network activity:
+Network log - Complete network activity:
 - All HTTP requests and responses
 - Request headers and bodies
 - Response headers and bodies

@@ -442,7 +442,7 @@ mmdc -i diagram.mmd -o output.svg -b "transparent"
 5. **Comment complex configurations** - Explain non-obvious styling choices
 6. **Keep it accessible** - Ensure sufficient color contrast
 7. **Test exports** - Verify diagrams render correctly in target format
-8. **Version control configs** - Track theme changes in your repository
+8. Version control configs - Track theme changes in your repository
 
 ## Accessibility Considerations
 
