@@ -26,6 +26,7 @@ from .skill_install import (
     SkillInstallError,
     inspect_installed_catalog,
     installed_catalog_dir,
+    read_expected_catalog_target,
     refresh_installed_catalog,
 )
 from .skill_policy import (
@@ -40,7 +41,7 @@ from .skill_policy import (
     UntrackedProjectSkills,
     attribute_subtracted_skill,
 )
-from .skill_source import SkillSourceError, read_skill_source_pin
+from .skill_source import SkillSourceError
 from .skill_run_preflight import (
     CatalogDiscoverer,
     RunSkillPolicyPreflight,
@@ -249,18 +250,10 @@ def run_doctor(
         # catalog read at one directory while the pin was compared against
         # another could silently switch off the whole stale-install guard and
         # prune a policy name a refresh would have restored (#518).
-        # Respect test monkeypatches on doctorcmd.read_skill_source_pin; otherwise
-        # resolve the packaged CatalogSnapshot when installed as a built package.
-        from . import skill_source as _skill_source_mod
-        from .skill_install import read_expected_catalog_target
-
         catalog_dir = installed_catalog_dir(environment)
-        expected_target = (
-            read_skill_source_pin()
-            if read_skill_source_pin is not _skill_source_mod.read_skill_source_pin
-            else read_expected_catalog_target()
+        install_status = inspect_installed_catalog(
+            read_expected_catalog_target(), environment
         )
-        install_status = inspect_installed_catalog(expected_target, environment)
         _render_catalog_install_status(install_status, output_fn=output_fn)
         if apply:
             try:

@@ -316,18 +316,19 @@ def installed_skill_catalog(
 ) -> "skill_install.InstalledCatalog":
     """An already-installed Skill catalog, for every test that drives setup or a Run.
 
-    Both call :func:`git_loopy.skill_install.refresh_installed_catalog`, whose
-    real path clones an external repository. This stands in for it: the catalog
-    is written to the location production resolves — inside the isolated
-    ``$XDG_CONFIG_HOME`` the fixture above establishes — and the refresh is
-    stubbed to report it as already current. Everything downstream (path
-    resolution, discovery, preflight, exposure) then runs for real.
-
-    Autouse because *any* Run reaches the install, so opting in per test would
-    only mean discovering the omission as a network call. The install itself is
-    covered against a genuine ``file://`` upstream in ``test_skill_install.py``.
-    Request this fixture by name to inspect the catalog a test runs against.
+    In an unbuilt editable checkout ``git_loopy/_catalog_snapshot/`` is absent by
+    design (no working-tree fallback). This fixture injects the synthetic target
+    at the normal ``read_expected_catalog_target`` boundary and seeds a matching
+    install inside the isolated ``$XDG_CONFIG_HOME`` so downstream discovery,
+    preflight, and exposure run for real. ``test_catalog_snapshot.py`` exercises
+    the unpatched ``read_expected_catalog_target`` / ``load_packaged_snapshot``
+    seams directly and via built wheels.
     """
+    from git_loopy import doctorcmd
+    from git_loopy.skill_source import read_skill_source_pin
+
+    pin = read_skill_source_pin()
+    real_read_expected = skill_install.read_expected_catalog_target
     catalog = seed_profile_install(os.environ)
     outcome = skill_install.RefreshOutcome(
         catalog=catalog, action=skill_install.ACTION_CURRENT
@@ -340,6 +341,21 @@ def installed_skill_catalog(
                 catalog=seed_profile_install(environment), action=skill_install.ACTION_CURRENT,
             )
         return outcome
+
+    monkeypatch.setattr(
+        skill_install,
+        "read_expected_catalog_target",
+        lambda snapshot_root=None: (
+            real_read_expected(snapshot_root)
+            if snapshot_root is not None
+            else pin
+        ),
+    )
+    monkeypatch.setattr(
+        doctorcmd,
+        "read_expected_catalog_target",
+        lambda snapshot_root=None: skill_install.read_expected_catalog_target(snapshot_root),
+    )
 
     for module_name in ("git_loopy.init", "git_loopy.loop"):
         module = importlib.import_module(module_name)

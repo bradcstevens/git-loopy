@@ -194,7 +194,7 @@ def test_required_skills_need_profiles_matching_the_active_pin(
         (skill_install.installed_profiles_dir(env) / "docs.md").write_text("edited\n")
     elif damage == "old-pin":
         active_pin = dataclasses.replace(pin, revision="b" * 40)
-    monkeypatch.setattr(skill_install, "read_skill_source_pin", lambda: active_pin)
+    monkeypatch.setattr(skill_install, "read_expected_catalog_target", lambda *_a, **_kw: active_pin)
 
     if damage == "none":
         assert installed_required_skills(env) == ("code-review", "tdd")

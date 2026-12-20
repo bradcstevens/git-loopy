@@ -44,19 +44,12 @@ def _load_snapshot_module(project_root: Path):
 def _discover_snapshot_source_root(project_root: Path) -> Path:
     """Locate the reviewed snapshot input root without falling back to external pins.
 
-    Checks ``project_root`` first (for sdist extractions where ``skills/``,
-    ``profiles/``, and ``LICENSE`` sit beside ``pyproject.toml``), then
-    ``project_root.parents[1]`` ONLY when ``project_root`` sits at the canonical
-    ``<root>/git-loopy/python`` layout.
+    When ``project_root`` sits at the canonical ``<repo_root>/git-loopy/python``
+    layout, ``<repo_root>`` is unconditionally the sole authoritative source so
+    a stray ``git-loopy/python/skills`` directory can never shadow the root
+    inputs. Standalone ``sdist`` extractions sit at ``git_loopy-<version>/``
+    (never ``git-loopy/python``) and read ``project_root`` directly.
     """
-    local_inputs = (
-        project_root / "skills",
-        project_root / "profiles",
-        project_root / "LICENSE",
-    )
-    if any(p.exists() or p.is_symlink() for p in local_inputs):
-        return project_root
-
     if (
         len(project_root.parents) >= 2
         and project_root.name == "python"

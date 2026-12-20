@@ -449,7 +449,9 @@ def test_opt_in_agents_do_not_autoload_replace_runner_profiles_or_shadow_planner
     record["profiles_sha256"] = skill_install.catalog_digest(managed.profile_root)
     record_path.write_text(json.dumps(record), encoding="utf-8")
 
-    status = skill_install.inspect_installed_catalog(skill_install.read_skill_source_pin(), os.environ)
+    status = skill_install.inspect_installed_catalog(
+        skill_install.read_expected_catalog_target(), os.environ
+    )
     assert status.state == "matching"
     assert status.skills_state == "matching"
     assert status.profiles_state == "matching"

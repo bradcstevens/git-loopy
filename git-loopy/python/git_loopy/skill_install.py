@@ -52,7 +52,6 @@ from .skill_source import (
     SkillSourceError,
     SkillSourcePin,
     acquire_skill_source,
-    read_skill_source_pin,
     validate_skill_source,
 )
 
@@ -174,42 +173,20 @@ def installed_profiles_dir(env: Mapping[str, str]) -> Path:
 def read_expected_catalog_target(
     snapshot_root: Path | None = None,
 ) -> CatalogTarget:
-    """Resolve the active catalog target for this Runner installation.
+    """Resolve and strictly verify the packaged Catalog snapshot for this Runner.
 
-    When a packaged Catalog snapshot directory is present (built wheel install),
-    loads and verifies it strictly and fails closed on any corruption. In an
-    unbuilt editable checkout without ``_catalog_snapshot/``, inspects
-    ``read_skill_source_pin()`` unless ``read_skill_source_pin`` was monkeypatched
-    by a test.
+    Always loads ``git_loopy/_catalog_snapshot/`` (or an explicit ``snapshot_root``)
+    and verifies its Release version against ``git_loopy/VERSION`` plus its
+    complete file/digest manifest. Never falls back to ``read_skill_source_pin()``
+    or a working tree when the packaged snapshot is absent or invalid.
     """
-    from .catalog_snapshot import packaged_snapshot_root
-
-    if snapshot_root is not None:
-        try:
-            return load_packaged_snapshot(snapshot_root)
-        except CatalogSnapshotError as exc:
-            raise SkillInstallError(
-                f"packaged Catalog snapshot is invalid or corrupt ({exc}); "
-                "reinstall git-loopy from a verified Release build."
-            ) from exc
-
-    # Respect test monkeypatches on skill_install.read_skill_source_pin when
-    # tests override the active pin in-process.
-    from . import skill_source as _skill_source_mod
-
-    if read_skill_source_pin is not _skill_source_mod.read_skill_source_pin:
-        return read_skill_source_pin()
-
-    target_dir = packaged_snapshot_root()
-    if target_dir.exists() or target_dir.is_symlink():
-        try:
-            return load_packaged_snapshot(target_dir)
-        except CatalogSnapshotError as exc:
-            raise SkillInstallError(
-                f"packaged Catalog snapshot is invalid or corrupt ({exc}); "
-                "reinstall git-loopy from a verified Release build."
-            ) from exc
-    return read_skill_source_pin()
+    try:
+        return load_packaged_snapshot(snapshot_root)
+    except CatalogSnapshotError as exc:
+        raise SkillInstallError(
+            f"packaged Catalog snapshot is invalid or corrupt ({exc}); "
+            "build and install git-loopy from a verified Release build."
+        ) from exc
 
 
 def installed_required_skills(env: Mapping[str, str] | None = None) -> tuple[str, ...]:
@@ -760,54 +737,20 @@ def refresh_installed_catalog(
     env: Mapping[str, str] | None = None,
     acquire: AcquireFn | None = None,
     snapshot_root: Path | None = None,
-    require_snapshot: bool = False,
 ) -> RefreshOutcome:
     """Bring this machine's Skill catalog up to the packaged snapshot (or explicit pin).
 
-    When ``pin`` is omitted:
-    - In a built distribution carrying ``git_loopy/_catalog_snapshot/`` (or when
-      ``snapshot_root`` / ``require_snapshot=True`` is supplied), loads and
-      verifies the embedded ``CatalogSnapshot`` with zero network or Git fetches
-      and fails closed if the snapshot is absent, corrupt, or confronted with
-      unrecognized existing state. Never falls back to a working tree.
-    - In an unbuilt editable checkout with ``require_snapshot=False``, preserves
-      compatibility with pre-#1080 in-process tests that exercise ``skill_source.json``
-      until ``#1080`` retires the external pin.
+    When ``pin`` is omitted (production setup, refresh, update, doctor, Planner,
+    and Run start), calls :func:`read_expected_catalog_target` to load and verify
+    the Runner's embedded ``CatalogSnapshot`` with zero network or Git fetches.
+    Fails closed if ``_catalog_snapshot`` is absent, corrupt, Release-mismatched,
+    or confronted with unrecognized existing state; never falls back to a
+    working tree or ``skill_source.json``.
     """
     environ = env if env is not None else os.environ
-    from . import skill_source as _skill_source_mod
-    from .catalog_snapshot import packaged_snapshot_root
-
-    default_snapshot_dir = packaged_snapshot_root()
-    if pin is not None:
-        resolved_target: CatalogTarget = pin
-    elif snapshot_root is not None:
-        try:
-            resolved_target = load_packaged_snapshot(snapshot_root)
-        except CatalogSnapshotError as exc:
-            raise SkillInstallError(
-                f"packaged Catalog snapshot is invalid or corrupt ({exc}); "
-                "reinstall git-loopy from a verified Release build."
-            ) from exc
-    elif (
-        not require_snapshot
-        and read_skill_source_pin is not _skill_source_mod.read_skill_source_pin
-    ):
-        resolved_target = read_skill_source_pin()
-    elif (
-        require_snapshot
-        or default_snapshot_dir.exists()
-        or default_snapshot_dir.is_symlink()
-    ):
-        try:
-            resolved_target = load_packaged_snapshot(default_snapshot_dir)
-        except CatalogSnapshotError as exc:
-            raise SkillInstallError(
-                f"packaged Catalog snapshot is invalid or corrupt ({exc}); "
-                "build and install git-loopy from a verified Release build."
-            ) from exc
-    else:
-        resolved_target = read_skill_source_pin()
+    resolved_target: CatalogTarget = (
+        pin if pin is not None else read_expected_catalog_target(snapshot_root)
+    )
 
     installed = read_install_record(environ)
     intact = installed is not None and _still_matches_record(installed)

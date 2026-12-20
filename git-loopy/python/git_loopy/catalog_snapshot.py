@@ -411,10 +411,21 @@ def stage_catalog_snapshot(
     )
 
     if destination.is_symlink():
-        raise CatalogSnapshotError(f"Snapshot staging destination {destination} must not be a symlink")
+        raise CatalogSnapshotError(
+            f"Snapshot staging destination {destination} must not be a symlink"
+        )
     if destination.exists():
-        shutil.rmtree(destination)
-    destination.mkdir(parents=True, exist_ok=True)
+        if not destination.is_dir():
+            raise CatalogSnapshotError(
+                f"Snapshot staging destination {destination} exists and is not a directory"
+            )
+        if any(destination.iterdir()):
+            raise CatalogSnapshotError(
+                f"Snapshot staging destination {destination} already exists and is not empty; "
+                "pass a fresh or empty staging directory"
+            )
+    else:
+        destination.mkdir(parents=True, exist_ok=False)
 
     source_license = resolved_source / LICENSE_FILENAME
     if source_license.is_symlink() or not source_license.is_file():
@@ -552,12 +563,12 @@ def load_packaged_snapshot(
         raise CatalogSnapshotError(str(exc)) from exc
 
     runtime_version = expected_release_version
-    if runtime_version is None and snapshot_root is None:
+    if runtime_version is None:
         try:
             runtime_version = read_runtime_release_version()
         except ReleaseVersionError as exc:
             raise CatalogSnapshotError(str(exc)) from exc
-    if runtime_version is not None and manifest_version != runtime_version:
+    if manifest_version != runtime_version:
         raise CatalogSnapshotError(
             f"packaged Catalog snapshot Release version {manifest_version!r} "
             f"does not match runtime Release version {runtime_version!r}"

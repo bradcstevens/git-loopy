@@ -467,8 +467,8 @@ def test_doctor_apply_leaves_untrusted_ca_to_the_operator(
     from tests.test_skill_install import _profile_pin
 
     pin = _profile_pin(tmp_path / "upstream")
-    monkeypatch.setattr(doctorcmd, "read_skill_source_pin", lambda: pin)
-    monkeypatch.setattr(skill_install, "read_skill_source_pin", lambda: pin)
+    monkeypatch.setattr(doctorcmd, "read_expected_catalog_target", lambda *_a, **_kw: pin)
+    monkeypatch.setattr(skill_install, "read_expected_catalog_target", lambda *_a, **_kw: pin)
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg"), "COPILOT_HOME": str(tmp_path / "copilot")}
     refresh_installed_catalog(pin, env=env)
     home = Path(env["COPILOT_HOME"])
@@ -1639,8 +1639,8 @@ def test_doctor_reports_each_root_and_repairs_profile_pins(
     from tests.test_skill_install import _profile_pin
 
     pin = _profile_pin(tmp_path / "profile-upstream")
-    monkeypatch.setattr(doctorcmd, "read_skill_source_pin", lambda: pin)
-    monkeypatch.setattr(skill_install, "read_skill_source_pin", lambda: pin)
+    monkeypatch.setattr(doctorcmd, "read_expected_catalog_target", lambda *_a, **_kw: pin)
+    monkeypatch.setattr(skill_install, "read_expected_catalog_target", lambda *_a, **_kw: pin)
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
     refresh_installed_catalog(pin, env=env)
     scope = settings.global_dir(env)
@@ -1696,8 +1696,8 @@ def test_doctor_apply_refreshes_before_pruning_a_name_restored_by_the_pin(
         _doctor_pin(upstream, _git(upstream, "rev-parse", "HEAD")),
         schema_version=2, profiles_directory="profiles",
     )
-    monkeypatch.setattr(doctorcmd, "read_skill_source_pin", lambda: pin)
-    monkeypatch.setattr(skill_install, "read_skill_source_pin", lambda: pin)
+    monkeypatch.setattr(doctorcmd, "read_expected_catalog_target", lambda *_a, **_kw: pin)
+    monkeypatch.setattr(skill_install, "read_expected_catalog_target", lambda *_a, **_kw: pin)
     repo = tmp_path / "repo"
     repo.mkdir()
     config_path = repo / "git-loopy" / "config.toml"
@@ -1741,7 +1741,7 @@ def test_doctor_apply_does_not_judge_or_repair_a_policy_when_refresh_is_unverifi
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
     refresh_installed_catalog(old_pin, env=env)
     unreachable = _doctor_pin(tmp_path / "unreachable", "f" * 40)
-    monkeypatch.setattr(doctorcmd, "read_skill_source_pin", lambda: unreachable)
+    monkeypatch.setattr(doctorcmd, "read_expected_catalog_target", lambda *_a, **_kw: unreachable)
     repo = tmp_path / "repo"
     repo.mkdir()
     config_path = repo / "git-loopy" / "config.toml"
@@ -1773,7 +1773,7 @@ def test_doctor_apply_reports_unverified_when_nothing_is_installed_to_fall_back_
     failure has to land on the same unverified row as the warning does.
     """
     unreachable = _doctor_pin(tmp_path / "unreachable", "f" * 40)
-    monkeypatch.setattr(doctorcmd, "read_skill_source_pin", lambda: unreachable)
+    monkeypatch.setattr(doctorcmd, "read_expected_catalog_target", lambda *_a, **_kw: unreachable)
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
     repo = tmp_path / "repo"
     repo.mkdir()
