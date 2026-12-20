@@ -1,24 +1,37 @@
-"""This repository tracks no Skill catalog either (#340).
+"""This repository maintains one authoritative public Skill collection (#340, #1069).
 
-#338 stopped the *distribution* carrying Skills and #339 routed every reference
-at `bradcstevens/git-loopy-skills`. What survived both was the root
-`.copilot/skills/` tree in this checkout: read by no Run (ADR-0025 hands a
-session the installed catalog alone), packaged into no wheel, and yet still
-sitting there looking canonical to anyone who opened it.
+#338 and #340 retired the unmaintained `.copilot/skills/` checkout catalog so a
+Run reads only its verified installed catalog (`<config-home>/git-loopy/skills/`,
+ADR-0025). Under ADR-0109 (#1069), `skills/` at the repository root is the one
+authoritative authoring home for the public Skill collection, while private
+maintainer automation lives under `scripts/upstream-sync/skills/` outside
+automatic client discovery.
 
-This module holds the last half of that cutover, over the surface that decides
-what a clean checkout and a source archive actually contain -- the *git-tracked*
-file list, not a filesystem walk, so an untracked acquisition or scratch tree in
-a working copy cannot make the guard pass or fail by accident.
+These guards check the git-tracked file list so a second editable catalog
+(`.copilot/`, `.github/skills/`, `.agents/skills/`, `.claude/skills/`, or stray
+`SKILL.md` prompts outside `skills/` and `scripts/upstream-sync/skills/`) cannot
+re-establish itself, and a checkout is never used as a Run's live Skill source.
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 
 import pytest
+
+
+_AUTHORITATIVE_PUBLIC_SKILLS_PREFIX = "skills/"
+_MAINTENANCE_ONLY_SKILLS_PREFIX = "scripts/upstream-sync/skills/"
+_FORBIDDEN_DISCOVERY_TREES: tuple[str, ...] = (
+    ".copilot",
+    ".github/skills",
+    ".github/agents",
+    ".agents",
+    ".claude",
+)
 
 
 def _find_repo_root() -> Path | None:
@@ -43,6 +56,22 @@ def _tracked(repo_root: Path, *pathspec: str) -> list[str]:
     return [path for path in completed.stdout.split("\0") if path]
 
 
+def find_stray_tracked_skill_catalog_entries(repo_root: Path) -> list[str]:
+    """Return tracked discovery-root files or ``SKILL.md`` prompts outside the one public collection."""
+    offenders = set(_tracked(repo_root, *_FORBIDDEN_DISCOVERY_TREES))
+    for prompt in _tracked(repo_root, "*SKILL.md"):
+        name = PurePosixPath(prompt).name
+        if name != "SKILL.md":
+            offenders.add(prompt)
+            continue
+        if prompt.startswith(_AUTHORITATIVE_PUBLIC_SKILLS_PREFIX) and len(PurePosixPath(prompt).parts) >= 3:
+            continue
+        if prompt.startswith(_MAINTENANCE_ONLY_SKILLS_PREFIX) and len(PurePosixPath(prompt).parts) == 5:
+            continue
+        offenders.add(prompt)
+    return sorted(offenders)
+
+
 @pytest.fixture(scope="module")
 def repo_root() -> Path:
     root = _find_repo_root()
@@ -53,37 +82,87 @@ def repo_root() -> Path:
     return root
 
 
-def test_the_repository_tracks_no_root_skill_catalog(repo_root: Path) -> None:
-    """A catalog nothing reads is a catalog that drifts and misleads.
-
-    Under ADR-0025 the one place git-loopy reads Skills from is the catalog it
-    installs from the pin. A tracked `.copilot/` tree here answers no question a
-    Run asks, so anything it says about a Skill is unfalsifiable -- which is how
-    it came to be missing `tdd` and `domain-modeling` while four suites still
-    treated it as the catalog.
-    """
-    tracked = _tracked(repo_root, ".copilot")
+def test_the_repository_tracks_no_automatic_client_discovery_trees(repo_root: Path) -> None:
+    """Automatic client discovery roots stay empty so opening the checkout activates nothing."""
+    tracked = _tracked(repo_root, *_FORBIDDEN_DISCOVERY_TREES)
 
     assert tracked == [], (
-        "this repository tracks a root `.copilot/` tree again. git-loopy reads "
-        "Skills from the catalog it installs from the pin (ADR-0025) and from "
-        f"nowhere else, so this tree serves nothing: {tracked[:10]}"
+        "this repository tracks automatic client discovery files again "
+        "(`.copilot`, `.github/skills`, `.github/agents`, `.agents`, `.claude`). "
+        "Keep the public Skill collection under `skills/`, interactive agents "
+        "opt-in under `agents/`, and runs isolated to the installed catalog "
+        f"(ADR-0025, ADR-0109): {tracked[:10]}"
     )
 
 
-def test_a_source_archive_carries_no_skill_catalog(repo_root: Path) -> None:
-    """A clean checkout is the tracked file list, so this is what one contains.
+def test_the_repository_tracks_one_authoritative_public_skill_collection(
+    repo_root: Path,
+) -> None:
+    """Every public Skill prompt lives under ``skills/<name>/``, with no second editable catalog."""
+    public_prompts = [
+        path
+        for path in _tracked(repo_root, "skills")
+        if PurePosixPath(path).name == "SKILL.md"
+    ]
+    assert public_prompts, "expected the authoritative public Skill collection under `skills/`"
 
-    The root tree is the catalog that existed; this is the guard against the
-    next one, wherever it is put. Anything shaped like a Skill is a catalog
-    re-establishing itself under a path the first guard does not name.
-    """
-    prompts = _tracked(repo_root, "*SKILL.md")
-    assert prompts == [], (
-        "these prompts mean this repository is carrying a Skill catalog again "
-        "-- git-loopy installs one from the pin instead (ADR-0025): "
-        f"{prompts}"
+    stray = find_stray_tracked_skill_catalog_entries(repo_root)
+    assert stray == [], (
+        "tracked Skill definitions outside the one authoritative public `skills/` "
+        "collection (and the inactive `scripts/upstream-sync/skills/` maintainer "
+        f"archive) establish a second editable catalog: {stray}"
     )
+
+
+def test_stray_skill_catalog_guard_rejects_second_editable_catalogs(
+    tmp_path: Path,
+) -> None:
+    """A disposable repository with a second editable catalog fails naming each stray path."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    files = {
+        "skills/tdd/SKILL.md": "---\nname: tdd\ndescription: Public.\n---\n",
+        "scripts/upstream-sync/skills/upstream-sync/SKILL.md": "---\nname: upstream-sync\ndescription: Private.\n---\n",
+        ".copilot/skills/tdd/SKILL.md": "---\nname: tdd\ndescription: Duplicate.\n---\n",
+        ".github/skills/extra/SKILL.md": "---\nname: extra\ndescription: Hidden.\n---\n",
+        "git-loopy/python/git_loopy/skills/tdd/SKILL.md": "---\nname: tdd\ndescription: Vendored.\n---\n",
+    }
+    for rel, content in files.items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+
+    assert find_stray_tracked_skill_catalog_entries(tmp_path) == [
+        ".copilot/skills/tdd/SKILL.md",
+        ".github/skills/extra/SKILL.md",
+        "git-loopy/python/git_loopy/skills/tdd/SKILL.md",
+    ]
+
+
+def test_a_checkout_is_never_used_as_the_runners_live_skill_source(
+    repo_root: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Pointing a Run at a checkout containing ``skills/`` still resolves only the installed catalog."""
+    from git_loopy import session as session_module
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+    checkout_with_skills = tmp_path / "checkout"
+    (checkout_with_skills / "skills" / "tdd").mkdir(parents=True)
+    (checkout_with_skills / "skills" / "tdd" / "SKILL.md").write_text(
+        "---\nname: tdd\ndescription: Live checkout edit.\n---\n",
+        encoding="utf-8",
+    )
+
+    for workdir in (repo_root, checkout_with_skills):
+        directories = session_module._skill_directories(str(workdir))
+        assert directories == [str(tmp_path / "config" / "git-loopy" / "skills")]
+        resolved_workdir = workdir.resolve()
+        for entry in directories:
+            entry_path = Path(os.path.abspath(entry))
+            assert entry_path != resolved_workdir / "skills"
+            assert resolved_workdir not in entry_path.parents
 
 
 class _TrackingGit:

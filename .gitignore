@@ -99,5 +99,10 @@ docs/feature-requests/
 # the same content a third time.
 .git-loopy/
 
+# Imported Skills maintainer scratch and local-only skill directories.
+skills/azure-mcaps-resource-deployment/
+git-loopy.env
+.references/
+
 WAYFINDER-MAP.md
 OPERATIONAL-SURFACES.md

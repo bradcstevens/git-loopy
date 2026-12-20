@@ -73,6 +73,7 @@ _EXEMPT_PREFIXES: tuple[str, ...] = (
 _EXEMPT_FILES: frozenset[str] = frozenset(
     {
         "GLOSSARY.md",  # domain glossary: the "flagged ambiguities" narrate the renames
+        "docs/skills/README.md",  # preserved historical README from bradcstevens/git-loopy-skills
     }
 )
 

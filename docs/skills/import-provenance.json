@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "ticket": 1069,
+  "spec": 1068,
+  "destination_repository": "bradcstevens/git-loopy",
+  "destination_base_commit": "91d4538d1dc9b79221e7bf131f4c1a34cbe56265",
+  "source_repository": "bradcstevens/git-loopy-skills",
+  "source_url": "https://github.com/bradcstevens/git-loopy-skills.git",
+  "source_ref": "refs/heads/main",
+  "source_commit": "e1d7cc27c84625d344d613ec425aa1fbecdd7e62",
+  "source_commit_count": 454,
+  "source_tree_file_count": 485,
+  "source_read_only": true,
+  "issues_migrated": 0,
+  "proxy_tickets_created": 0,
+  "layout": {
+    "public_skills_root": "skills",
+    "top_level_public_skill_count": 45,
+    "nested_public_skill_prompts": [
+      "skills/microsoft-foundry/models/deploy-model/SKILL.md",
+      "skills/microsoft-foundry/models/deploy-model/capacity/SKILL.md",
+      "skills/microsoft-foundry/models/deploy-model/customize/SKILL.md",
+      "skills/microsoft-foundry/models/deploy-model/preset/SKILL.md"
+    ],
+    "profiles_root": "profiles",
+    "profiles": [
+      "profiles/bugfix.md",
+      "profiles/chore.md",
+      "profiles/docs.md",
+      "profiles/implementation.md",
+      "profiles/planning.md",
+      "profiles/review.md",
+      "profiles/test.md"
+    ],
+    "scripts_root": "scripts",
+    "guides_root": "docs/skills",
+    "archived_adrs_root": "docs/skills/adr",
+    "archived_adrs_source_repository": "bradcstevens/git-loopy-skills",
+    "opt_in_agents_root": "agents",
+    "inactive_automation_root": "scripts/upstream-sync",
+    "license_path": "LICENSE",
+    "license_sha256": "8c54cd53628839274589cf4e930d5017f2acc8892add0a2ff0158180cd29d6d9",
+    "notices": [
+      "Copyright (c) 2026 Brad Stevens",
+      "https://github.com/mattpocock/skills",
+      "Copyright (c) 2026 Matt Pocock"
+    ]
+  },
+  "reconciled_collisions": {
+    "preserved_destination": [
+      ".github/hooks/git-loopy-agent-stop.py",
+      ".github/hooks/git-loopy-chain.json",
+      ".github/hooks/git-loopy-chain.sh",
+      ".github/hooks/git-loopy-hook-log.sh",
+      "AGENTS.md",
+      "GLOSSARY.md",
+      "README.md",
+      "docs/agents/domain.md",
+      "docs/agents/issue-tracker.md",
+      "docs/agents/triage-labels.md"
+    ],
+    "retained_source_material": {
+      "README.md": "docs/skills/README.md",
+      "AGENTS.md": "docs/skills/source/AGENTS.md",
+      "GLOSSARY.md": "docs/skills/source/GLOSSARY.md"
+    },
+    "merged_paths": [
+      ".gitignore"
+    ],
+    "adopted_dual_mit_notice": "LICENSE",
+    "omitted_os_metadata": [
+      ".DS_Store",
+      "skills/.DS_Store"
+    ]
+  },
+  "relocated_outside_automatic_discovery": {
+    ".github/agents/": "agents/",
+    ".github/skills/upstream-sync/": "scripts/upstream-sync/skills/upstream-sync/",
+    ".github/agent-memory/": "scripts/upstream-sync/agent-memory/",
+    ".github/agent-prompts/": "scripts/upstream-sync/agent-prompts/",
+    ".github/upstream-sync.json": "scripts/upstream-sync/upstream-sync.json",
+    ".github/workflows/agent-upstream-sync.yml": "scripts/upstream-sync/workflows/agent-upstream-sync.yml",
+    ".github/workflows/upstream-sync-compat.yml": "scripts/upstream-sync/workflows/upstream-sync-compat.yml",
+    ".github/workflows/validate-skills.yml": "scripts/upstream-sync/workflows/validate-skills.yml"
+  },
+  "historical_closing_reference_audit": {
+    "source_commits_scanned": 454,
+    "closing_keyword_occurrences": 48,
+    "distinct_bare_target_numbers": [
+      4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 25, 26, 27, 29, 30, 41, 47, 53, 54,
+      56, 68, 77, 93, 95, 96, 97, 98, 99, 100, 101, 109, 121, 124, 132, 133,
+      134, 135, 143, 146, 155, 160, 167, 199, 200, 202
+    ],
+    "open_destination_targets_among_bare_numbers": []
+  }
+}
