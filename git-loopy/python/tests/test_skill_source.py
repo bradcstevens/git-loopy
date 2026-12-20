@@ -373,18 +373,71 @@ def test_an_unreadable_or_unparsable_pin_is_refused(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _seed_live_root_candidate(root: Path, skills: tuple[str, ...] = ("tdd", "triage", "code-review", "to-tickets")) -> None:
+    """Seed a disposable combined-checkout root with live `skills/`, `profiles/`, `LICENSE` and `README.md`."""
+    dual_notice = (
+        "MIT License\n\n"
+        "Copyright (c) 2026 Brad Stevens\n\n"
+        "The above copyright notice and this permission notice shall be included in all\n"
+        "copies or substantial portions of the Software.\n\n"
+        "Portions derived from https://github.com/mattpocock/skills\n"
+        "Copyright (c) 2026 Matt Pocock\n"
+    )
+    (root / "docs" / "adr").mkdir(parents=True, exist_ok=True)
+    (root / "GLOSSARY.md").write_text("# Glossary\n", encoding="utf-8")
+    (root / "LICENSE").write_text(dual_notice, encoding="utf-8")
+    all_names = sorted(set(skills) | {"tdd", "code-review", "diagnosing-bugs", "to-tickets", "setup-git-loopy-skills", "wayfinder"})
+    for name in all_names:
+        _write_skill(root / "skills", name)
+        (root / "skills" / name / "LICENSE").write_text(dual_notice, encoding="utf-8")
+    from git_loopy.labels import TRIAGE_ROLES
+
+    rows = "\n".join(f"| `{spec.role}` | `{spec.name}` | meaning |" for spec in TRIAGE_ROLES)
+    (root / "skills" / "setup-git-loopy-skills" / "triage-labels.md").write_text(
+        "# Triage Labels\n\n| Role | Label | Meaning |\n| --- | --- | --- |\n" + rows + "\n",
+        encoding="utf-8",
+    )
+    profiles = root / "profiles"
+    profiles.mkdir(parents=True, exist_ok=True)
+    for key in ("planning", "review", "implementation", "bugfix", "test", "docs", "chore"):
+        if key == "planning":
+            req = "  - to-tickets\n"
+            access = "full"
+        elif key == "review":
+            req = "  - code-review\n"
+            access = "read-only"
+        elif key == "bugfix":
+            req = "  - diagnosing-bugs\n  - tdd\n"
+            access = "full"
+        elif key in ("implementation", "test"):
+            req = "  - tdd\n"
+            access = "full"
+        else:
+            req = ""
+            access = "full"
+        req_block = f"\n{req}" if req else " []\n"
+        (profiles / f"{key}.md").write_text(
+            f"---\nrequired-skills:{req_block}permitted-skills: []\naccess: {access}\n---\n# {key}\n",
+            encoding="utf-8",
+        )
+    (root / "README.md").write_text(
+        "".join(f"| [`/{name}`](https://example.invalid/{name}) | doc |\n" for name in all_names),
+        encoding="utf-8",
+    )
+
+
 def _run_catalog_check(
     check: str, root: Path, pin: SkillSourcePin, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tests import test_labels, test_prompt_metadata, test_skill_reference_routing
 
     monkeypatch.setattr(skill_source, "read_skill_source_pin", lambda: pin)
-    monkeypatch.setattr(test_labels, "read_skill_source_pin", lambda: pin)
-    monkeypatch.setattr(test_prompt_metadata, "read_skill_source_pin", lambda: pin)
     monkeypatch.setattr(test_prompt_metadata, "_repo_root", lambda: root)
-    monkeypatch.setattr(test_labels, "__file__", str(root / "tests" / "test_labels.py"))
+    monkeypatch.setattr(test_labels, "__file__", str(root / "git-loopy" / "python" / "tests" / "test_labels.py"))
+    (root / "git-loopy" / "python" / "tests").mkdir(parents=True, exist_ok=True)
     (root / "docs" / "adr").mkdir(parents=True, exist_ok=True)
-    (root / "GLOSSARY.md").touch()
+    if not (root / "GLOSSARY.md").exists():
+        (root / "GLOSSARY.md").write_text("# Glossary\n", encoding="utf-8")
     if check == "routing":
         test_skill_reference_routing.test_every_documented_skill_exists_in_the_pinned_catalog(root)
     elif check == "labels":
@@ -397,112 +450,68 @@ def _run_catalog_check(
 
 
 @pytest.mark.parametrize("check", ["routing", "labels", "profiles"])
-def test_catalog_checks_skip_a_stale_acquisition(
+def test_catalog_checks_fail_closed_when_live_root_inputs_are_missing_even_with_cached_acquisition(
     tmp_path: Path, upstream: tuple[Path, SkillSourcePin],
     monkeypatch: pytest.MonkeyPatch, check: str,
 ) -> None:
-    root, stale_pin = upstream
-    checkout = tmp_path / skill_source.DEFAULT_CHECKOUT
-    acquire_skill_source(stale_pin, checkout)
-    _git(root, "commit", "--quiet", "--allow-empty", "-m", "advance the pin")
-    pin = replace(stale_pin, revision=_git(root, "rev-parse", "HEAD"))
+    """Missing authoritative root inputs fail closed and never skip or pass from `.git-loopy/skill-source` (#1076)."""
+    from git_loopy.skill_candidate import CandidateCheckoutError
 
-    with pytest.raises(pytest.skip.Exception) as skipped:
-        _run_catalog_check(check, tmp_path, pin, monkeypatch)
-
-    message = str(skipped.value)
-    assert stale_pin.revision in message
-    assert pin.revision in message
-    assert skill_source.ACQUIRE_COMMAND in message
-
-
-@pytest.mark.parametrize("check", ["routing", "labels", "profiles"])
-def test_catalog_checks_preserve_the_absent_acquisition_skip(
-    tmp_path: Path, upstream: tuple[Path, SkillSourcePin],
-    monkeypatch: pytest.MonkeyPatch, check: str,
-) -> None:
     _, pin = upstream
-
-    with pytest.raises(pytest.skip.Exception) as skipped:
-        _run_catalog_check(check, tmp_path, pin, monkeypatch)
-
-    expected = (
-        "no acquisition of the pinned catalog on disk -- run "
-        if check == "routing"
-        else f"the pinned catalog is not acquired at {skill_source.DEFAULT_CHECKOUT}; run "
-    )
-    assert str(skipped.value) == expected + f"`{skill_source.ACQUIRE_COMMAND}`"
-
-
-@pytest.mark.parametrize("check", ["routing", "labels", "profiles"])
-@pytest.mark.parametrize("damage", ["dirty", "unprovable"])
-def test_catalog_checks_fail_when_the_pinned_acquisition_cannot_be_proven(
-    tmp_path: Path, upstream: tuple[Path, SkillSourcePin],
-    monkeypatch: pytest.MonkeyPatch, check: str, damage: str,
-) -> None:
-    _, pin = upstream
-    checkout = tmp_path / skill_source.DEFAULT_CHECKOUT
-    acquire_skill_source(pin, checkout)
-    if damage == "dirty":
-        (checkout / "README.md").write_text("edited\n", encoding="utf-8")
-        message = "holds content"
-    else:
-        (checkout / ".git" / "HEAD").write_text(
-            "ref: refs/heads/missing\n", encoding="utf-8"
-        )
-        message = "cannot prove the revision"
-
-    with pytest.raises(SkillSourceRevisionError, match=message):
-        _run_catalog_check(check, tmp_path, pin, monkeypatch)
-
-
-@pytest.mark.parametrize("check", ["routing", "labels", "profiles"])
-@pytest.mark.parametrize(
-    ("missing", "error"),
-    [
-        ("skills/tdd/SKILL.md", SkillSourceLayoutError),
-        ("LICENSE", SkillSourceProvenanceError),
-    ],
-)
-def test_catalog_checks_fail_on_invalid_content_committed_at_the_pin(
-    tmp_path: Path, upstream: tuple[Path, SkillSourcePin],
-    monkeypatch: pytest.MonkeyPatch, check: str,
-    missing: str, error: type[SkillSourceError],
-) -> None:
-    root, pin = upstream
-    _git(root, "rm", missing)
-    if missing.endswith("SKILL.md"):
-        (root / "skills" / "tdd").mkdir(exist_ok=True)
-        (root / "skills" / "tdd" / "other.md").write_text(
-            "not Skill metadata\n", encoding="utf-8"
-        )
-        _git(root, "add", ".")
-    _git(root, "commit", "--quiet", "-m", "publish invalid content")
-    pin = replace(pin, revision=_git(root, "rev-parse", "HEAD"))
+    # Even if an old cached acquisition exists at `.git-loopy/skill-source`, missing root `skills/` fails!
     acquire_skill_source(pin, tmp_path / skill_source.DEFAULT_CHECKOUT)
 
-    with pytest.raises(error):
+    with pytest.raises(CandidateCheckoutError, match="no Skill directory"):
+        _run_catalog_check(check, tmp_path, pin, monkeypatch)
+
+
+@pytest.mark.parametrize("check", ["routing", "labels", "profiles"])
+@pytest.mark.parametrize(
+    ("break_it", "expected"),
+    [
+        (lambda root: (root / "skills" / "tdd" / "SKILL.md").unlink(), "has no SKILL.md"),
+        (lambda root: (root / "LICENSE").unlink(), "missing required LICENSE"),
+        (lambda root: (root / "profiles" / "review.md").unlink(), "review.md \\[profile-set\\]"),
+    ],
+)
+def test_catalog_checks_fail_on_broken_live_root_inputs(
+    tmp_path: Path, upstream: tuple[Path, SkillSourcePin],
+    monkeypatch: pytest.MonkeyPatch, check: str,
+    break_it, expected: str,
+) -> None:
+    from git_loopy.skill_candidate import CandidateCheckoutError
+
+    _, pin = upstream
+    _seed_live_root_candidate(tmp_path)
+    break_it(tmp_path)
+
+    with pytest.raises(CandidateCheckoutError, match=expected):
         _run_catalog_check(check, tmp_path, pin, monkeypatch)
 
 
 @pytest.mark.parametrize(
-    ("documented", "failure"),
+    ("extra_documented", "drop_documented", "failure"),
     [
-        (("tdd", "triage"), None),
-        (("tdd", "triage", "absent"), "documented but absent"),
-        (("tdd",), "front door's table"),
+        ((), (), None),
+        (("absent-skill",), (), "documented in README.md but absent"),
+        ((), ("tdd",), "front door's table"),
     ],
 )
-def test_catalog_routing_still_checks_both_directions_at_the_pin(
+def test_catalog_routing_checks_both_directions_against_live_root_skills(
     tmp_path: Path, upstream: tuple[Path, SkillSourcePin],
-    monkeypatch: pytest.MonkeyPatch, documented: tuple[str, ...],
+    monkeypatch: pytest.MonkeyPatch,
+    extra_documented: tuple[str, ...],
+    drop_documented: tuple[str, ...],
     failure: str | None,
 ) -> None:
     _, pin = upstream
-    acquire_skill_source(pin, tmp_path / skill_source.DEFAULT_CHECKOUT)
+    _seed_live_root_candidate(tmp_path)
+    names = [
+        p.name for p in sorted((tmp_path / "skills").iterdir())
+        if p.is_dir() and p.name not in drop_documented
+    ] + list(extra_documented)
     (tmp_path / "README.md").write_text(
-        "".join(f"| [`/{name}`](https://example.invalid/{name}) |\n"
-                for name in documented),
+        "".join(f"| [`/{name}`](https://example.invalid/{name}) | doc |\n" for name in names),
         encoding="utf-8",
     )
 

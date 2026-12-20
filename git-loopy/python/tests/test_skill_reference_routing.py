@@ -39,7 +39,7 @@ import pytest
 
 from tests.pinned_catalog import (
     documented_skill_links,
-    local_pinned_catalog,
+    live_checkout_snapshot,
     retired_skill_links_at_pin,
 )
 
@@ -171,44 +171,30 @@ def test_every_documented_skill_links_to_the_external_catalog(
 def test_every_documented_skill_exists_in_the_pinned_catalog(
     repo_root: Path,
 ) -> None:
-    """A route that names a Skill the catalog does not carry is a dead end.
+    """Every front-door Skill reference resolves against the live root `skills/` tree (#1076).
 
-    This is the guard that has teeth about *content* rather than about link
-    shape, and it can only run where the pinned revision is actually on disk:
-    acquiring it reaches the network, which AGENTS.md keeps out of the gate on
-    purpose. On a developer machine that has run ``python -m
-    git_loopy.skill_source`` it is a real tripwire; in CI it stands down rather
-    than making the suite depend on an upstream nobody here controls.
+    Runs offline in every Python Integration run without acquiring an external
+    repository or consulting an installed catalog.
     """
-    from git_loopy.skill_source import (
-        DEFAULT_CHECKOUT,
-        read_skill_source_pin,
-    )
+    from git_loopy.skill_source import read_skill_source_pin
 
-    checkout = repo_root / DEFAULT_CHECKOUT
-    pin = read_skill_source_pin()
-    catalog = set(local_pinned_catalog(
-        pin, checkout, missing_reason=(
-            "no acquisition of the pinned catalog on disk -- run "
-            "`uv run --project git-loopy/python python -m git_loopy.skill_source`"
-        ),
-    ).skills)
-    assert catalog, "the acquired catalog carries no Skills"
+    snapshot = live_checkout_snapshot(repo_root)
+    catalog = set(snapshot.top_level_skills)
+    assert catalog, "the live root catalog carries no Skills"
 
     routes = documented_skill_links(repo_root / "README.md").keys()
+    pin = read_skill_source_pin()
     retired = retired_skill_links_at_pin(repo_root, pin)
     assert not routes & retired, "retired entries must not be front-door routes"
     documented = routes | retired
     unknown = sorted(documented - catalog)
     assert not unknown, (
-        f"documented but absent from {pin.repository} @ {pin.short_revision}, so "
-        f"no supported install provides them: {unknown}"
+        f"documented in README.md but absent from root skills/: {unknown}"
     )
 
     undocumented = sorted(catalog - documented)
     assert not undocumented, (
-        f"carried by {pin.repository} @ {pin.short_revision} but missing from the "
-        f"front door's table and the historical inventory for this pin: {undocumented}"
+        f"carried by root skills/ but missing from the front door's table: {undocumented}"
     )
 
 
