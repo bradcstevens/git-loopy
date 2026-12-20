@@ -160,10 +160,8 @@ HOME="$unselected_home" XDG_CONFIG_HOME="$custom_xdg" COPILOT_HOME="$custom_copi
 [ "$(readlink "$custom_copilot_flag/agents/wayfinder.agent.md")" = "$checkout/agents/wayfinder.agent.md" ] ||
   err "--copilot-home did not receive interactive agent link"
 
-# 3. Reconciliation of retired links, legacy .github/agents links, real files, and external links.
+# 3. Reconciliation of retired links, legacy .github/agents links, unrelated real files, and external links.
 agents="$home/.copilot/agents"
-rm "$agents/wayfinder.agent.md"
-printf 'stale profile\n' > "$agents/wayfinder.agent.md"
 printf 'personal profile\n' > "$agents/personal.agent.md"
 mkdir "$tmp_dir/elsewhere" "$tmp_dir/elsewhere-skill"
 printf 'external profile\n' > "$tmp_dir/elsewhere/external.agent.md"
@@ -184,9 +182,6 @@ ln -sfn "$checkout/skills/example/nested" "$home/.copilot/skills/nested"
 ln -sfn "$checkout/skills/retired-skill" "$home/.copilot/skills/retired-skill"
 
 run_linker
-[ -L "$agents/wayfinder.agent.md" ] &&
-  [ "$(readlink "$agents/wayfinder.agent.md")" = "$checkout/agents/wayfinder.agent.md" ] ||
-  err "stale real profile was not replaced by its checkout link"
 [ -L "$agents/ask.agent.md" ] &&
   [ "$(readlink "$agents/ask.agent.md")" = "$checkout/agents/ask.agent.md" ] ||
   err "legacy .github/agents link from this checkout was not migrated to agents/"
@@ -298,12 +293,106 @@ collision_before="$(snapshot_tree "$collision_home")"
 if env -u COPILOT_HOME -u XDG_CONFIG_HOME HOME="$collision_home" bash "$checkout/scripts/link-skills.sh" > "$tmp_dir/collision.stdout" 2> "$tmp_dir/collision.stderr"; then
   err "directory occupying an agent profile path was accepted"
 fi
-grep -q "directory, not an agent profile" "$tmp_dir/collision.stderr" ||
+grep -q "directory, not a symlinked agent profile" "$tmp_dir/collision.stderr" ||
   err "agent directory collision did not report its error"
 [ "$(snapshot_tree "$collision_home")" = "$collision_before" ] ||
   err "agent directory collision mutated home or left partial links"
 
-# 5f. git-loopy-planner.agent.md in checkout agents/ is refused before mutating home.
+# 5f. Hand-authored regular <name>.agent.md occupying a late-alphabetical agent target (wayfinder.agent.md)
+# is refused before any mutation: skills/ is NOT created and earlier agents (ask.agent.md) are NOT linked.
+regular_agent_home="$tmp_dir/regular-agent-home"
+mkdir -p "$regular_agent_home/.copilot/agents"
+printf '%s\n' '---' 'name: wayfinder' 'description: Hand-authored personal wayfinder.' '---' > "$regular_agent_home/.copilot/agents/wayfinder.agent.md"
+seed_managed_installation "$regular_agent_home/.config"
+regular_agent_before="$(snapshot_tree "$regular_agent_home")"
+if env -u COPILOT_HOME -u XDG_CONFIG_HOME HOME="$regular_agent_home" bash "$checkout/scripts/link-skills.sh" > "$tmp_dir/regagent.stdout" 2> "$tmp_dir/regagent.stderr"; then
+  err "hand-authored regular wayfinder.agent.md collision was overwritten instead of refused"
+fi
+grep -q "non-symlink agent file" "$tmp_dir/regagent.stderr" ||
+  err "hand-authored regular agent collision did not report its error"
+[ ! -e "$regular_agent_home/.copilot/skills" ] ||
+  err "hand-authored regular agent collision created partial skills directory"
+[ ! -e "$regular_agent_home/.copilot/agents/ask.agent.md" ] ||
+  err "hand-authored regular agent collision wrote earlier partial agent links"
+[ "$(snapshot_tree "$regular_agent_home")" = "$regular_agent_before" ] ||
+  err "hand-authored regular agent collision mutated home"
+
+# 5g. Destination aliasing the external target of a symlinked managed skills/ or profiles/ root
+# (directly, via symlinked destination directory, and via case alias on case-insensitive APFS)
+# is refused without mutating the external target or managed installation.
+ext_managed_xdg="$tmp_dir/ext-managed-xdg"
+ext_skills_target="$tmp_dir/ExternalManagedSkills"
+ext_profiles_target="$tmp_dir/ExternalManagedProfiles"
+mkdir -p "$ext_managed_xdg/git-loopy" "$ext_skills_target/tdd" "$ext_profiles_target"
+printf 'external managed skill\n' > "$ext_skills_target/tdd/SKILL.md"
+printf 'external managed profile\n' > "$ext_profiles_target/implementation.md"
+ln -s "$ext_skills_target" "$ext_managed_xdg/git-loopy/skills"
+ln -s "$ext_profiles_target" "$ext_managed_xdg/git-loopy/profiles"
+ext_skills_before="$(snapshot_tree "$ext_skills_target")"
+ext_profiles_before="$(snapshot_tree "$ext_profiles_target")"
+ext_xdg_before="$(snapshot_tree "$ext_managed_xdg")"
+
+# Direct client/skills aliasing external target via symlinked client skills dir:
+client_ext_skills="$tmp_dir/client-ext-skills"
+mkdir -p "$client_ext_skills"
+ln -s "$ext_skills_target" "$client_ext_skills/skills"
+client_ext_skills_before="$(snapshot_tree "$client_ext_skills")"
+if env -u COPILOT_HOME HOME="$alias_home" XDG_CONFIG_HOME="$ext_managed_xdg" \
+  bash "$checkout/scripts/link-skills.sh" --copilot-home "$client_ext_skills" \
+  > "$tmp_dir/ext1.stdout" 2> "$tmp_dir/ext1.stderr"; then
+  err "destination aliasing external target of symlinked managed skills/ was accepted"
+fi
+grep -q "managed skills" "$tmp_dir/ext1.stderr" ||
+  err "external managed skills target refusal did not explain boundary"
+[ "$(snapshot_tree "$ext_skills_target")" = "$ext_skills_before" ] ||
+  err "external managed skills target was mutated"
+[ "$(snapshot_tree "$client_ext_skills")" = "$client_ext_skills_before" ] ||
+  err "client aliasing external managed skills target was mutated"
+
+# Client agents dir symlinked to external target of managed profiles/:
+client_ext_profiles="$tmp_dir/client-ext-profiles"
+mkdir -p "$client_ext_profiles"
+ln -s "$ext_profiles_target" "$client_ext_profiles/agents"
+client_ext_profiles_before="$(snapshot_tree "$client_ext_profiles")"
+if env -u COPILOT_HOME HOME="$alias_home" XDG_CONFIG_HOME="$ext_managed_xdg" \
+  bash "$checkout/scripts/link-skills.sh" --copilot-home "$client_ext_profiles" \
+  > "$tmp_dir/ext2.stdout" 2> "$tmp_dir/ext2.stderr"; then
+  err "destination aliasing external target of symlinked managed profiles/ was accepted"
+fi
+grep -q "managed profiles" "$tmp_dir/ext2.stderr" ||
+  err "external managed profiles target refusal did not explain boundary"
+[ "$(snapshot_tree "$ext_profiles_target")" = "$ext_profiles_before" ] ||
+  err "external managed profiles target was mutated"
+[ "$(snapshot_tree "$client_ext_profiles")" = "$client_ext_profiles_before" ] ||
+  err "client aliasing external managed profiles target was mutated"
+
+# Case-alias checks on case-insensitive filesystems (macOS default APFS):
+if [ -d "$tmp_dir/EXTERNALMANAGEDSKILLS" ] && python3 -c 'import os, sys; raise SystemExit(0 if os.path.samefile(sys.argv[1], sys.argv[2]) else 1)' "$ext_skills_target" "$tmp_dir/EXTERNALMANAGEDSKILLS"; then
+  case_client="$tmp_dir/case-alias-client"
+  mkdir -p "$case_client"
+  ln -s "$tmp_dir/EXTERNALMANAGEDSKILLS" "$case_client/skills"
+  case_client_before="$(snapshot_tree "$case_client")"
+  if env -u COPILOT_HOME HOME="$alias_home" XDG_CONFIG_HOME="$ext_managed_xdg" \
+    bash "$checkout/scripts/link-skills.sh" --copilot-home "$case_client" \
+    > "$tmp_dir/case1.stdout" 2> "$tmp_dir/case1.stderr"; then
+    err "case-aliased symlink to external managed skills target was accepted"
+  fi
+  [ "$(snapshot_tree "$ext_skills_target")" = "$ext_skills_before" ] ||
+    err "case-aliased external managed skills target was mutated"
+  [ "$(snapshot_tree "$case_client")" = "$case_client_before" ] ||
+    err "case-aliased client directory was mutated"
+
+  # Non-existent child under case-aliased managed XDG root (--copilot-home .../EXT-MANAGED-XDG/GIT-LOOPY):
+  if env -u COPILOT_HOME HOME="$alias_home" XDG_CONFIG_HOME="$ext_managed_xdg" \
+    bash "$checkout/scripts/link-skills.sh" --copilot-home "$tmp_dir/EXT-MANAGED-XDG/GIT-LOOPY/subclient" \
+    > "$tmp_dir/case2.stdout" 2> "$tmp_dir/case2.stderr"; then
+    err "case-aliased non-existent subclient inside managed XDG_CONFIG_HOME/git-loopy was accepted"
+  fi
+  [ "$(snapshot_tree "$ext_managed_xdg")" = "$ext_xdg_before" ] ||
+    err "case-aliased managed XDG directory was mutated"
+fi
+
+# 5h. git-loopy-planner.agent.md in checkout agents/ is refused before mutating home.
 planner_shadow_home="$tmp_dir/planner-shadow-home"
 seed_managed_installation "$planner_shadow_home/.config"
 planner_shadow_before="$(snapshot_tree "$planner_shadow_home")"

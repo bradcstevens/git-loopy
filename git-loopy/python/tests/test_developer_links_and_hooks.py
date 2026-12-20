@@ -258,6 +258,7 @@ def test_developer_linker_isolates_selected_client_preserves_managed_install_and
     # (b) Symlinked skills directory pointing at managed <XDG_CONFIG_HOME>/git-loopy/skills
     # (c) Symlinked agents directory pointing into checkout agents/
     # (d) Real directory occupying a skill name or agent profile name
+    # (e) Hand-authored regular <name>.agent.md at a late-alphabetical target (no earlier partial links)
     symlink_to_managed = tmp_path / "symlink-to-managed-client"
     symlink_to_managed.mkdir()
     (symlink_to_managed / "skills").symlink_to(custom_xdg / "git-loopy" / "skills", target_is_directory=True)
@@ -274,12 +275,20 @@ def test_developer_linker_isolates_selected_client_preserves_managed_install_and
     (agent_dir_collision / "agents" / "wayfinder.agent.md").mkdir(parents=True)
     (agent_dir_collision / "agents" / "wayfinder.agent.md" / "keep").write_text("keep\n", encoding="utf-8")
 
+    regular_agent_collision = tmp_path / "regular-agent-collision"
+    (regular_agent_collision / "agents").mkdir(parents=True)
+    (regular_agent_collision / "agents" / "wayfinder.agent.md").write_text(
+        "---\nname: wayfinder\ndescription: Hand-authored personal wayfinder.\n---\n",
+        encoding="utf-8",
+    )
+
     for bad_client, expected_err in (
-        (custom_xdg / "git-loopy", "managed installation"),
-        (symlink_to_managed, "managed installation"),
+        (custom_xdg / "git-loopy", "managed"),
+        (symlink_to_managed, "managed"),
         (symlink_to_repo, "repo"),
         (real_skill_collision, "non-symlink"),
-        (agent_dir_collision, "directory, not an agent profile"),
+        (agent_dir_collision, "directory, not a symlinked agent profile"),
+        (regular_agent_collision, "non-symlink agent file"),
     ):
         bad_before = _snapshot_tree(bad_client)
         refused = subprocess.run(
@@ -296,6 +305,76 @@ def test_developer_linker_isolates_selected_client_preserves_managed_install_and
         assert _snapshot_tree(custom_xdg) == managed_before
         assert _snapshot_tree(home) == unselected_home_before
         assert _snapshot_tree(external_target) == external_before
+
+    # Confirm no partial skills/ dir or earlier ask.agent.md symlink was created before refusing wayfinder.agent.md.
+    assert not (regular_agent_collision / "skills").exists()
+    assert not (regular_agent_collision / "agents" / "ask.agent.md").exists()
+
+    # (f) Managed installation whose `skills` or `profiles` is a symlink to an external directory:
+    # destinations aliasing that external target (directly, through a symlinked destination dir,
+    # or through a case-insensitive APFS alias) must be refused without changing the external target.
+    linked_xdg = tmp_path / "linked-managed-xdg"
+    ext_managed_skills = tmp_path / "ExternalManagedSkills"
+    ext_managed_profiles = tmp_path / "ExternalManagedProfiles"
+    (linked_xdg / "git-loopy").mkdir(parents=True)
+    (ext_managed_skills / "tdd").mkdir(parents=True)
+    (ext_managed_skills / "tdd" / "SKILL.md").write_text("external managed skill\n", encoding="utf-8")
+    ext_managed_profiles.mkdir(parents=True)
+    (ext_managed_profiles / "implementation.md").write_text("external managed profile\n", encoding="utf-8")
+    (linked_xdg / "git-loopy" / "skills").symlink_to(ext_managed_skills, target_is_directory=True)
+    (linked_xdg / "git-loopy" / "profiles").symlink_to(ext_managed_profiles, target_is_directory=True)
+
+    linked_env = _clean_subprocess_env(home=home, xdg_config_home=linked_xdg, copilot_home=selected_client)
+    ext_skills_before = _snapshot_tree(ext_managed_skills)
+    ext_profiles_before = _snapshot_tree(ext_managed_profiles)
+    linked_xdg_before = _snapshot_tree(linked_xdg)
+
+    client_aliasing_ext_skills = tmp_path / "client-aliasing-ext-skills"
+    client_aliasing_ext_skills.mkdir()
+    (client_aliasing_ext_skills / "skills").symlink_to(ext_managed_skills, target_is_directory=True)
+
+    client_aliasing_ext_profiles = tmp_path / "client-aliasing-ext-profiles"
+    client_aliasing_ext_profiles.mkdir()
+    (client_aliasing_ext_profiles / "agents").symlink_to(ext_managed_profiles, target_is_directory=True)
+
+    alias_cases: list[tuple[Path, str]] = [
+        (ext_managed_skills, "managed skills"),
+        (ext_managed_profiles, "managed profiles"),
+        (client_aliasing_ext_skills, "managed skills"),
+        (client_aliasing_ext_profiles, "managed profiles"),
+    ]
+    upper_skills = tmp_path / "EXTERNALMANAGEDSKILLS"
+    upper_xdg_sub = tmp_path / "LINKED-MANAGED-XDG" / "GIT-LOOPY" / "subclient"
+    if upper_skills.exists() and os.path.samefile(ext_managed_skills, upper_skills):
+        case_symlink_client = tmp_path / "case-symlink-client"
+        case_symlink_client.mkdir()
+        (case_symlink_client / "skills").symlink_to(upper_skills, target_is_directory=True)
+        alias_cases.extend([
+            (upper_skills, "managed skills"),
+            (case_symlink_client, "managed skills"),
+            (upper_xdg_sub, "managed"),
+        ])
+
+    for alias_client, expected_fragment in alias_cases:
+        existed_before = alias_client.exists() or alias_client.is_symlink()
+        alias_before = _snapshot_tree(alias_client) if existed_before else {}
+        refused = subprocess.run(
+            ["bash", str(linker), "--copilot-home", str(alias_client)],
+            cwd=str(repo_root),
+            env=linked_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert refused.returncode != 0, f"expected refusal for {alias_client}"
+        assert expected_fragment.lower() in refused.stderr.lower(), refused.stderr
+        if existed_before:
+            assert _snapshot_tree(alias_client) == alias_before
+        else:
+            assert not alias_client.exists() and not alias_client.is_symlink()
+        assert _snapshot_tree(ext_managed_skills) == ext_skills_before
+        assert _snapshot_tree(ext_managed_profiles) == ext_profiles_before
+        assert _snapshot_tree(linked_xdg) == linked_xdg_before
 
 
 def test_opt_in_agents_do_not_autoload_replace_runner_profiles_or_shadow_planner(

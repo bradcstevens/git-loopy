@@ -108,58 +108,207 @@ def fail(msg: str) -> None:
     raise SystemExit(1)
 
 
-def inside(candidate: Path, boundary: Path) -> bool:
-    return candidate == boundary or boundary in candidate.parents
-
-
-def symlink_ancestors(path: Path) -> list[tuple[Path, Path]]:
-    cur = logical_abs(path)
-    chain = [cur, *cur.parents]
-    found: list[tuple[Path, Path]] = []
-    for node in reversed(chain):
-        if node.is_symlink():
-            found.append((node, Path(os.path.realpath(str(node)))))
+def existing_ancestors(path: Path) -> list[Path]:
+    found: list[Path] = []
+    cur = path
+    while True:
+        if cur.exists():
+            found.append(cur)
+        if cur == cur.parent:
+            break
+        cur = cur.parent
     return found
+
+
+def filesystem_case_insensitive(*paths: Path) -> bool:
+    for probe_target in paths:
+        for anc in existing_ancestors(probe_target):
+            name = anc.name
+            swapped = name.swapcase()
+            if name and swapped != name:
+                alt = anc.parent / swapped
+                try:
+                    if alt.exists() and os.path.samefile(anc, alt):
+                        return True
+                except OSError:
+                    pass
+    return False
+
+
+def resolve_symlink_step(link_node: Path) -> Path:
+    raw = os.readlink(link_node)
+    if os.path.isabs(raw):
+        return logical_abs(Path(raw))
+    return logical_abs(link_node.parent / raw)
+
+
+def collect_symlink_hops(start: Path) -> list[tuple[Path, Path]]:
+    """Follow symlink ancestors and final target hops, failing closed on loops."""
+    hops: list[tuple[Path, Path]] = []
+    seen: set[str] = set()
+    cur = logical_abs(start)
+    for _ in range(64):
+        key = str(cur)
+        if key in seen:
+            fail(f"{start} contains a symbolic link loop ({cur}).")
+        seen.add(key)
+        chain = [cur, *cur.parents]
+        redirected = False
+        for idx, node in enumerate(reversed(chain)):
+            if node.is_symlink():
+                step = resolve_symlink_step(node)
+                hops.append((node, step))
+                # Re-attach remaining suffix components after `node`.
+                depth_from_root = idx
+                ordered = list(reversed(chain))
+                suffix_parts = [p.name for p in ordered[depth_from_root + 1 :]]
+                cur = logical_abs(step.joinpath(*suffix_parts)) if suffix_parts else step
+                redirected = True
+                break
+        if not redirected:
+            break
+    else:
+        fail(f"{start} exceeds symbolic link resolution depth.")
+    return hops
+
+
+def canonical_key(path: Path, *, fold_case: bool) -> tuple[str, ...]:
+    """Resolve existing prefix to exact inode-backed realpath and normalize non-existent tail."""
+    resolved = Path(os.path.realpath(str(logical_abs(path))))
+    parts = list(resolved.parts)
+    if fold_case:
+        # Resolve existing prefix components to actual directory entry names on disk,
+        # then lowercase all parts so case-insensitive non-existent tails also match.
+        cur = Path(parts[0])
+        normalized = [parts[0].lower()]
+        for comp in parts[1:]:
+            candidate = cur / comp
+            actual_comp = comp
+            if cur.is_dir():
+                try:
+                    if candidate.exists():
+                        for entry in os.listdir(cur):
+                            if entry.lower() == comp.lower():
+                                entry_path = cur / entry
+                                if entry_path.exists() and os.path.samefile(candidate, entry_path):
+                                    actual_comp = entry
+                                    break
+                except OSError:
+                    pass
+            cur = cur / actual_comp
+            normalized.append(actual_comp.lower())
+        return tuple(normalized)
+    return tuple(parts)
+
+
+def overlaps(candidate: Path, boundary: Path, *, fold_case: bool) -> bool:
+    # Fast exact inode check when either path or an ancestor exists at the boundary.
+    if candidate.exists() and boundary.exists():
+        try:
+            if os.path.samefile(candidate, boundary):
+                return True
+        except OSError:
+            pass
+    if boundary.exists():
+        for anc in existing_ancestors(candidate):
+            try:
+                if os.path.samefile(anc, boundary):
+                    return True
+            except OSError:
+                pass
+    if candidate.exists():
+        for anc in existing_ancestors(boundary):
+            try:
+                if os.path.samefile(anc, candidate):
+                    return True
+            except OSError:
+                pass
+
+    ck = canonical_key(candidate, fold_case=fold_case)
+    bk = canonical_key(boundary, fold_case=fold_case)
+    n = min(len(ck), len(bk))
+    return ck[:n] == bk[:n]
 
 
 copilot_abs = logical_abs(copilot_raw)
 managed_abs = logical_abs(config_raw) / "git-loopy"
-managed_real = Path(os.path.realpath(str(managed_abs)))
+fold_case = filesystem_case_insensitive(repo, copilot_abs, managed_abs)
 
-for label, dest in (("skills", copilot_abs / "skills"), ("agents", copilot_abs / "agents")):
-    for link_node, link_target in symlink_ancestors(dest):
-        if inside(link_target, repo) or inside(repo, link_target):
-            fail(
-                f"{dest} traverses symlink {link_node} into this repo ({link_target}). "
-                f"Remove it and re-run with an independent interactive client home."
+# Protected Runner boundaries: the managed root itself, plus every symlinked child
+# (`skills`, `profiles`, `skill-catalog`, `skill-catalog.json`, `config.toml`, `planner`)
+# and any external target those symlinks point to (resolved or dangling).
+protected_managed_roots: list[tuple[str, Path]] = [
+    ("git-loopy's managed installation", managed_abs),
+    ("git-loopy's managed installation", Path(os.path.realpath(str(managed_abs)))),
+]
+for _, hop_target in collect_symlink_hops(managed_abs):
+    protected_managed_roots.append(("git-loopy's managed installation symlink target", hop_target))
+
+for child_name in (
+    "skills",
+    "profiles",
+    "skill-catalog",
+    "skill-catalog.json",
+    "config.toml",
+    "planner",
+):
+    child_path = managed_abs / child_name
+    for link_node, hop_target in collect_symlink_hops(child_path):
+        protected_managed_roots.append(
+            (f"managed {child_name} symlink target ({link_node})", hop_target)
+        )
+        protected_managed_roots.append(
+            (
+                f"managed {child_name} symlink target ({link_node})",
+                Path(os.path.realpath(str(hop_target))),
             )
-        if (
-            inside(link_target, managed_abs)
-            or inside(managed_abs, link_target)
-            or inside(link_target, managed_real)
-            or inside(managed_real, link_target)
-        ):
+        )
+    if child_path.exists():
+        protected_managed_roots.append(
+            (f"managed {child_name}", Path(os.path.realpath(str(child_path))))
+        )
+
+# Also inspect any symlink entries directly inside managed skills/ or profiles/
+# (for example, if a managed root contains a symlinked skill or profile target).
+for subdir_name in ("skills", "profiles"):
+    subdir = managed_abs / subdir_name
+    if subdir.is_dir():
+        try:
+            for entry in subdir.iterdir():
+                if entry.is_symlink():
+                    for link_node, hop_target in collect_symlink_hops(entry):
+                        protected_managed_roots.append(
+                            (f"managed {subdir_name} entry symlink target ({link_node})", hop_target)
+                        )
+                        protected_managed_roots.append(
+                            (
+                                f"managed {subdir_name} entry symlink target ({link_node})",
+                                Path(os.path.realpath(str(hop_target))),
+                            )
+                        )
+        except OSError:
+            pass
+
+for dest in (copilot_abs / "skills", copilot_abs / "agents"):
+    dest_hops = collect_symlink_hops(dest)
+    candidates_to_check: list[Path] = [
+        dest,
+        Path(os.path.realpath(str(dest))),
+        *(hop_target for _, hop_target in dest_hops),
+        *(Path(os.path.realpath(str(hop_target))) for _, hop_target in dest_hops),
+    ]
+    for candidate in candidates_to_check:
+        if overlaps(candidate, repo, fold_case=fold_case):
             fail(
-                f"{dest} aliases git-loopy's managed installation via symlink {link_node} "
-                f"({link_target}); refusing to link into a Runner config root."
-            )
-    dest_real = Path(os.path.realpath(str(dest)))
-    for candidate in (dest, dest_real):
-        if inside(candidate, repo) or inside(repo, candidate):
-            fail(
-                f"{dest} resolves inside this repo ({candidate}); refusing to write "
+                f"{dest} resolves inside or aliases this repo ({candidate}); refusing to write "
                 "developer links into the checkout."
             )
-        if (
-            inside(candidate, managed_abs)
-            or inside(managed_abs, candidate)
-            or inside(candidate, managed_real)
-            or inside(managed_real, candidate)
-        ):
-            fail(
-                f"{dest} aliases git-loopy's managed installation ({managed_abs}); "
-                "developer links target only an interactive client, never a Run's catalog."
-            )
+        for boundary_desc, boundary_path in protected_managed_roots:
+            if overlaps(candidate, boundary_path, fold_case=fold_case):
+                fail(
+                    f"{dest} aliases {boundary_desc} ({boundary_path}); "
+                    "developer links target only an interactive client, never a Run's catalog or its linked targets."
+                )
     if dest.exists() and not dest.is_dir():
         fail(f"{dest} exists and is not a directory.")
 
@@ -168,7 +317,7 @@ if copilot_abs.exists() and not copilot_abs.is_dir():
 
 skills_dest = copilot_abs / "skills"
 agents_dest = copilot_abs / "agents"
-if os.path.realpath(str(skills_dest)) == os.path.realpath(str(agents_dest)):
+if canonical_key(skills_dest, fold_case=fold_case) == canonical_key(agents_dest, fold_case=fold_case):
     fail(f"{skills_dest} and {agents_dest} resolve to the same directory.")
 
 print(str(copilot_abs))
@@ -211,25 +360,12 @@ while IFS= read -r -d '' skill_md; do
 done < <(find "$SKILLS_ROOT" -name SKILL.md -not -path '*/node_modules/*' -print0 | sort -z)
 
 # Pre-validate per-entry collisions in both destinations before mutating anything.
+# Any existing non-symlink entry (regular file, directory, FIFO, etc.) at a target
+# path is refused before creating directories or writing any link.
 for i in "${!names[@]}"; do
   name="${names[$i]}"
-  src="${srcs[$i]}"
   target="$SKILLS_DEST/$name"
-  if [ -L "$target" ]; then
-    existing_target="$(readlink "$target")"
-    if [ "$existing_target" != "$src" ]; then
-      resolved_existing="$(
-        python3 -c 'import os, sys; print(os.path.realpath(os.path.join(os.path.dirname(sys.argv[1]), sys.argv[2])))' \
-          "$target" "$existing_target"
-      )"
-      case "$resolved_existing" in
-        "$SKILLS_ROOT/"*) ;;
-        *)
-          # Leave links belonging to another checkout or installer untouched.
-          ;;
-      esac
-    fi
-  elif [ -e "$target" ]; then
+  if [ ! -L "$target" ] && [ -e "$target" ]; then
     echo "error: $target already exists as a non-symlink entry; refusing to overwrite existing skill contents." >&2
     exit 1
   fi
@@ -243,8 +379,12 @@ for src in "$AGENTS_ROOT/"*.agent.md; do
     exit 1
   fi
   target="$AGENTS_DEST/$base"
-  if [ ! -L "$target" ] && [ -d "$target" ]; then
-    echo "error: $target is a directory, not an agent profile." >&2
+  if [ ! -L "$target" ] && [ -e "$target" ]; then
+    if [ -d "$target" ]; then
+      echo "error: $target is a directory, not a symlinked agent profile; refusing to modify existing contents." >&2
+    else
+      echo "error: $target already exists as a non-symlink agent file; refusing to overwrite hand-authored agent profile." >&2
+    fi
     exit 1
   fi
 done
