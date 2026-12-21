@@ -1,7 +1,7 @@
 Quickstart:
 
 ```sh
-npx skills add bradcstevens/git-loopy --skill=model-routing
+npx skills add bradcstevens/git-loopy --skill model-routing
 ```
 
 ```text

@@ -56,7 +56,7 @@ class ImplementSpecTests(unittest.TestCase):
         self.assertTrue(doc.is_file(), "Missing upstream-derived docs page")
         text = doc.read_text(encoding="utf-8")
         for required in (
-            "--skill=implement-spec", "## Common questions", "## It's working if",
+            "--skill implement-spec", "## Common questions", "## It's working if",
             "./setup-git-loopy-skills.md", "evidence comment", "cleanup", "remaining gate",
         ):
             self.assertTrue(required in text, f"Missing docs guidance: {required}")

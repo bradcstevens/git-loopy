@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=model-scorecard
+npx skills add bradcstevens/git-loopy --skill model-scorecard
 ```
 
 ```text

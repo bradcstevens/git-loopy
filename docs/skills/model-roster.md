@@ -1,7 +1,7 @@
 Quickstart:
 
 ```sh
-npx skills add bradcstevens/git-loopy --skill=model-roster
+npx skills add bradcstevens/git-loopy --skill model-roster
 ```
 
 ```text

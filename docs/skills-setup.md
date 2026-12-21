@@ -17,7 +17,7 @@ The single most common point of confusion is treating "install the skills" and "
 | Step | Command | Scope | What it changes | Run how often |
 | --- | --- | --- | --- | --- |
 | **1. Install** the Runner's managed catalog | `git-loopy init --project` or `git-loopy init --global` | Your machine, in git-loopy's config home | Installs this Python Runner build's verified **Catalog snapshot** (`skills/`, `profiles/`, and `LICENSE`) so `/tdd`, `/diagnosing-bugs`, `/code-review`, `/to-tickets`, and the rest are resolvable **by a Run** and `git-loopy plan` without fetching a separate repository. | Once per machine; `update`, `doctor --apply`, `plan`, and Runs verify/refresh it locally |
-| **1b. Install** public Skills into Copilot CLI | `npx skills add bradcstevens/git-loopy -g -a github-copilot` ([§1.3](#13-also-give-copilot-cli-the-slash-commands)) | Your machine, in Copilot CLI's own source | Makes public Skills (either the full set or a single `--skill=<name>` **Standalone installation**) answer when **you** invoke them in `copilot` (and in the dormant shell/PowerShell Orchestrators). Step 1's install is the Python Runner's own Skill source and Copilot CLI does not read it, so step 2 below needs this one. | Once per machine; `npx skills update` to refresh from published `main` |
+| **1b. Install** public Skills into Copilot CLI | `npx skills add bradcstevens/git-loopy -g -a github-copilot` ([§1.3](#13-also-give-copilot-cli-the-slash-commands)) | Your machine, in Copilot CLI's own source | Makes public Skills (either the full set or a single `--skill <name>` **Standalone installation**) answer when **you** invoke them in `copilot` (and in the dormant shell/PowerShell Orchestrators). Step 1's install is the Python Runner's own Skill source and Copilot CLI does not read it, so step 2 below needs this one. | Once per machine; `npx skills update` to refresh from published `main` |
 | **2. Configure** the skills for this repo | `/setup-git-loopy-skills` (inside `copilot`) | This repo | Edits **this repo's** `AGENTS.md` `## Agent skills` block and writes **this repo's** `docs/agents/*.md`, telling the other skills which issue tracker, label vocabulary, and context layout this project uses. | Once per repo (re-run to change trackers/labels) |
 
 Step 1 makes the commands _exist for a Python Run_; step 1b makes them exist
@@ -227,14 +227,18 @@ want to invoke directly in your agent client is installed separately from
 CLI](https://www.skills.sh):
 
 ```bash
-# Every public skill in git-loopy, for your user, into GitHub Copilot CLI.
+# Every top-level public skill in git-loopy, for your user, into GitHub Copilot CLI.
 npx skills add bradcstevens/git-loopy -g -a github-copilot
 
 # Or just one Standalone installation (works without sibling Skills or a Runner).
-npx skills add bradcstevens/git-loopy --skill=tdd -g -a github-copilot
+npx skills add bradcstevens/git-loopy --skill tdd -g -a github-copilot
 
-# See the 45 top-level public Skills without installing anything.
+# A nested Foundry Skill is also individually selectable by name (add --full-depth when listing).
+npx skills add bradcstevens/git-loopy --skill deploy-model -g -a github-copilot
+
+# See the 45 top-level public Skills (or add --full-depth for all 49 selectable names).
 npx skills add bradcstevens/git-loopy --list
+npx skills add bradcstevens/git-loopy --list --full-depth
 ```
 
 To pick up later published `main` Skill changes between Runner Releases:
@@ -405,7 +409,7 @@ uses a **two-layer bootstrap** keyed off whether
 | **Interactive sessions** | The optional "First-run bootstrap" directive in your `AGENTS.md` ([add it yourself](customization.md#first-run-bootstrap-directive)), loaded into every Copilot CLI invocation | If `docs/agents/issue-tracker.md` is missing, the agent invokes `/setup-git-loopy-skills` as its **first** action — before acting on your request — then returns to what you asked. |
 | **Autonomous Run** | Preflight check in [`git-loopy/python/`](../git-loopy/python/) | If `docs/agents/issue-tracker.md` is missing, the Orchestrator exits non-zero **before** the first Iteration, with a stderr message pointing you at `/setup-git-loopy-skills`. The skill is interactive and cannot safely run inside the autonomous agent session. |
 
-The two compose cleanly: run `uv run --project git-loopy/python git-loopy` on a fresh repo, get a clear error, open `copilot` interactively (if you added the directive it auto-triggers `/setup-git-loopy-skills`; otherwise run it by hand), answer the three questions, then re-run the loop.
+The two compose cleanly: run `git-loopy` on a fresh repo, get a clear error, open `copilot` interactively (if you added the directive it auto-triggers `/setup-git-loopy-skills`; otherwise run it by hand), answer the three questions, then re-run the loop. (Run an installed `git-loopy` build rather than an unbuilt editable checkout, which intentionally carries no `_catalog_snapshot`.)
 
 ---
 

@@ -57,10 +57,13 @@ nothing bookkeeping-shaped can be mistaken for a Skill:
 | `<config-home>/git-loopy/skill-catalog/` | legacy pre-cutover private Git checkout (preserved untouched on upgrade; never fetched or read by current Runners) |
 
 Your project's `.copilot/skills/` is **not** read by git-loopy, nor is a
-repository checkout's `skills/` or `~/.copilot/skills/`. A Run's Skills and
-profiles come solely from the verified **installed catalog**, so editing a
-working copy or installing a newer Skill interactively never changes a released
-Runner's behavior until that Runner is rebuilt.
+repository checkout's `skills/`. The **installed catalog** is the only Skill
+source git-loopy reads directly for a Run: Copilot CLI's own personal, plugin,
+built-in, and custom sources (including `~/.copilot/skills/`) remain discoverable
+in the **Skill catalog** for names enabled by the **Skill policy** and allowed by
+the active profile, but the installed catalog always wins on a canonical-name
+clash. Editing a working copy or installing a same-named personal Skill never
+replaces a released Runner's managed winners until that Runner is rebuilt.
 
 ---
 
@@ -69,13 +72,13 @@ Runner's behavior until that Runner is rebuilt.
 | Moment | Behaviour |
 | --- | --- |
 | `git-loopy init` | stages and verifies the local **Catalog snapshot** **before** collecting anything, because the Skill policy you choose is a choice among the installed catalog |
-| `git-loopy plan`, `git-loopy update`, `git-loopy doctor --apply`, and every Run | verify `skills/`, `profiles/`, executable helper bits, and `LICENSE` against the Runner's expected snapshot; **no network connection is opened** |
-| already matching (`matching`) | no-op; zero files rewritten |
+| `git-loopy plan`, `git-loopy update`, `git-loopy doctor --apply`, and every Run | verify `skills/`, `profiles/`, executable helper bits, and `LICENSE` against the Runner's expected snapshot; **catalog setup and repair open no network connection** (Commands such as `update` for TUI helper / prompt diffing, `upgrade`, tracker reads, or live routing/model checks still perform their own normal network requests) |
+| already matching (`matching`) | catalog verification is a local no-op; zero catalog files rewritten |
 | upgrading from a pre-cutover Release (`legacy_migratable`) or older snapshot (`stale_snapshot`) | recognized managed `skill-catalog.json` (including schema-1/schema-2 `bradcstevens/git-loopy-skills` records) stages `skills/`, `profiles/`, and `LICENSE` together, replaces stale/retired managed contents wholesale, commits the new record last, and preserves saved Config, `PROMPT.md`, personal `~/.copilot` installs, and any legacy `skill-catalog/` cache |
 | managed file edited or deleted (`drifted_managed`) | detected by digest, notice, or executable-mode check (`doctor` reports `drifted` read-only); repaired locally from the snapshot by `doctor --apply`, `update`, `plan`, or Run refresh |
 | interrupted replacement (`interrupted_replacement`) | `.skill-catalog.json.incoming` or staging residue refuses Runs so mixed versions never execute; `doctor --apply` or `update` completes replacement cleanly |
 | developer links or unrecorded files (`symlinked_path`, `ambiguous_ownership`, `unsafe_path`) | both read-only `doctor` and mutating refresh/repair refuse without following symlinks or overwriting unowned files, printing the exact path to unlink or move first |
-| missing or tampered packaged snapshot | refuses closed (`could not verify` in `doctor`), never falling back to a Git fetch, live checkout, or unverified local directory |
+| unbuilt editable checkout or missing/tampered snapshot | refuses closed (`could not verify` in `doctor`), never falling back to a Git fetch, live checkout, or unverified local directory; build and install a standard wheel/tool build (`uv build` / `uv tool install`) rather than running an unbuilt editable checkout |
 
 ---
 
@@ -94,10 +97,12 @@ At the [ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md) cutover (#1068)
   (`git_loopy/_catalog_snapshot/snapshot.json`, `skills/`, `profiles/`, `LICENSE`)
   generated from the reviewed tree — including from a Git-free source archive —
   instead of fetching Skills over the network. ADR-0025's **managed installation
-  boundary** stays intact: a Run still reads only `<config-home>/git-loopy/skills/`
-  and `<config-home>/git-loopy/profiles/`, never a working copy or personal
-  client directory, and `git_loopy/` in the editable checkout carries no unbuilt
-  `_catalog_snapshot/`.
+  boundary** stays intact: git-loopy itself reads only
+  `<config-home>/git-loopy/skills/` and `<config-home>/git-loopy/profiles/`
+  (never a working copy), `git_loopy/` in an editable checkout carries no
+  unbuilt `_catalog_snapshot/`, and Copilot-discovered personal or plugin Skills
+  remain usable when enabled by policy and allowed by the profile without ever
+  overriding managed catalog winners.
 - **Replaced from [ADR-0064](adr/0064-a-paired-skill-change-is-published-proved-then-pinned.md):**
   contributors and unattended Iterations no longer publish to a sibling
   `../git-loopy-skills` clone and bump a pin last. Skill, profile, and Runner
@@ -332,11 +337,15 @@ external pin to bump last. Instead:
    `bash scripts/validate-skills.sh` (full authoring and 49-Skill standalone
    isolation suite), and the Python suite from `AGENTS.md`.
 4. **Rebuild to update an installed Runner.** Live checkout edits do not alter
-   an already-built Runner's **Catalog snapshot**. Build/reinstall the Python
-   Runner (`uv build --project git-loopy/python` / `uv tool install ...`), then
-   run `git-loopy update` or `git-loopy doctor --apply` to stage and verify the
-   new snapshot into `<config-home>/git-loopy/`. Standalone client users pick
-   up published `main` changes independently with `npx skills update`.
+   an already-built Runner's **Catalog snapshot**, and an unbuilt editable
+   checkout (`uv run --project git-loopy/python git-loopy`) intentionally omits
+   `_catalog_snapshot` so `init`, `doctor`, `plan`, and Runs refuse closed until
+   built. Build and install a standard wheel/tool build (`uv build --project
+   git-loopy/python` and `uv tool install --reinstall ./git-loopy/python` or a
+   published Release tag), then run `git-loopy update` or `git-loopy doctor --apply`
+   to stage and verify the new snapshot into `<config-home>/git-loopy/`.
+   Standalone client users pick up published `main` changes independently with
+   `npx skills update`.
 
 [`THIRD_PARTY_LICENSES.txt`](../git-loopy/python/git_loopy/THIRD_PARTY_LICENSES.txt)
 describes the built **Catalog snapshot**, both MIT notices, and the preserved

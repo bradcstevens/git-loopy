@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=triage
+npx skills add bradcstevens/git-loopy --skill triage
 ```
 
 ```bash

@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=sync-branch
+npx skills add bradcstevens/git-loopy --skill sync-branch
 ```
 
 ```text

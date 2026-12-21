@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=grill-with-docs
+npx skills add bradcstevens/git-loopy --skill grill-with-docs
 ```
 
 ```bash

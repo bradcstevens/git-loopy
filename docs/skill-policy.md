@@ -96,7 +96,7 @@ The former Contract-carrying Skill category stays retired
 ([ADR-0064](adr/0064-a-paired-skill-change-is-published-proved-then-pinned.md)).
 
 **Standalone installation** — a single public Skill installed for an agent
-client (for example `npx skills add bradcstevens/git-loopy --skill=tdd`), usable
+client (for example `npx skills add bradcstevens/git-loopy --skill tdd`), usable
 in every supported mode without a Runner or any other installed Skill. Tools,
 permissions, and project configuration remain explicit prerequisites.
 

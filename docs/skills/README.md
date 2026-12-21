@@ -14,14 +14,18 @@ This repository is the sole authoring home of the **Skills project**
 ## Install
 
 ```bash
-# every public skill in this repo
+# every top-level public skill in this repo (45 top-level; nested Foundry skills included inside their parent)
 npx skills add bradcstevens/git-loopy
 
 # a single Standalone installation (works without sibling Skills or a Runner)
-npx skills add bradcstevens/git-loopy --skill=tdd
+npx skills add bradcstevens/git-loopy --skill tdd
 
-# see the public Skills without installing anything
+# an individually selectable nested Foundry skill
+npx skills add bradcstevens/git-loopy --skill deploy-model
+
+# see the 45 top-level public Skills, or add --full-depth for all 49 selectable names
 npx skills add bradcstevens/git-loopy --list
+npx skills add bradcstevens/git-loopy --list --full-depth
 ```
 
 Installs land in the current project by default (`.agents/skills/` for GitHub Copilot, Codex and
@@ -29,7 +33,7 @@ Cursor; `.claude/skills/` for Claude Code). Add `-g` to install globally for you
 `-a <agent>` to target one agent:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=tdd -g -a github-copilot -y
+npx skills add bradcstevens/git-loopy --skill tdd -g -a github-copilot -y
 ```
 
 To pull down later published `main` changes:

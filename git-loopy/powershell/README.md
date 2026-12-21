@@ -58,7 +58,7 @@ the one-time setup from [`docs/skills-setup.md`](../../docs/skills-setup.md):
 
 1. **Install the public Skills into Copilot CLI** with
    `npx skills add bradcstevens/git-loopy -g -a github-copilot` (or
-   `--skill=<name>` for one **Standalone installation**), which installs from
+   `--skill <name>` for one **Standalone installation**), which installs from
    [`bradcstevens/git-loopy`](https://github.com/bradcstevens/git-loopy) on
    published `main` ([ADR-0109](../../docs/adr/0109-git-loopy-owns-the-skills-project.md)).
    This Orchestrator starts `copilot`, which resolves Skills from its own

@@ -342,13 +342,19 @@ def test_import_accounts_for_every_published_file_and_both_mit_notices(
             repo_root, "show", f"{current_src}:{new_helper}"
         )
 
-    # Confirm ADR-0109 from destination main and bounded push cleanup reconciliation are present.
+    # Confirm ADR-0109 is tracked with its accepted decision body preserved and cutover status updated (#1083).
     assert "docs/adr/0109-git-loopy-owns-the-skills-project.md" in tracked
-    assert (repo_root / "docs/adr/0109-git-loopy-owns-the-skills-project.md").read_bytes() == _git_bytes(
+    adr_109_now = (repo_root / "docs/adr/0109-git-loopy-owns-the-skills-project.md").read_text(encoding="utf-8")
+    adr_109_orig = _git_bytes(
         repo_root,
         "show",
         f"{provenance['current_destination_commit']}:docs/adr/0109-git-loopy-owns-the-skills-project.md",
-    )
+    ).decode("utf-8")
+    assert "not yet implemented" not in adr_109_now
+    assert "cutover implemented in [#1068]" in adr_109_now
+    # Everything from the opening design paragraph onward stays byte-for-byte identical to the published ADR-0109 design.
+    anchor = "`bradcstevens/git-loopy` will be the sole place"
+    assert adr_109_now[adr_109_now.index(anchor) :] == adr_109_orig[adr_109_orig.index(anchor) :]
     push_skill = (repo_root / "skills/push/SKILL.md").read_text(encoding="utf-8")
     assert "### Cleanup" in push_skill
     assert "Publication alone never grants implicit merge or deletion authority" in push_skill

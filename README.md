@@ -219,8 +219,10 @@ Each Python Runner build captures one verified **Catalog snapshot**
 profiles, and both MIT notices; `git-loopy init`, `git-loopy update`,
 `git-loopy doctor --apply`, `git-loopy plan`, and every Run install and verify
 that snapshot in git-loopy's own config home without fetching a separate
-repository, and a Run still reads only that **installed catalog**
-([ADR-0025](docs/adr/0025-installed-skill-catalog.md),
+catalog repository. That **installed catalog** is the only Skill source
+git-loopy reads directly for a Run and wins any name clash, while other
+Copilot-discovered personal or plugin names remain selectable when permitted by
+the **Skill policy** and profile ([ADR-0025](docs/adr/0025-installed-skill-catalog.md),
 [ADR-0109](docs/adr/0109-git-loopy-owns-the-skills-project.md)). For a
 **Standalone installation** in Copilot CLI or another agent client without
 installing git-loopy, install directly from published `main` with the `skills`

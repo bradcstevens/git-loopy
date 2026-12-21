@@ -58,6 +58,9 @@ def test_agents_md_points_skill_changes_to_the_reference(agents_md: str) -> None
     assert "skill_source.json" not in agents_md
     assert "npx skills add bradcstevens/git-loopy-skills" not in agents_md
     assert "npx skills add bradcstevens/git-loopy" in agents_md
+    assert "--skill <name>" in agents_md
+    assert "--full-depth" in agents_md
+    assert "wins on a name clash" in agents_md
 
 
 def _section(text: str, heading: str) -> str:
@@ -222,5 +225,11 @@ def test_catalog_source_guidance_explains_cutover_and_retires_pin_last(repo_root
     assert "python -m git_loopy.skill_candidate" in authoring
     assert "bash scripts/validate-skills.sh" in authoring
     assert "Rebuild to update an installed Runner" in authoring
+    assert "unbuilt editable checkout" in authoring
+    when_installed = " ".join(
+        _section(guidance, "## When it installs, and how upgrade and recovery work").split()
+    )
+    assert "catalog setup and repair open no network connection" in when_installed
+    assert "no network connection is opened" not in guidance
     assert "## Acquiring it by hand" not in guidance
     assert "## Refreshing the catalog" not in guidance

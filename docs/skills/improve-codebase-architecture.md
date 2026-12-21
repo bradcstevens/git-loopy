@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=improve-codebase-architecture
+npx skills add bradcstevens/git-loopy --skill improve-codebase-architecture
 ```
 
 ```bash

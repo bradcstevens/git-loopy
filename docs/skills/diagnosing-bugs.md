@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=diagnosing-bugs
+npx skills add bradcstevens/git-loopy --skill diagnosing-bugs
 ```
 
 ```bash

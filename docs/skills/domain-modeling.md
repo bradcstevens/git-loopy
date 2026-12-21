@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=domain-modeling
+npx skills add bradcstevens/git-loopy --skill domain-modeling
 ```
 
 ```bash

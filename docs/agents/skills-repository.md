@@ -84,10 +84,14 @@ Runner:
    Copilot client home only (`~/.copilot` by default). It refuses non-symlink
    collisions and refuses any path that aliases `<config-home>/git-loopy/`.
 4. **Rebuild to update a Python Runner's Catalog snapshot:**
-   Editing `skills/` or `profiles/` does not change an installed Runner until
-   you rebuild and reinstall the Python package (for example `uv build --project
-   git-loopy/python` / reinstalling the tool, then `git-loopy update` or
-   `git-loopy doctor --apply`).
+   An editable `.venv` (`uv sync --project git-loopy/python`) runs pytest,
+   ruff, and `python -m git_loopy.skill_candidate`, but intentionally carries no
+   `_catalog_snapshot` inside `git_loopy/` — running `uv run --project
+   git-loopy/python git-loopy` for `init`, `doctor`, `plan`, or a Run refuses
+   closed (`Catalog snapshot is invalid or corrupt`). Build and install
+   a standard wheel/tool build (`uv build --project git-loopy/python` and
+   `uv tool install --reinstall ./git-loopy/python`), then run `git-loopy update`
+   or `git-loopy doctor --apply` to stage and verify the rebuilt snapshot.
 
 The Integration gate in `AGENTS.md` still reaches no network and runs from this
 repository alone, without requiring Node or Ruby with Psych on every Integration

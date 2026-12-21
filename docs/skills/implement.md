@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=implement
+npx skills add bradcstevens/git-loopy --skill implement
 ```
 
 [Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/implement)

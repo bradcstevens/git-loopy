@@ -222,6 +222,8 @@ def test_the_supported_install_flow_is_the_external_catalogs_own(
         "setup guidance must use the `skills` CLI install flow against "
         f"{SKILL_CATALOG_REPOSITORY}"
     )
+    assert "--skill tdd" in setup
+    assert "--full-depth" in setup
     assert "npx skills add bradcstevens/git-loopy-skills" not in setup, (
         "active setup guidance must not point `npx skills add` at the former repository"
     )

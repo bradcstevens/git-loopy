@@ -137,11 +137,11 @@ The active Python Orchestrator is the reference path; see the
 [Runner family reference](runners.md) for the status of other paths.
 
 ```bash
-# Unlimited Iterations.
-uv run --project git-loopy/python git-loopy
+# Unlimited Iterations (using an installed `git-loopy` build).
+git-loopy
 
 # Stop after at most 50 Iterations.
-uv run --project git-loopy/python git-loopy 50
+git-loopy 50
 ```
 
 The Runner family is designed around one

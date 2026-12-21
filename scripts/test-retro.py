@@ -15,7 +15,7 @@ class RetroTests(unittest.TestCase):
         docs_dir = ROOT / "docs/skills" if (ROOT / "docs/skills/retro.md").is_file() else ROOT / "docs"
         docs = (docs_dir / "retro.md").read_text(encoding="utf-8")
         for required in (
-            "npx skills add bradcstevens/git-loopy --skill=retro",
+            "npx skills add bradcstevens/git-loopy --skill retro",
             "[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/retro)",
             "## What it does",
             "## When to reach for it",

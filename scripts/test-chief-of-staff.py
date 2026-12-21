@@ -49,7 +49,7 @@ class ChiefOfStaffTests(unittest.TestCase):
             "How it works",
             "Where it fits",
         ])
-        self.assertIn("--skill=chief-of-staff", docs)
+        self.assertIn("--skill chief-of-staff", docs)
         self.assertIn("user-invoked, not automatically selected", docs)
         self.assertIn("`index.md`", docs)
         self.assertIn("repository and commit", docs)

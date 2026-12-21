@@ -69,9 +69,9 @@ the migration does not recapture evidence or rename historical observations.
 Use exactly one of:
 
 ```sh
-npx skills add bradcstevens/git-loopy --skill=model-roster
-npx skills add bradcstevens/git-loopy --skill=model-scorecard
-npx skills add bradcstevens/git-loopy --skill=model-routing
+npx skills add bradcstevens/git-loopy --skill model-roster
+npx skills add bradcstevens/git-loopy --skill model-scorecard
+npx skills add bradcstevens/git-loopy --skill model-routing
 ```
 
 Keep the machine's configured corporate package feed. These are installation

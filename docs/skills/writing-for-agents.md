@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=writing-for-agents
+npx skills add bradcstevens/git-loopy --skill writing-for-agents
 ```
 
 ```bash

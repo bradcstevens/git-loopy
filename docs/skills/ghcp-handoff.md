@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=ghcp-handoff
+npx skills add bradcstevens/git-loopy --skill ghcp-handoff
 ```
 
 ## What it does

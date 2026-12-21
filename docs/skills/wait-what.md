@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=wait-what
+npx skills add bradcstevens/git-loopy --skill wait-what
 ```
 
 ```bash

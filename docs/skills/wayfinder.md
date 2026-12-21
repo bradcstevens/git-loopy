@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy --skill=wayfinder
+npx skills add bradcstevens/git-loopy --skill wayfinder
 ```
 
 ```bash

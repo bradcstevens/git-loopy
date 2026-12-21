@@ -177,7 +177,7 @@ class PlanningGuidanceTests(unittest.TestCase):
             with self.subTest(skill=name):
                 page = (docs_dir / f"{name}.md").read_text(encoding="utf-8")
                 self.assertTrue(page.startswith("Quickstart:\n"))
-                self.assertIn(f"--skill={name}", page)
+                self.assertIn(f"--skill {name}", page)
                 self.assertIn(f"/tree/main/skills/{name})", page)
                 self.assertIn("## Common questions", page)
                 self.assertNotIn("aihero.dev/skills-", page)

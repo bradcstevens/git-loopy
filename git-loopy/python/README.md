@@ -247,8 +247,14 @@ uv sync --project git-loopy/python --extra otel
 a fallback. The other prerequisites (`gh` signed in, `git`, `copilot`) are listed in
 [`docs/skills-setup.md`](../../docs/skills-setup.md#prerequisites).
 
-The bootstrap is per-clone; subsequent invocations of `git-loopy` use
-the cached environment under `git-loopy/python/.venv/`.
+The bootstrap above prepares `git-loopy/python/.venv/` for running pytest, ruff,
+`python -m git_loopy.skill_candidate`, and SDK-free CLI flags (`--help`,
+`--version`, `config`). Editable installs deliberately omit
+`git_loopy/_catalog_snapshot/` ([ADR-0109](../../docs/adr/0109-git-loopy-owns-the-skills-project.md)),
+so `init`, `doctor`, `update`, `plan`, and Runs refuse closed on an unbuilt
+editable `.venv` (`Catalog snapshot is invalid or corrupt`). To run
+those commands from a local checkout, install a non-editable wheel/tool build
+(`uv tool install --reinstall ./git-loopy/python`).
 
 The corporate-compatible Runner pins stable `github-copilot-sdk==1.0.35`, which runs
 Copilot CLI `1.0.112` by default. Updating the separate `copilot` command on `PATH`
@@ -1205,59 +1211,61 @@ erased by a screen restore.
 
 ## Invocation
 
+Use an installed `git-loopy` executable (from a published Release or `uv tool install --reinstall ./git-loopy/python` so the **Catalog snapshot** is built; editable `uv run --project git-loopy/python git-loopy` works only for `--version` / `--help` / `config` and refuses Runs without a built snapshot):
+
 ```bash
 # Unlimited iterations, default model (gpt-6.1-sol at `max` reasoning effort).
-uv run --project git-loopy/python git-loopy
+git-loopy
 
 # Cap at 50 iterations.
-uv run --project git-loopy/python git-loopy 50
+git-loopy 50
 
 # Explicit spelling of the Run's existing automatic permission approvals.
-uv run --project git-loopy/python git-loopy --yolo
+git-loopy --yolo
 
 # Pick a different model + reasoning effort for one run. Flags are the top of
 # the chain (flag > env > project config > global config > built-in default).
-uv run --project git-loopy/python git-loopy --model gpt-5.6-sol --reasoning-effort max
+git-loopy --model gpt-5.6-sol --reasoning-effort max
 
 # Explicitly request no reasoning. This is different from omitting the effort,
 # which lets the backend choose when no configured/default effort applies.
-uv run --project git-loopy/python git-loopy --model gpt-5.6-sol --reasoning-effort none
+git-loopy --model gpt-5.6-sol --reasoning-effort none
 
 # Opt into the live model + reasoning-effort picker (ModelSelectionMode) at
 # startup — off by default (equivalently set GIT_LOOPY_MODEL_SELECT=1).
-uv run --project git-loopy/python git-loopy --select-model
+git-loopy --select-model
 
 # Tolerate more no-progress iterations before aborting (default: 3).
-GIT_LOOPY_MAX_NMT_STRIKES=5 uv run --project git-loopy/python git-loopy
+GIT_LOOPY_MAX_NMT_STRIKES=5 git-loopy
 
 # Deprecated: deny a tool or skill at the SDK permission gate (repeatable,
 # additive with GIT_LOOPY_DENY_TOOLS / the deprecated GIT_LOOPY_DENY_SKILLS).
 # `--deny-skill` is deprecated — prefer the closed-world Skill policy below.
-uv run --project git-loopy/python git-loopy --deny-tool bash --deny-skill handoff
+git-loopy --deny-tool bash --deny-skill handoff
 
 # Closed-world **Skill policy** (ADR-0015): temporarily widen or narrow the
 # configured allowlist for one Run. Repeatable; disable wins on a conflict.
-uv run --project git-loopy/python git-loopy --enable-skill handoff
-uv run --project git-loopy/python git-loopy --disable-skill prototype
+git-loopy --enable-skill handoff
+git-loopy --disable-skill prototype
 
 # Replace the configured base Skill policy outright for one Run. An explicitly
 # empty value is a real empty policy, not "unset".
-GIT_LOOPY_ENABLED_SKILLS=tdd,code-review uv run --project git-loopy/python git-loopy
+GIT_LOOPY_ENABLED_SKILLS=tdd,code-review git-loopy
 
 # Every Run uses rolling dispatch. The selected Execution host declares its
 # Lane ceiling; `parallel-safe` still decides which issues can occupy a Lane.
 # A Run with no Lane work uses the serial Iteration driver and reports the
 # existing degraded or serial-fallback Event.
-uv run --project git-loopy/python git-loopy
+git-loopy
 
 # Use the legacy local-markdown mode (prds/<feature>/NNN-*.md).
-GIT_LOOPY_ISSUE_SOURCE=prds uv run --project git-loopy/python git-loopy
+GIT_LOOPY_ISSUE_SOURCE=prds git-loopy
 
 # Report the distribution Release version without starting Run preflight.
-uv run --project git-loopy/python git-loopy --version
+git-loopy --version
 ```
 
-`uv run --project git-loopy/python git-loopy --help` prints the full CLI
+`git-loopy --help` prints the full CLI
 surface including verbosity flags (`-v`, `-vv`, `-vvv`) and
 `--no-reasoning`. `git-loopy --version` prints exactly
 `git-loopy <VERSION>` and does not require a repository, Config, GitHub,
@@ -2859,15 +2867,16 @@ alongside it, on the same telemetry.
 
 ## OpenTelemetry tracing (opt-in)
 
-Install the extra and set either env var:
+Install the `otel` extra with your `git-loopy` build and set either env var:
 
 ```bash
-uv sync --project git-loopy/python --extra otel
+uv tool install "git+https://github.com/bradcstevens/git-loopy@v0.11.3#subdirectory=git-loopy/python[otel]"
+# (or from a local checkout: uv tool install --reinstall "./git-loopy/python[otel]")
 
 # Activate by either of:
-GIT_LOOPY_OTEL_ENABLED=1 uv run --project git-loopy/python git-loopy
+GIT_LOOPY_OTEL_ENABLED=1 git-loopy
 # or
-OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run --project git-loopy/python git-loopy
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 git-loopy
 ```
 
 When enabled, the runner emits the following span tree per invocation:
