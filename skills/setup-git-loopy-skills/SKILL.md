@@ -1,9 +1,9 @@
 ---
 name: setup-git-loopy-skills
 description: "Configure this repo for the engineering skills: set up its issue tracker, triage label vocabulary, and domain doc layout. Run once before first use of the other engineering skills."
-model: claude-sonnet-5.5
-effort: medium
-context: 200K
+model: gpt-6.2-sol
+effort: low
+context: 272K
 disable-model-invocation: true
 ---
 

@@ -91,6 +91,20 @@ to documentation, `model-scorecard` to maintenance and `playwright-cli` to
 general-purpose automation. These bindings do not depend on `task`. Full
 decisions freeze both the skill roles and the profiles they resolve to.
 
+## Run-wide default
+
+Git-loopy uses the top-level `model` and `reasoning_effort` for work without
+a matching Static route. This pair is independent of the seven `[routing]`
+rows, the Dynamic selector and the Copilot parent (`--main-model`).
+
+For each tier, rank fixed, selectable SDK variants by **highest measured
+Artificial Analysis Intelligence Index**. Use the exact advertised effort
+that earned the score, including `max` (ADR-0056). Require a positive prompt
+cap for that tier. Exclude estimates, missing scores and models without an
+effort dial. Break exact ties by model ID, then effort, in ascending order.
+Task bands, speed weights and the task-only `max` reservation do not apply.
+Routing takes the winner for the shared tier. A missing winner blocks routing.
+
 ## Fresh and recorded scorecards
 
 The scorecard uses the same current-contract investigation for fresh capture
@@ -98,7 +112,7 @@ and recorded replay. Supply `role-constraints.json`: `schema_version: 1`,
 `source` identifying the reader/revision, timezone-qualified `captured_at`
 within 24 hours, and `roles.<role-id>.allowed` for every target profile role.
 Allowed entries have exactly `model`, `effort`, `context`; scorecard role IDs
-use `git-loopy:<type>`, efforts use `none` for no control, and tiers use
+use `git-loopy:<type>`, efforts use JSON null for no control, and tiers use
 `default` or `long_context`. An empty list blocks that role.
 
 Do not derive access merely from a harness model listing. Apply current tools,

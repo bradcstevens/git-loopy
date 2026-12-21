@@ -1,9 +1,9 @@
 ---
 name: sync-branch
 description: Synchronize the current branch with its upstream, keeping every local change and commit.
-model: claude-sonnet-5.5
-effort: medium
-context: 200K
+model: gpt-6.2-sol
+effort: low
+context: 272K
 disable-model-invocation: true
 ---
 

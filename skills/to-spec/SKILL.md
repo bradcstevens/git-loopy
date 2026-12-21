@@ -1,9 +1,9 @@
 ---
 name: to-spec
 description: "Turn the current conversation into a spec and publish it to the project issue tracker: no interview, just synthesis of what you've already discussed."
-model: gpt-6.2-sol
+model: gemini-4-carbon
 effort: medium
-context: 1050K
+context: 936K
 disable-model-invocation: true
 ---
 

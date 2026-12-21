@@ -18,7 +18,13 @@ gets its own `RECOMMENDED_CONTEXT_TIER` assignment instead of changing the
 fallback. Runtime-only scope changes only those four targets.
 Full scope also projects catalog skill headers, their matching managed agents
 and `skills/model-scorecard/references/skill-headers.json`. Independent agents,
-main-session choices, project Config, measured routing and escalation stay untouched.
+Copilot main-session choices, other projects, measured routing and escalation stay untouched.
+
+For a v2 decision, preview `profiles.run_default` alongside the task routes.
+Both `<xdg-config-home>/git-loopy/config.toml` and `<git-loopy-source>/git-loopy/config.toml`
+receive that pair at the top-level `model` and `reasoning_effort` keys and
+share `context_tier` with all seven routes. Read keys by scope, not line
+number. A v1 replay preserves the existing top-level pair in each file.
 
 ## Revalidate and preview
 
@@ -123,9 +129,11 @@ unchanged second projection. The report
 records both module paths and their recommended triples to distinguish edited
 source from the installed runtime. Installed readers must consume the explicit
 global choices too; application neither rebuilds nor installs git-loopy.
-Independent unlabeled-run model/effort defaults
-remain independent; do not copy the implementation pair onto their ceiling or
-escalation policy. Fixed rubber-duck settings no longer adapt when the parent
+For v2, verify the unlabeled session too: `effective.defaults` must match
+the saved pair and tier at `global`, `recipe` and `project`, and
+`effective.installed.defaults` at `global` and `project`. The built-in
+no-Config pair and escalation rung stay independent.
+Fixed rubber-duck settings no longer adapt when the parent
 changes; research again after a parent-family change.
 
 `application.json` records effective choices and limitations. On failure it

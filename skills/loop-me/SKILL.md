@@ -1,9 +1,9 @@
 ---
 name: loop-me
 description: Grill me about specs for the workflows I want to build, within this workspace.
-model: gpt-6.2-sol
+model: gemini-4-carbon
 effort: medium
-context: 272K
+context: 936K
 disable-model-invocation: true
 argument-hint: "A workflow to design, or nothing to go find one"
 ---

@@ -11,7 +11,8 @@ For this route, `family` is the vendor. The main actor must match the preview.
 This command binds every discovered built-in and all seven task types to a
 runtime-only decision. It intersects ranked model, effort and tier choices
 for shared work, reserves compaction headroom, and selects a single supported
-git-loopy tier under the inspected Static recipe. It derives evidence, gaps,
+git-loopy tier under the inspected Static recipe. It checks the [run-wide default](#run-wide-default)
+against `comparison.json`'s `run_defaults` for that tier. It derives evidence, gaps,
 role bindings and rationales; do not transcribe the comparison into another
 manifest. A changed route needs an evaluation of the chosen variant. A
 retained unscored choice must match every bound role's current triple.
@@ -20,7 +21,7 @@ Use the full input for explicit blind review or a separately researched plan.
 ## Full research input
 
 `scripts/research.py research-only` accepts one UTF-8 JSON object. Use
-`schema_version: 1` from the bundled evidence manifest and `routing_version: 1`.
+`schema_version: 1` from the bundled evidence manifest and `routing_version: 2`.
 Keep its `sources`, `evidence`, `coverage_gaps`, `profiles`, `copilot`,
 `git_loopy` and `equivalence_groups`. The command derives `inventory`; do not
 construct a merged inventory as eligibility evidence.
@@ -34,7 +35,7 @@ Additional input fields:
 | `review` | Research input uses `{"status": "not-requested"}`. Only explicit `--blind` authorizes paid review; the command freezes the independent proposal and records the requested review separately. |
 | `runtime` | `observed_at`, `notes`, `context_mode` (`run-wide` or verified `per-role`), `static_recipe` (below), and `source_files`: relative git-loopy source paths to SHA-256 digests. Include config.py, cli.py, session.py, agent_profiles.py and relevant active contracts. |
 | `constraints` | Every qualified role (`copilot:<name>` or `git_loopy:<type>`) to the role contract below. No extra roles. |
-| `current` | Every qualified role to effective `model`, `effort` (nullable), `context`, exact readback `source`, and `observed_at`. This can contain obsolete models; it describes current state, not recommendations. |
+| `current` | Every qualified role to effective `model`, `effort` (nullable), `context`, exact readback `source`, and `observed_at`, plus `run_default` below. These are observations, not recommendations. |
 | `actors` | Actual `parent` and/or `implementer` where diversity applies: exact `model`, `family`, `source`, `observed_at`. Not historical defaults. |
 | `model_families` | When family diversity applies, candidate ID to `family` and first-party mapping `source`. |
 | `findings` | Nonempty `conflicts`, `uncertainty`, `review_disposition`; additional named findings are permitted. Explain missing role metrics, conflicting snapshots and uncertainty here. |
@@ -46,6 +47,40 @@ a `measurement` object retaining `variant`, `effort`, `workload`, `metric`,
 `estimated`, `url` and a bounded `excerpt`. Unknown effort, measurement values,
 sample counts, intervals and estimated status can be explicit null. Explain
 unknowns; do not manufacture certainty or drop disagreeing measurements.
+
+### Run-wide default
+
+For a standard refresh the helper supplies these inputs. For ordinary or
+blind research:
+
+1. Record `current.run_default` with `source`, `observed_at` and three
+   `{model, effort, context}` objects: `global` (global alone), `recipe`
+   (source checkout Config alone) and `project` (effective project, or global
+   for a project-independent run). Use the source `runtime_probe.py` output's
+   `defaults` field; check `global` and `project` against the installed reader.
+2. Include the comparable [SDK variant measurements](roles.md#run-wide-default)
+   in `evidence`, including efforts outside the task bands. Record `source: "aa"`,
+   `kind: "evaluation"`, the experiment lineage, and `measurement` with
+   `metric: "Artificial Analysis Intelligence Index"`, `unit: "index"`, the
+   numeric `value`, exact `effort` and `estimated` flag. Keep the provenance
+   fields above. Guidance and estimates cannot win.
+3. Leave `profiles.run_default` to `research.py`. Check its cited winner and
+   all three before/after rows in `findings.md`. Keep `git_loopy` and its
+   constraints at seven task types. The default is a separate profile.
+
+To read the three scopes without starting a live session, run the source
+probe below, then repeat with `--installed` appended. Pass an empty string
+for the project only for a project-independent run.
+
+```sh
+"<installed-python>" -I -B "<skill-dir>/scripts/runtime_probe.py" \
+  "<git-loopy-source>" "<xdg-config-home>" "<project>"
+```
+
+A legacy `routing_version: 1` replay preserves the existing model and
+effort in both Config files. To change them, collect a fresh v2 decision.
+
+### Task and subagent constraints
 
 A role contract has:
 

@@ -1,10 +1,10 @@
 ---
 name: mermaid-diagrams
 description: Run the /mermaid-diagrams skill.
-model: gpt-6.2-sol
-reasoning-effort: low
+model: claude-opus-5.5
+reasoning-effort: medium
 metadata:
-  scorecard-context: "272K"
+  scorecard-context: "200K"
   scorecard-context-tier: "default"
 ---
 
@@ -15,7 +15,7 @@ If the skill is not installed, read and follow [SKILL.md](../skills/mermaid-diag
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent mermaid-diagrams --model gpt-6.2-sol --reasoning-effort low --context default -i 'Invoke the /mermaid-diagrams skill.'
+copilot --agent mermaid-diagrams --model claude-opus-5.5 --reasoning-effort medium --context default -i 'Invoke the /mermaid-diagrams skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

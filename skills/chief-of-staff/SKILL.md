@@ -1,9 +1,9 @@
 ---
 name: chief-of-staff
 description: Delegate the work to fresh subagents and remember what it taught you in a dated wiki, so the next session picks up the thread.
-model: gpt-6.2-sol
+model: gemini-4-carbon
 effort: medium
-context: 1050K
+context: 936K
 disable-model-invocation: true
 ---
 

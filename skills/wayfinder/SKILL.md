@@ -1,9 +1,9 @@
 ---
 name: wayfinder
 description: Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve them one at a time until the way to the destination is clear.
-model: gpt-6.2-sol
+model: gemini-4-carbon
 effort: medium
-context: 272K
+context: 936K
 disable-model-invocation: true
 ---
 

@@ -17,6 +17,8 @@ PROJECTIONS = {
          ROOT / "skills/model-routing/references/modes.md"),
     ROOT / "skills/model-scorecard/scripts/sync_skill_headers.py":
         (ROOT / "skills/model-routing/scripts/sync_skill_headers.py",),
+    ROOT / "skills/model-scorecard/scripts/run_default.py":
+        (ROOT / "skills/model-routing/scripts/run_default.py",),
     ROOT / "skills/model-routing/references/roles.md":
         (ROOT / "skills/model-scorecard/references/roles.md",),
     ROOT / "skills/model-routing/scripts/profile_evidence.py":

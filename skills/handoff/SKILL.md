@@ -1,9 +1,9 @@
 ---
 name: handoff
 description: Compact the current conversation into a handoff document for another agent to pick up.
-model: gpt-6.2-sol
-effort: low
-context: 1050K
+model: claude-opus-5.5
+effort: medium
+context: 1M
 argument-hint: "What will the next session be used for?"
 disable-model-invocation: true
 ---

@@ -1,10 +1,10 @@
 ---
 name: show-me
 description: Run the /show-me skill.
-model: gpt-6.2-sol
-reasoning-effort: low
+model: claude-opus-5.5
+reasoning-effort: medium
 metadata:
-  scorecard-context: "272K"
+  scorecard-context: "200K"
   scorecard-context-tier: "default"
 ---
 
@@ -15,7 +15,7 @@ If the skill is not installed, read and follow [SKILL.md](../skills/show-me/SKIL
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent show-me --model gpt-6.2-sol --reasoning-effort low --context default -i 'Invoke the /show-me skill.'
+copilot --agent show-me --model claude-opus-5.5 --reasoning-effort medium --context default -i 'Invoke the /show-me skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

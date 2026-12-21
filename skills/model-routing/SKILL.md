@@ -17,7 +17,7 @@ is required. See [selection, migration and costs](references/modes.md).
 | Mode | Authority and stopping point |
 | --- | --- |
 | No mode argument | Research, decide, optionally review only with `--blind`, then apply the explicitly authorized plan. |
-| `refresh` | Repair the roster, publish the scorecard, then apply runtime-only routing. Return one change report. |
+| `refresh` | Repair the roster, publish the scorecard, then apply runtime routing including git-loopy's run-wide default. Return one change report. |
 | `research-only` | Save private research and a decision; change no managed target. |
 | `apply <run>` | Revalidate and apply a saved decision; do not research, rerank or buy review. |
 | `setup` | Follow only [terminal reviewer setup](references/reviewer-setup.md), report readiness and stop. No research or application. |
@@ -55,7 +55,8 @@ with other modes or scope flags before doing any work.
    structured outputs for facts/comparisons and the
    [findings template](references/findings-template.md) for judgments.
    Bind every discovered built-in and all seven task types. Intersect shared
-   roles' current constraints; do not substitute historical restrictions.
+   roles' current constraints. Verify the separate [run-wide default](references/decision.md#run-wide-default)
+   for both git-loopy Config files.
 5. If blind review was requested, freeze, preflight public-only anonymous
    fields, review and reconcile every profile against original evidence.
    Reviewer opinion cannot establish eligibility or choose configuration.
@@ -71,6 +72,6 @@ Exit `2` identifies blocked prerequisites/decisions or failed application.
 Keep incomplete research private with its blockers; report partial writes and
 unapplied targets exactly. Preserve unrelated work and concurrent edits.
 
-Never edit the main session, restart jobs, commit targets, publish private
+Never edit the Copilot main session, restart jobs, commit targets, publish private
 evidence, or silently widen scope. No fourth workflow or unpublished reviewer
 is required.

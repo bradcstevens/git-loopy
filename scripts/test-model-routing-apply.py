@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -565,11 +566,36 @@ os.replace = edit
         (f.catalog / "profiles/planning.md").write_text("---\naccess: full\n---\nNo required skill.\n")
         git("commit", "-qam", "Invalid unpinned Planner")
         pin_path = f.source / "git-loopy/python/git_loopy/skill_source.json"
-        pin = json.loads(pin_path.read_text())
+        pin = (
+            json.loads(pin_path.read_text())
+            if pin_path.is_file()
+            else {
+                "schema_version": 2,
+                "repository": "bradcstevens/git-loopy-skills",
+                "url": str(f.catalog),
+                "revision": valid,
+                "skills_directory": "skills",
+                "profiles_directory": "profiles",
+            }
+        )
         (install / "skill-catalog.json").write_text(json.dumps({
             "schema_version": 2, "repository": pin["repository"], "revision": valid,
             "profiles_directory": "profiles", "profiles_sha256": "0" * 64, "sha256": "0" * 64,
         }))
+
+        # First verify snapshot-first source inspection against the combined checkout when no legacy pin file exists.
+        if not pin_path.is_file():
+            snap_before = self.snapshot()
+            snap_result = subprocess.run([
+                PYTHON, "-I", "-B", f.install / "scripts/profile_evidence.py",
+                "--source", Path(SOURCE), "--skills-repo", f.catalog, "--config-home", self.config,
+            ], cwd=self.root, env=f.env, capture_output=True, text=True, timeout=20)
+            self.assertEqual(snap_result.returncode, 0, snap_result.stderr)
+            self.assertEqual(self.snapshot(), snap_before)
+            snap_evidence = json.loads(snap_result.stdout)
+            self.assertEqual(snap_evidence["origin"], "packaged-snapshot")
+            self.assertEqual(snap_evidence["roles"]["planning"]["required"], ["to-tickets"])
+            self.assertEqual(snap_evidence["roles"]["review"]["access"], "read-only")
 
         def inspect(revision):
             pin_path.write_text(json.dumps({**pin, "revision": revision}))
@@ -633,6 +659,12 @@ os.replace = edit
             str(self.fixture.source / "git-loopy/python/git_loopy/config.py"),
         })
         self.assertEqual(json.loads(self.settings.read_text())["model"], "gpt-6-astra")
+        # Replaying a v1 decision must not acquire authority over either default.
+        for file in (self.global_, self.fixture.source / "git-loopy/config.toml"):
+            original = tomllib.loads(self.initial[str(file)].decode())
+            current = tomllib.loads(file.read_text())
+            for key in ("model", "reasoning_effort"):
+                self.assertEqual(current.get(key), original.get(key))
         self.assertIn("# preserve this comment", self.global_.read_text())
         self.assertIn("enabled = false", self.global_.read_text())
         decision = (self.run / "decision.json").read_bytes()
@@ -786,25 +818,53 @@ os.replace = interrupt
 
     def test_project_is_source_previews_its_proposed_recipe_before_any_write(self):
         f = self.fixture
+        self.global_.write_text(self.global_.read_text().replace(
+            'reasoning_effort = "max"', 'reasoning_effort = "max"  # run-wide only').replace(
+            'enabled = false', 'enabled = false\nmodel = "gpt-6.1-sol"\neffort = "max"'))
         recipe = f.source / "git-loopy/config.toml"
         recipe.write_bytes(self.global_.read_bytes())
         f.data["runtime"]["source_files"]["git-loopy/config.toml"] = hashlib.sha256(recipe.read_bytes()).hexdigest()
+        f.data["routing_version"] = 2
+        f.data["current"]["run_default"] = {
+            "source": "Recorded fixture scopes", "observed_at": f.data["runtime"]["observed_at"],
+            **{scope: {"model": "gpt-6.1-sol", "effort": "max", "context": "default"}
+               for scope in ("global", "recipe", "project")},
+        }
+        f.data["evidence"]["terminal-review"]["measurement"].update(
+            metric="Artificial Analysis Intelligence Index", value=58, unit="index")
         f.run = self.run = self.root / "private/source-project"
         self.assertEqual(f.research().returncode, 0)
         before = self.snapshot()
+        other = self.root / "other-project"
+        (other / "git-loopy").mkdir(parents=True)
+        override = other / "git-loopy/config.toml"
+        override.write_text('model = "gpt-6.1-sol"\n')
+        blocked = self.apply("--project", str(other), "--write")
+        self.assertEqual(blocked.returncode, 2, blocked.stderr)
+        self.assertIn("project run-wide default", blocked.stderr)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(override.read_text(), 'model = "gpt-6.1-sol"\n')
         result = self.apply("--project", str(f.source))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.snapshot(), before)
         preview = json.loads(result.stdout)["effective"]
         self.assertEqual(preview["sessions"], preview["recipe"])
         self.assertEqual(preview["sessions"]["implementation"]["effort"], "high")
+        self.assertEqual(preview["defaults"]["project"], {
+            "model": "claude-opus-5.5", "effort": "high", "context": "default"})
         applied = self.apply("--project", str(f.source), "--write")
         self.assertEqual(applied.returncode, 0, applied.stderr)
         self.assertEqual(json.loads(applied.stdout)["effective"]["sessions"], preview["sessions"])
+        for file in (self.global_, recipe):
+            self.assertIn('reasoning_effort = "high"  # run-wide only', file.read_text())
+            self.assertEqual(tomllib.loads(file.read_text())["escalation"],
+                             {"enabled": False, "model": "gpt-6.1-sol", "effort": "max"})
 
     def test_refresh_comparison_drives_shared_runtime_routes_and_skill_projection(self):
         f = self.fixture
         self.recipe_layout(split=False)
+        f.capture.responses["sdk"]["models"].append(
+            f.capture.model("gpt-6.3-astra", supportedReasoningEfforts=["max"]))
         f.installed_roles(set(f.data["copilot"]) - {"task", "new-shipped-agent"})
         card = examples.inventory.BuildCommand()
         card.setUp()
@@ -822,13 +882,19 @@ os.replace = interrupt
             name = model + " (high)"
             board["models"][i].update(shortName=name, modelCreatorName=vendor)
             board["browser"]["rows"][i]["name"] = name
+        board["models"].append(examples.inventory.row("GPT-6.3 Astra (max)", 65, creator="OpenAI"))
         (card.recorded / "leaderboard.json").write_text(json.dumps(board))
         actors = {key: {"model": model, "family": vendor, "observed_at": now, "source": "Recorded current actor"}
                   for key, model, vendor in (("parent", "claude-opus-5.5", "Anthropic"),
                                              ("implementer", "gpt-6.1-sol", "OpenAI"))}
         constraints = {"schema_version": 1, "source": "Recorded role access", "captured_at": now,
                        "actors": actors, "roles": {}}
-        current = {"copilot": {}, "sessions": {}, "observed_at": now}
+        global_default = {"model": "gpt-6.1-sol", "effort": "max", "context": "default"}
+        recipe = tomllib.loads((f.source / "git-loopy/config.toml").read_text())
+        recipe_default = {"model": recipe["model"], "effort": recipe["reasoning_effort"],
+                          "context": recipe["context_tier"]}
+        current = {"copilot": {}, "sessions": {}, "observed_at": now,
+                   "defaults": {"global": global_default, "project": global_default, "recipe": recipe_default}}
         for role, spec in f.data["constraints"].items():
             entry = {**spec, "allowed": [*spec["allowed"], {**spec["allowed"][0], "context": "long_context"}]}
             constraints["roles"][role.replace("git_loopy:", "git-loopy:")] = entry
@@ -849,10 +915,19 @@ os.replace = interrupt
         self.assertEqual(decision["target_scope"], "runtime-only")
         self.assertEqual(decision["copilot"]["general-purpose"], decision["git_loopy"]["implementation"])
         self.assertEqual(decision["copilot"]["code-review"], decision["git_loopy"]["review"])
+        self.assertEqual(set(decision["git_loopy"]), examples.decisions.guard.TASK_TYPES)
+        self.assertEqual(decision["profiles"]["run_default"]["model"], "gpt-6.3-astra")
+        self.assertIn("run-wide default", (self.run / "findings.md").read_text())
         self.assertIn("## Model coverage", (self.run / "findings.md").read_text())
         self.assertIn("| gpt-6.1-sol | copilot-cli, sdk |", (self.run / "findings.md").read_text())
         path = f.private / "actors.json"
         path.write_text(json.dumps(actors))
+        before = self.snapshot()
+        preview = self.apply("--actors", str(path))
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(self.snapshot(), before)
+        expected = {"model": "gpt-6.3-astra", "effort": "max", "context": "long_context"}
+        self.assertEqual(json.loads(preview.stdout)["effective"]["defaults"]["recipe"], expected)
         result = self.apply("--actors", str(path), "--write")
         self.assertEqual(result.returncode, 0, result.stderr)
         actual = json.loads(result.stdout)["effective"]
@@ -860,7 +935,20 @@ os.replace = interrupt
         self.assertEqual(len(actual["sessions"]), 7)
         self.assertEqual(actual["sessions"]["review"]["model"], "claude-opus-5.5")
         self.assertEqual({v["context"] for v in actual["sessions"].values()}, {"long_context"})
+        for file in (self.global_, f.source / "git-loopy/config.toml"):
+            contents = tomllib.loads(file.read_text())
+            self.assertEqual((contents["model"], contents["reasoning_effort"]), ("gpt-6.3-astra", "max"))
+            self.assertEqual(set(contents["routing"]), examples.decisions.guard.TASK_TYPES)
+        self.assertEqual(json.loads(self.settings.read_text())["model"], "gpt-6-astra")
+        for scope in ("global", "project"):
+            self.assertEqual(actual["defaults"][scope], expected)
+            self.assertEqual(actual["installed"]["defaults"][scope], expected)
         self.assert_recipe_tiers("long_context")
+        applied = self.snapshot()
+        again = self.apply("--actors", str(path), "--write")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(json.loads(again.stdout)["status"], "unchanged")
+        self.assertEqual(self.snapshot(), applied)
 
     def recipe_layout(self, *, split):
         f = self.fixture

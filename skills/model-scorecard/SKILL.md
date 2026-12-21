@@ -1,9 +1,9 @@
 ---
 name: model-scorecard
 description: Compare verified model evidence by role; preview skill sizing or refresh the scorecard, effective picks and matching agents without changing runtime settings.
-model: claude-sonnet-5.5
-effort: medium
-context: 200K
+model: gpt-6.2-sol
+effort: low
+context: 272K
 disable-model-invocation: true
 ---
 
@@ -34,7 +34,8 @@ recommendations, not enforced settings.
    command options. Stop before capture if a required target is missing.
 2. Read [current role constraints](references/roles.md) before ranking.
    Fresh and recorded runs use the same dated `role-constraints.json` contract.
-   Resolve the actual main model and current access/escalation rules.
+   Identify the actual Copilot parent for reviewer diversity. Rank git-loopy's
+   [run-wide default](references/roles.md#run-wide-default) separately.
 3. For recorded inputs use `build.sh ... --run-dir`; do not capture again.
    For fresh inputs start with the [authenticated inventory](references/inventory.md).
    The build joins public results locally. Use [optional browser checks](references/browser-verification.md)
@@ -42,7 +43,8 @@ recommendations, not enforced settings.
    install or download no dependencies.
 4. Run `"<skill-dir>/scripts/build.sh" [report-only]` with both checkout
    paths, the concrete main model and the external run/output directory.
-   Inspect the generated comparison, uncertainty, gaps and proposed sizing.
+   Inspect the comparison, including the default pair for each tier, uncertainty,
+   gaps and proposed sizing.
 5. Report role and skill choices, alternatives, constraints, estimates,
    changes and unapplied runtime recommendations. Do not commit targets.
 

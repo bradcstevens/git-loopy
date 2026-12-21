@@ -1,9 +1,9 @@
 ---
 name: wait-what
 description: "Stop. That last message did not land: re-pitch it."
-model: gpt-6.2-sol
-effort: low
-context: 272K
+model: claude-opus-5.5
+effort: medium
+context: 200K
 disable-model-invocation: false
 ---
 

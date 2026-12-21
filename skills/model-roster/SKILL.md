@@ -1,9 +1,9 @@
 ---
 name: model-roster
 description: Repair git-loopy's SDK-pinned roster and mirrors by default, change only explicitly requested values in one Config scope, or audit without writes.
-model: claude-sonnet-5.5
-effort: medium
-context: 200K
+model: gpt-6.2-sol
+effort: low
+context: 272K
 disable-model-invocation: true
 ---
 
@@ -17,7 +17,8 @@ required. See [selection, migration and costs](references/modes.md).
 
 - `audit`: report capability drift; change no source or Config.
 - No mode argument: repair the roster and its mirrors. Change Config only for
-  explicitly requested values in one identified project or global scope.
+  explicit values in one scope. For a ranked default in both Config files,
+  use `/model-routing` instead.
 - `repair` is the helper's explicit spelling of the default operation.
 
 Neither mode ranks model winners, upgrades dependencies, purchases review,

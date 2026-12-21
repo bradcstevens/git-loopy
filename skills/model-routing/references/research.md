@@ -65,6 +65,8 @@ the [findings template](findings-template.md) to record judgments.
 Bind all discovered installed built-ins and all seven task types. Share one
 profile for general-purpose/implementation and one for code-review/review.
 Intersect both members' observed capabilities and current constraints.
+For the separate [run-wide default](decision.md#run-wide-default), record
+both Config scopes and exact-effort measurements before invoking research.
 Distinguish command execution (`task`) from authoring tests (`test`).
 Select exact fixed IDs, supported effort (null for no control), and concrete
 tiers. Record consumption/headroom and the real session context path.

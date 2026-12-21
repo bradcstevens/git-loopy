@@ -35,8 +35,17 @@ locally, and records gaps per model. A browser sample is optional. Hugging
 Face's Artificial Analysis embed is not a second experiment. The private
 [refresh comparison](../skills/model-routing/references/decision.md#using-a-refresh-comparison)
 feeds runtime selection directly: shared work needs a shared model, effort
-and tier, and git-loopy needs one tier across its seven task routes. This
-updates the settings used for issue work, not the issues or their labels.
+and tier, and git-loopy needs one tier across its seven task routes and
+run-wide default.
+
+For work without a matching Static route, both refresh and ordinary routing
+set the top-level `model` and `reasoning_effort` in the global Config
+(`~/.config/git-loopy/config.toml` by default) and the source checkout's
+`git-loopy/config.toml`. The [run-wide default](../skills/model-routing/references/roles.md#run-wide-default)
+uses the highest measured Intelligence Index at an SDK-supported effort
+for that tier, including `max`. It can differ from `implementation`.
+`--main-model` identifies the Copilot parent for independent critique;
+it is not the git-loopy default.
 
 Refresh checks [pinned role access](../skills/model-routing/references/roles.md#pinned-role-evidence)
 separately from Planner launch readiness. If maintainer symlinks cause
@@ -215,8 +224,11 @@ model, effort or vendor rules into a new checkout. These source-default rules
 do not establish Dynamic reviewer access. Overrides, unsupported choices and stale or
 changed prerequisites block every target write. When the project is the
 source checkout itself, preview uses the proposed recipe as its project
-Config, retaining the measured tier. Application preserves main
-settings, custom agents, comments, modes, symlinks, project overrides, measured
+Config, retaining the measured tier. New decisions verify the default with
+an unlabeled session request in addition to the seven task requests. Replaying
+a v1 decision leaves the existing run-wide model and effort intact.
+Application preserves Copilot main-session settings, custom agents,
+comments, modes, symlinks, other projects' overrides, measured
 routing and escalation. It verifies effective readback and a no-change second
 comparison, including separate installed-runtime reader/session checks and
 reported source/default differences. Its private journal supports safe replay after its own source edits
