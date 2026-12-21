@@ -342,6 +342,20 @@ def test_import_accounts_for_every_published_file_and_both_mit_notices(
             repo_root, "show", f"{current_src}:{new_helper}"
         )
 
+    # Confirm ADR-0109 from destination main and bounded push cleanup reconciliation are present.
+    assert "docs/adr/0109-git-loopy-owns-the-skills-project.md" in tracked
+    assert (repo_root / "docs/adr/0109-git-loopy-owns-the-skills-project.md").read_bytes() == _git_bytes(
+        repo_root,
+        "show",
+        f"{provenance['current_destination_commit']}:docs/adr/0109-git-loopy-owns-the-skills-project.md",
+    )
+    push_skill = (repo_root / "skills/push/SKILL.md").read_text(encoding="utf-8")
+    assert "### Cleanup" in push_skill
+    assert "Publication alone never grants implicit merge or deletion authority" in push_skill
+    assert "Merge only when separately authorized" in push_skill
+    assert "Session-owned cleanup only" in push_skill
+    assert "merge any PR created from this skill run into the `main` branch" not in push_skill
+
 
 def test_collisions_preserve_destination_and_keep_imported_automation_inactive(
     repo_root: Path, provenance: dict

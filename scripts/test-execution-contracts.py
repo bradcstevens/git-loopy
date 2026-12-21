@@ -133,6 +133,10 @@ class ExecutionContracts(unittest.TestCase):
         self.assertIn("must not grant missing publication authority", publication)
         self.assertIn("If the SHAs match, skip staging and committing", publication)
         self.assertIn("Push the reviewed SHA itself", publication)
+        self.assertIn("Publication alone never grants implicit merge or deletion authority", publication)
+        self.assertIn("Merge only when separately authorized", publication)
+        self.assertIn("Session-owned cleanup only", publication)
+        self.assertNotIn("merge any PR created from this skill run into the `main` branch", publication)
 
     def test_review_route_and_completed_legacy_run_reenter_once(self):
         self.assertEqual(self.plan("/code-review")["decision"], "spawn")

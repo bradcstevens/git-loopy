@@ -163,6 +163,17 @@ def _make_substitute_gh(
         "        pr = list(prs.values())[-1]\n"
         "    print(json.dumps(pr))\n"
         "    raise SystemExit(0)\n"
+        "if args[:2] == ['pr', 'merge']:\n"
+        "    if '--admin' in args:\n"
+        "        sys.stderr.write('refused --admin merge\\n')\n"
+        "        raise SystemExit(2)\n"
+        "    pr_num = args[2]\n"
+        "    pr = prs[pr_num]\n"
+        "    subprocess.run(['git', 'push', '-q', 'origin', f\"{pr['headRefOid']}:refs/heads/main\"], check=True)\n"
+        "    pr['state'] = 'MERGED'\n"
+        "    prs_file.write_text(json.dumps(prs), encoding='utf-8')\n"
+        "    print('merged')\n"
+        "    raise SystemExit(0)\n"
         "sys.stderr.write(f'unexpected substitute gh command: {args!r}\\n')\n"
         "raise SystemExit(99)\n",
         encoding="utf-8",
@@ -841,7 +852,8 @@ class DeliverySkillsStandaloneSuite(unittest.TestCase):
             )
 
             # b) Authorized standalone push stages ONLY `feature.py`, leaves `unrelated.txt` unstaged,
-            # pushes fast-forward, opens PR via packaged `references/pr-template.md`, and records durable head.
+            # pushes fast-forward, opens PR via packaged `references/pr-template.md`, records durable head,
+            # and NEVER implicitly merges the PR or deletes any branch/worktree!
             pushed = delivery_mod.run_push_workflow(
                 skill_dir=push_dir,
                 project_dir=repo,
@@ -856,7 +868,116 @@ class DeliverySkillsStandaloneSuite(unittest.TestCase):
             self.assertIsNone(pushed.stopped_reason)
             self.assertEqual(pushed.published_sha, pushed.remote_sha)
             self.assertTrue(pushed.pr_body_verified)
+            self.assertFalse(pushed.merged)
+            self.assertEqual(pushed.cleaned_branches, [])
+            self.assertEqual(pushed.cleaned_worktrees, [])
+            prs_after_push = json.loads((gh_state / "prs.json").read_text(encoding="utf-8"))
+            self.assertEqual(prs_after_push["1"]["state"], "OPEN")
             self.assertTrue(any("unrelated.txt" in item for item in pushed.unrelated_preserved))
+
+            # b2) Separately authorized merge requires complete merge evidence (reviewed SHA + green checks + clean-review receipt).
+            incomplete_merge = delivery_mod.run_push_workflow(
+                skill_dir=push_dir,
+                project_dir=repo,
+                user_authorized=True,
+                intended_paths=(),
+                validation_cmd=(sys.executable, "-c", "import feature; assert feature.VALUE == 42"),
+                reviewed_sha=pushed.published_sha,
+                ticket_number=51,
+                tracker_bin=gh_bin,
+                authorize_merge=True,
+                checks_green=False,
+                review_clean_verified=True,
+                env=env,
+            )
+            self.assertEqual(incomplete_merge.stopped_reason, "merge-evidence-incomplete")
+            self.assertFalse(incomplete_merge.merged)
+
+            # b3) With explicit merge authorization + complete merge evidence + clean-review receipt,
+            # merges into `origin/main` and cleans ONLY clean, verified-merged session-owned worktrees/branches
+            # while preserving dirty, unmerged, and unowned worktrees/branches!
+            primary_repo = case / "primary-admin"
+            _init_git_repo(primary_repo, env, branch="main")
+            subprocess.run(["git", "-C", str(primary_repo), "remote", "add", "origin", str(remote)], env=env, check=True)
+            subprocess.run(["git", "-C", str(primary_repo), "push", "-q", "-u", "origin", "main"], env=env, check=True)
+
+            wt_clean = case / "wt-session-clean"
+            subprocess.run(["git", "-C", str(primary_repo), "worktree", "add", "-q", "-b", "session/clean", str(wt_clean), "main"], env=env, check=True)
+            (wt_clean / "feature.py").write_text("VALUE = 42\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(wt_clean), "add", "feature.py"], env=env, check=True)
+            subprocess.run(["git", "-C", str(wt_clean), "commit", "-q", "-m", "feat: session clean work"], env=env, check=True)
+            clean_sha = subprocess.check_output(["git", "-C", str(wt_clean), "rev-parse", "HEAD"], env=env, text=True).strip()
+
+            wt_dirty = case / "wt-session-dirty"
+            subprocess.run(["git", "-C", str(primary_repo), "worktree", "add", "-q", "-b", "session/dirty", str(wt_dirty), "main"], env=env, check=True)
+            (wt_dirty / "dirty.txt").write_text("uncommitted work\n", encoding="utf-8")
+
+            wt_unowned = case / "wt-unowned"
+            subprocess.run(["git", "-C", str(primary_repo), "worktree", "add", "-q", "-b", "other/unowned", str(wt_unowned), "main"], env=env, check=True)
+
+            subprocess.run(["git", "-C", str(primary_repo), "branch", "session/unmerged", "main"], env=env, check=True)
+            wt_unmerged_tmp = case / "wt-unmerged-tmp"
+            subprocess.run(["git", "-C", str(primary_repo), "worktree", "add", "-q", str(wt_unmerged_tmp), "session/unmerged"], env=env, check=True)
+            (wt_unmerged_tmp / "unmerged.txt").write_text("unmerged commit\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(wt_unmerged_tmp), "add", "unmerged.txt"], env=env, check=True)
+            subprocess.run(["git", "-C", str(wt_unmerged_tmp), "commit", "-q", "-m", "wip: unmerged"], env=env, check=True)
+            subprocess.run(["git", "-C", str(primary_repo), "worktree", "remove", str(wt_unmerged_tmp)], env=env, check=True)
+
+            # Run push + authorized merge from a distinct coordinator checkout on that reviewed SHA, cleaning `wt_clean`.
+            wt_pub = case / "wt-publish"
+            subprocess.run(["git", "-C", str(primary_repo), "worktree", "add", "-q", "-b", "session/publish", str(wt_pub), clean_sha], env=env, check=True)
+            merged_out = delivery_mod.run_push_workflow(
+                skill_dir=push_dir,
+                project_dir=wt_pub,
+                user_authorized=True,
+                intended_paths=(),
+                validation_cmd=(sys.executable, "-c", "import feature; assert feature.VALUE == 42"),
+                commit_message="feat: publish & merge authorized work",
+                reviewed_sha=clean_sha,
+                ticket_number=51,
+                tracker_bin=gh_bin,
+                authorize_merge=True,
+                checks_green=True,
+                review_clean_verified=True,
+                session_owned_worktrees=(wt_clean, wt_dirty, wt_pub),
+                session_owned_branches=("session/clean", "session/unmerged", "main"),
+                primary_checkout=primary_repo,
+                env=env,
+            )
+            self.assertIsNone(merged_out.stopped_reason)
+            self.assertTrue(merged_out.merged)
+            self.assertEqual(merged_out.cleaned_worktrees, [str(wt_clean)])
+            self.assertFalse(wt_clean.exists())
+            self.assertTrue(wt_dirty.exists(), "dirty worktree must never be deleted")
+            self.assertTrue(wt_unowned.exists(), "unowned worktree must never be touched")
+            self.assertTrue(wt_pub.exists(), "active checked-out worktree must not delete itself")
+            self.assertEqual(merged_out.cleaned_branches, ["session/clean"])
+            self.assertIn("session/unmerged", merged_out.retained_branches)
+            self.assertIn("main", merged_out.retained_branches)
+            remaining_branches = subprocess.check_output(
+                ["git", "-C", str(primary_repo), "branch", "--format=%(refname:short)"], env=env, text=True
+            ).splitlines()
+            self.assertNotIn("session/clean", remaining_branches)
+            self.assertIn("session/unmerged", remaining_branches)
+            self.assertIn("other/unowned", remaining_branches)
+
+            # Negative check: raw un-reconciled upstream Cleanup wording is rejected!
+            bad_push_dir = case / "bad-push-skill" / "push"
+            shutil.copytree(push_dir, bad_push_dir)
+            (bad_push_dir / "SKILL.md").write_text(
+                (push_dir / "SKILL.md").read_text(encoding="utf-8").split("### Cleanup", 1)[0]
+                + "### Cleanup\n\nAt the conclusion of this skill run, merge any PR created from this skill run into the `main` branch of the repository, then delete any stale branches and worktrees if applicable.\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(delivery_mod.DeliveryClientError, "contradicts step 8"):
+                delivery_mod.run_push_workflow(
+                    skill_dir=bad_push_dir,
+                    project_dir=repo,
+                    user_authorized=False,
+                    intended_paths=(),
+                    validation_cmd=("true",),
+                    env=env,
+                )
 
             # c) Authority boundary on protected remote hook stops and records missing privilege on ticket without retrying.
             pre_receive = remote / "hooks" / "pre-receive"

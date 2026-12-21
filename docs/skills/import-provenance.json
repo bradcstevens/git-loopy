@@ -4,15 +4,15 @@
   "spec": 1068,
   "destination_repository": "bradcstevens/git-loopy",
   "destination_base_commit": "91d4538d1dc9b79221e7bf131f4c1a34cbe56265",
-  "current_destination_commit": "744311b64be51e751d1cfc1e7113b617dceb74d1",
+  "current_destination_commit": "af5e9076ba12d6a108a58fbda70ace3bf1a2b6d1",
   "source_repository": "bradcstevens/git-loopy-skills",
   "source_url": "https://github.com/bradcstevens/git-loopy-skills.git",
   "source_ref": "refs/heads/main",
   "source_commit": "e1d7cc27c84625d344d613ec425aa1fbecdd7e62",
   "source_commit_count": 454,
   "source_tree_file_count": 485,
-  "current_source_commit": "50cca9c84ec388b2d6e20277a6e8e4427a563ea3",
-  "current_source_commit_count": 456,
+  "current_source_commit": "606fafc93ccef5e63493972ac7f3633e08d28dcd",
+  "current_source_commit_count": 457,
   "current_source_tree_file_count": 487,
   "source_read_only": true,
   "issues_migrated": 0,
@@ -32,6 +32,21 @@
       "source_delta_commits": [
         "a6a260d4e5f0f5d986301e496971844d3dcc6851",
         "50cca9c84ec388b2d6e20277a6e8e4427a563ea3"
+      ]
+    },
+    {
+      "destination_merge_commit": "9d825db6545b1a0ee2851ed87327f1f3ae701080",
+      "destination_parents": [
+        "aafb9789b1abdc240223bc7bed46fa7f7063b007",
+        "af5e9076ba12d6a108a58fbda70ace3bf1a2b6d1"
+      ],
+      "source_merge_commit": "91ce9b38a30e79c1dac231c541406ed09f45551a",
+      "source_parents": [
+        "9d825db6545b1a0ee2851ed87327f1f3ae701080",
+        "606fafc93ccef5e63493972ac7f3633e08d28dcd"
+      ],
+      "source_delta_commits": [
+        "606fafc93ccef5e63493972ac7f3633e08d28dcd"
       ]
     }
   ],
@@ -107,7 +122,7 @@
   },
   "historical_closing_reference_audit": {
     "initial_source_commits_scanned": 454,
-    "source_commits_scanned": 456,
+    "source_commits_scanned": 457,
     "closing_keyword_occurrences": 48,
     "distinct_bare_target_numbers": [
       4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 25, 26, 27, 29, 30, 41, 47, 53, 54,

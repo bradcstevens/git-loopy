@@ -682,9 +682,31 @@ class PushOutcome:
     remote_sha: str | None = None
     pr_url: str | None = None
     pr_body_verified: bool = False
+    merged: bool = False
+    cleaned_worktrees: list[str] = field(default_factory=list)
+    cleaned_branches: list[str] = field(default_factory=list)
+    retained_worktrees: list[str] = field(default_factory=list)
+    retained_branches: list[str] = field(default_factory=list)
     unrelated_preserved: list[str] = field(default_factory=list)
     stopped_reason: str | None = None
     tracker_writes: list[list[str]] = field(default_factory=list)
+
+
+def _verify_push_cleanup_contract(prompt: str) -> None:
+    if "### Cleanup" not in prompt:
+        raise DeliveryClientError("push/SKILL.md missing ### Cleanup section")
+    cleanup = " ".join(prompt.split("### Cleanup", 1)[1].split())
+    if "merge any PR created from this skill run into the `main` branch" in cleanup:
+        raise DeliveryClientError(
+            "push/SKILL.md Cleanup contradicts step 8 by granting unconditional PR merge authority"
+        )
+    for required in (
+        "Publication alone never grants implicit merge or deletion authority",
+        "Merge only when separately authorized",
+        "Session-owned cleanup only",
+    ):
+        if required not in cleanup:
+            raise DeliveryClientError(f"push/SKILL.md Cleanup missing boundary rule: {required!r}")
 
 
 def run_push_workflow(
@@ -698,6 +720,12 @@ def run_push_workflow(
     reviewed_sha: str | None = None,
     ticket_number: int | None = None,
     tracker_bin: Path | None = None,
+    authorize_merge: bool = False,
+    checks_green: bool = False,
+    review_clean_verified: bool = False,
+    session_owned_worktrees: Sequence[Path] = (),
+    session_owned_branches: Sequence[str] = (),
+    primary_checkout: Path | None = None,
     env: Mapping[str, str] | None = None,
 ) -> PushOutcome:
     """Exercise standalone `/push` with packaged PR body template and strict publication/authority gates."""
@@ -705,6 +733,7 @@ def run_push_workflow(
     prompt = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
     if "references/pr-template.md" not in prompt:
         raise DeliveryClientError("push/SKILL.md must reference packaged references/pr-template.md")
+    _verify_push_cleanup_contract(prompt)
     pr_template = _verify_packaged_markdown_ref(skill_dir, "references/pr-template.md")
     for section in ("## Summary", "## Evidence", "## Merge Danger"):
         if section not in pr_template:
@@ -795,7 +824,12 @@ def run_push_workflow(
             f"  **After:** `{' '.join(validation_cmd)}` -> exit 0 on `{head_to_push}`\n\n"
             f"## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** branch\n"
         )
-        body_file = project_dir / ".git" / "push-pr-body.md"
+        git_dir = Path(
+            _git(project_dir, "rev-parse", "--git-dir", env=run_env).stdout.strip()
+        )
+        if not git_dir.is_absolute():
+            git_dir = project_dir / git_dir
+        body_file = git_dir / "push-pr-body.md"
         body_file.write_text(body_text, encoding="utf-8")
         pr_create = subprocess.run(
             [str(tracker_bin), "pr", "create", "--title", commit_message, "--body-file", str(body_file)],
@@ -835,6 +869,73 @@ def run_push_workflow(
             ]
             subprocess.run(rec_cmd, cwd=str(project_dir), env=run_env, check=True, capture_output=True, text=True)
             outcome.tracker_writes.append(rec_cmd[1:])
+
+        # Cleanup boundary: publication alone NEVER merges or deletes branches/worktrees.
+        if authorize_merge:
+            if not (
+                reviewed_sha is not None
+                and reviewed_sha == head_to_push
+                and checks_green
+                and review_clean_verified
+                and view_back["headRefOid"] == head_to_push
+            ):
+                outcome.stopped_reason = "merge-evidence-incomplete"
+                return outcome
+            pr_number = str(view_back["number"])
+            subprocess.run(
+                [str(tracker_bin), "pr", "merge", pr_number, "--merge"],
+                cwd=str(project_dir),
+                env=run_env,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            outcome.tracker_writes.append(["pr", "merge", pr_number, "--merge"])
+            outcome.merged = True
+
+            admin_dir = (primary_checkout or project_dir).resolve()
+            _git(admin_dir, "fetch", "-q", "origin", "main", env=run_env, check=False)
+            active_cwd = project_dir.resolve()
+
+            for wt in session_owned_worktrees:
+                wt_resolved = wt.resolve()
+                if wt_resolved == active_cwd or wt_resolved == admin_dir:
+                    outcome.retained_worktrees.append(str(wt))
+                    continue
+                wt_dirty = _git(wt_resolved, "status", "--porcelain=v1", env=run_env, check=False).stdout.strip()
+                wt_head = _git(wt_resolved, "rev-parse", "HEAD", env=run_env, check=False).stdout.strip()
+                is_merged = (
+                    _git(admin_dir, "merge-base", "--is-ancestor", wt_head, "origin/main", env=run_env, check=False).returncode
+                    == 0
+                )
+                if wt_dirty or not is_merged:
+                    outcome.retained_worktrees.append(str(wt))
+                    continue
+                rm_wt = _git(admin_dir, "worktree", "remove", str(wt_resolved), env=run_env, check=False)
+                if rm_wt.returncode == 0:
+                    outcome.cleaned_worktrees.append(str(wt))
+                else:
+                    outcome.retained_worktrees.append(str(wt))
+
+            main_tip = _git(admin_dir, "rev-parse", "origin/main", env=run_env, check=False).stdout.strip()
+            for br in session_owned_branches:
+                if br == "main":
+                    outcome.retained_branches.append(br)
+                    continue
+                br_tip = _git(admin_dir, "rev-parse", "--verify", f"refs/heads/{br}", env=run_env, check=False).stdout.strip()
+                if not br_tip or _git(admin_dir, "merge-base", "--is-ancestor", br_tip, main_tip, env=run_env, check=False).returncode != 0:
+                    outcome.retained_branches.append(br)
+                    continue
+                # Non-forced deletion only (`git branch -d` semantics against `origin/main`).
+                current_admin_branch = _git(admin_dir, "symbolic-ref", "--quiet", "--short", "HEAD", env=run_env, check=False).stdout.strip()
+                if br == current_admin_branch:
+                    outcome.retained_branches.append(br)
+                    continue
+                del_br = _git(admin_dir, "update-ref", "-d", f"refs/heads/{br}", br_tip, env=run_env, check=False)
+                if del_br.returncode == 0:
+                    outcome.cleaned_branches.append(br)
+                else:
+                    outcome.retained_branches.append(br)
 
     return outcome
 
