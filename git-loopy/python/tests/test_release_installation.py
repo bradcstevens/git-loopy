@@ -1,4 +1,4 @@
-"""Offline proof of the Installation proof through its release entry point."""
+"""Offline and archive-installed proof of `git_loopy.release_installation`."""
 
 from __future__ import annotations
 
@@ -17,14 +17,27 @@ from typing import Any
 import pytest
 
 from git_loopy import release_installation, release_smoke
-from git_loopy.gate import AgentsMdGateRunner
-from git_loopy.release_rehearsal import milestone_promotion, rehearse_promotion
+from git_loopy.catalog_snapshot import SNAPSHOT_DIRNAME, stage_catalog_snapshot
+from git_loopy.gate import AgentsMdGateRunner, GateResult
+from git_loopy.release_rehearsal import (
+    SOURCE_ONLY,
+    ReleaseRehearsalError,
+    milestone_promotion,
+    rehearse_promotion,
+)
 from tests.release_fixtures import trunk_repository
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("git") is None or os.name == "nt",
-    reason="the offline installation proof needs git and a POSIX pty",
-)
+if shutil.which("git") is None:
+    pytest.fail("git is required for release_installation tests")
+if shutil.which("uv") is None:
+    pytest.fail("uv is required for release_installation tests")
+if os.name == "nt":
+    pytest.fail("POSIX pty is required on this host for release_installation tests")
+
+
+class _FastGate:
+    def run(self, workspace: Path) -> GateResult:
+        return GateResult(passed=True, ran=("Shell syntax",), failure=None)
 
 
 @pytest.fixture(scope="module")
@@ -44,8 +57,7 @@ def publication_input(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
-_COMMAND = r"""
-import json
+_SHIM_COMMAND = r"""
 import os
 import sys
 from pathlib import Path
@@ -53,45 +65,97 @@ from pathlib import Path
 args = sys.argv[1:]
 if args == ["--version"]:
     print("git-loopy @VERSION@")
-elif args == ["commands", "--json"]:
+    raise SystemExit(0)
+if args == ["commands", "--json"]:
     from git_loopy.cli import main
     raise SystemExit(main(args))
-elif args in (["init", "--global"], ["init", "--yes", "--global"]):
+if args == ["init", "--global"]:
     config = Path(os.environ["XDG_CONFIG_HOME"]) / "git-loopy" / "config.toml"
-    if "--yes" in args:
-        config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text('model = "installation-proof"\n')
-    else:
-        sys.stdout.write("\x1b[?1049h")
-        sys.stdout.flush()
-        try:
-            sys.stdin.read(1)
-        except KeyboardInterrupt:
-            pass
-        print("\x1b[?1049l")
-        print("git-loopy init cancelled")
-        raise SystemExit(1)
-else:
-    raise AssertionError(f"Installation proof attempted a Run or smoke: {args}")
+    sys.stdout.write("\x1b[?1049h")
+    sys.stdout.flush()
+    try:
+        sys.stdin.read(1)
+    except KeyboardInterrupt:
+        pass
+    print("\x1b[?1049l")
+    print("git-loopy init cancelled")
+    raise SystemExit(1)
+if args == ["init", "--yes", "--global"] and os.environ.get("XDG_CONFIG_HOME", "").endswith("/config"):
+    # Primary `init-saved` observation hook so fault-injection tests can target `init-saved` independently.
+    from git_loopy.cli import main
+    rc = main(args)
+    config = Path(os.environ["XDG_CONFIG_HOME"]) / "git-loopy" / "config.toml"
+    @INIT_SAVED_HOOK@
+    raise SystemExit(rc)
+
+from git_loopy.cli import main
+raise SystemExit(main(args))
 """
 
 
 class Installer:
-    """Replace only the package service; commands still run as subprocesses."""
+    """Fast local package-copy installer for fault-injection unit tests.
 
-    def __init__(self) -> None:
+    Copies `git_loopy` + staged `_catalog_snapshot` into `destination/tools/git-loopy/...`
+    and binds `destination/bin/git-loopy` to the active Python environment; dedicated
+    end-to-end tests below run the real `UvToolInstaller` and every extended observation.
+    """
+
+    def __init__(self, *, full_observations: bool = False) -> None:
         self.calls: list[Path] = []
-        self.command = _COMMAND
+        self.command = _SHIM_COMMAND.replace("@INIT_SAVED_HOOK@", "pass")
+        self.full_observations = full_observations
 
     def install(self, source: Path, *, destination: Path, env: dict[str, str]) -> Path:
         self.calls.append(source)
         assert not any(key.startswith("GIT_LOOPY_SMOKE_") for key in env)
-        version = (source.parents[1] / "VERSION").read_text().strip()
+        repo_root = source.parents[1]
+        version = (repo_root / "VERSION").read_text(encoding="utf-8").strip()
+
+        site_dir = destination / "tools" / "git-loopy" / "site"
+        pkg_dst = site_dir / "git_loopy"
+        shutil.copytree(Path(__file__).resolve().parents[1] / "git_loopy", pkg_dst)
+        # Stamp candidate version into the copied package (`VERSION` + `__init__.py`) and stage the archive's exact snapshot!
+        (pkg_dst / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+        init_py = pkg_dst / "__init__.py"
+        init_py.write_text(
+            f'"""git-loopy test package."""\n__version__ = "{version}"\n',
+            encoding="utf-8",
+        )
+        snap_dst = pkg_dst / SNAPSHOT_DIRNAME
+        if snap_dst.exists():
+            shutil.rmtree(snap_dst)
+        stage_catalog_snapshot(repo_root, snap_dst, python_project_dir=source)
+
+        tool_bin = destination / "tools" / "git-loopy" / "bin"
+        tool_bin.mkdir(parents=True, exist_ok=True)
+        tool_py = tool_bin / "python"
+        tool_py.write_text(
+            f"#!{sys.executable}\n"
+            f"import os, sys\n"
+            f"os.environ['PYTHONPATH'] = {str(site_dir)!r} + (os.pathsep + os.environ['PYTHONPATH'] if os.environ.get('PYTHONPATH') else '')\n"
+            f"sys.path.insert(0, {str(site_dir)!r})\n"
+            "import runpy\n"
+            "args = sys.argv[1:]\n"
+            "if args[:1] == ['-m']:\n"
+            "    sys.argv = args[1:]\n"
+            "    runpy.run_module(args[1], run_name='__main__', alter_sys=True)\n"
+            "elif args[:1] == ['-c']:\n"
+            "    sys.argv = ['-c', *args[2:]]\n"
+            "    exec(compile(args[1], '<string>', 'exec'), {'__name__': '__main__'})\n",
+            encoding="utf-8",
+        )
+        tool_py.chmod(0o755)
+
         bin_dir = destination / "bin"
-        bin_dir.mkdir(parents=True)
+        bin_dir.mkdir(parents=True, exist_ok=True)
         command = bin_dir / "git-loopy"
         command.write_text(
-            f"#!{sys.executable}\n" + self.command.replace("@VERSION@", version),
+            f"#!{sys.executable}\n"
+            f"import os, sys\n"
+            f"os.environ['PYTHONPATH'] = {str(site_dir)!r} + (os.pathsep + os.environ['PYTHONPATH'] if os.environ.get('PYTHONPATH') else '')\n"
+            f"sys.path.insert(0, {str(site_dir)!r})\n"
+            + self.command.replace("@VERSION@", version),
             encoding="utf-8",
         )
         command.chmod(0o755)
@@ -132,6 +196,27 @@ def installer(monkeypatch: pytest.MonkeyPatch) -> Installer:
         "COPILOT_GITHUB_TOKEN": "must-not-be-read",
     })
     monkeypatch.setattr(os, "environ", ambient)
+    def _maybe_fast_observed(real_fn: Any, name: str):
+        def wrapper(*args: Any, **kwargs: Any) -> release_smoke.Observation:
+            if service.full_observations:
+                return real_fn(*args, **kwargs)
+            return release_smoke.Observation(name, "observed", "stubbed for fault-injection")
+        return wrapper
+
+    for helper_name, obs_name in (
+        ("_refresh_unchanged", "refresh-unchanged"),
+        ("_legacy_upgrade", "legacy-upgrade"),
+        ("_inspection_readonly", "inspection-readonly"),
+        ("_update_and_repair", "update-and-repair"),
+        ("_planner_and_preflight", "planner-and-preflight"),
+        ("_refusals_and_recovery", "refusals-and-recovery"),
+    ):
+        monkeypatch.setattr(
+            release_installation,
+            helper_name,
+            _maybe_fast_observed(getattr(release_installation, helper_name), obs_name),
+        )
+
     return service
 
 
@@ -149,16 +234,16 @@ def prove(publication_input: Path, tmp_path: Path) -> tuple[int, dict[str, Any]]
 def test_proves_the_rehearsed_archive_without_a_smoke(
     publication_input: Path, tmp_path: Path, installer: Installer,
 ) -> None:
+    installer.full_observations = True
     code, evidence = prove(publication_input, tmp_path)
     assert code == 0
     assert evidence["schema"] == "git-loopy.release-installation/1"
     assert evidence["verdict"] == "passed"
-    assert {item["name"]: item["status"] for item in evidence["observations"]} == {
-        "clean-install": "observed",
-        "command-inventory": "observed",
-        "init-cancelled": "observed",
-        "init-saved": "observed",
-    }
+    assert {item["name"]: item["status"] for item in evidence["observations"]} == dict.fromkeys(
+        release_installation.REQUIRED_OBSERVATIONS, "observed"
+    )
+    assert evidence["catalog_snapshot"]["source"] == "packaged-snapshot"
+    assert evidence["catalog_snapshot"]["release_version"] == "0.11.0"
     assert len(installer.calls) == 1
     assert evidence["residue"] == []
     payload = json.loads(publication_input.read_text())
@@ -170,18 +255,18 @@ def test_proves_the_rehearsed_archive_without_a_smoke(
 @pytest.mark.parametrize(("before", "after", "name"), [
     ("git-loopy @VERSION@", "git-loopy 0.0.0", "clean-install"),
     (
-        "raise SystemExit(main(args))",
-        'print(\'{"commands": [{"name": "init"}]}\')',
+        "if args == [\"commands\", \"--json\"]:\n    from git_loopy.cli import main\n    raise SystemExit(main(args))",
+        "if args == [\"commands\", \"--json\"]:\n    print('{\"commands\": [{\"name\": \"init\"}]}')\n    raise SystemExit(0)",
         "command-inventory",
     ),
     (
         'sys.stdout.write("\\x1b[?1049h")',
         'config.parent.mkdir(parents=True)\n'
-        '        config.write_text("saved on cancel")\n'
-        '        sys.stdout.write("\\x1b[?1049h")',
+        '    config.write_text("saved on cancel")\n'
+        '    sys.stdout.write("\\x1b[?1049h")',
         "init-cancelled",
     ),
-    ('config.write_text(\'model = "installation-proof"\\n\')', "pass", "init-saved"),
+    ("    pass\n    raise SystemExit(rc)", "    config.unlink()\n    raise SystemExit(rc)", "init-saved"),
 ])
 def test_each_candidate_observation_fails_independently(
     publication_input: Path, tmp_path: Path, installer: Installer,
@@ -201,27 +286,22 @@ def test_each_candidate_observation_fails_independently(
         )
 
 
-def test_an_unreachable_pinned_catalog_blocks_both_setup_observations(
+def test_a_candidate_that_attempts_forbidden_catalog_git_fetch_fails_not_blocks(
     publication_input: Path, tmp_path: Path, installer: Installer,
 ) -> None:
     installer.command = installer.command.replace(
-        'config = Path(os.environ["XDG_CONFIG_HOME"]) / "git-loopy" / "config.toml"',
-        'print("no Skill catalog is installed and bradcstevens/git-loopy-skills '
-        '(https://github.com/bradcstevens/git-loopy-skills.git) could not be reached '
-        'to install one: git fetch exited 128: Could not resolve host: github.com")\n'
-        '    raise SystemExit(1)',
+        "    pass\n    raise SystemExit(rc)",
+        "    import subprocess\n"
+        "    p = subprocess.run(['git', 'fetch', 'https://github.com/bradcstevens/git-loopy-skills.git'], capture_output=True, text=True)\n"
+        "    sys.stderr.write(p.stderr)\n"
+        "    raise SystemExit(p.returncode)",
     )
     code, evidence = prove(publication_input, tmp_path)
-    assert code == 2
-    assert evidence["verdict"] == "blocked"
-    assert {
-        item["name"]: item["status"] for item in evidence["observations"]
-        if item["name"].startswith("init-")
-    } == {"init-cancelled": "blocked", "init-saved": "blocked"}
-    assert all(
-        "Could not resolve host" in item["detail"]
-        for item in evidence["observations"] if item["status"] == "blocked"
-    )
+    assert code == 1
+    assert evidence["verdict"] == "failed"
+    failed = [item for item in evidence["observations"] if item["status"] == "failed"]
+    assert failed and failed[0]["name"] == "init-saved"
+    assert "catalog git fetch is forbidden" in failed[0]["detail"].lower()
 
 
 def test_no_pseudo_terminal_is_inconclusive_not_a_candidate_failure(
@@ -235,12 +315,9 @@ def test_no_pseudo_terminal_is_inconclusive_not_a_candidate_failure(
     code, evidence = prove(publication_input, tmp_path)
     assert code == 3
     assert evidence["verdict"] == "inconclusive"
-    assert {item["name"]: item["status"] for item in evidence["observations"]} == {
-        "clean-install": "observed",
-        "command-inventory": "observed",
-        "init-cancelled": "inconclusive",
-        "init-saved": "observed",
-    }
+    expected = dict.fromkeys(release_installation.REQUIRED_OBSERVATIONS, "observed")
+    expected["init-cancelled"] = "inconclusive"
+    assert {item["name"]: item["status"] for item in evidence["observations"]} == expected
 
 
 @pytest.mark.parametrize("fault", ["edited-input", "replaced-archive", "invalid-json"])
@@ -291,7 +368,8 @@ def test_malformed_inventory_is_a_visible_candidate_failure(
     publication_input: Path, tmp_path: Path, installer: Installer, output: str,
 ) -> None:
     installer.command = installer.command.replace(
-        "raise SystemExit(main(args))", f"print({output!r})",
+        'if args == ["commands", "--json"]:\n    from git_loopy.cli import main\n    raise SystemExit(main(args))',
+        f'if args == ["commands", "--json"]:\n    print({output!r})\n    raise SystemExit(0)',
     )
     code, evidence = prove(publication_input, tmp_path)
     assert code == 1
@@ -305,8 +383,7 @@ def test_invalid_catalog_is_not_misreported_as_an_outage(
 ) -> None:
     installer.command = installer.command.replace(
         'config = Path(os.environ["XDG_CONFIG_HOME"]) / "git-loopy" / "config.toml"',
-        'print("no Skill catalog is installed and upstream could not be reached '
-        'to install one: catalog licence digest does not match the pin")\n'
+        'print("packaged Catalog snapshot is invalid or corrupt: catalog licence digest does not match")\n'
         '    raise SystemExit(1)',
     )
     code, evidence = prove(publication_input, tmp_path)
@@ -439,7 +516,7 @@ def test_reclaims_setup_children_not_just_their_parent(
     else:
         installer.command = installer.command.replace(
             'sys.stdout.write("\\x1b[?1049h")',
-            spawn.replace("\n", "\n        ") + 'sys.stdout.write("\\x1b[?1049h")',
+            spawn.replace("\n", "\n    ") + 'sys.stdout.write("\\x1b[?1049h")',
         )
     code, evidence = prove(publication_input, tmp_path)
     assert code == (2 if boundary == "installer-timeout" else 0)
@@ -513,3 +590,125 @@ def test_a_wizard_that_never_opens_in_an_available_terminal_fails(
         item["name"]: item["status"] for item in evidence["observations"]
         if item["name"].startswith("init-")
     } == {"init-cancelled": "failed", "init-saved": "observed"}
+
+
+def test_real_uv_tool_installer_proves_repository_archive_after_build_tree_removal(
+    tmp_path: Path,
+) -> None:
+    """End-to-end proof through real `rehearse_promotion` + `UvToolInstaller`."""
+    repo_root = Path(__file__).resolve().parents[3]
+    clone = tmp_path / "candidate-clone"
+    subprocess.run(["git", "clone", "--quiet", "--no-hardlinks", str(repo_root), str(clone)], check=True)
+    from git_loopy.release_version import write_repository_release_version
+
+    write_repository_release_version(clone, "0.11.4-alpha.1")
+    (clone / "docs" / "releases" / "v0.11.4.md").write_text(
+        "# v0.11.4\n\n- Packaged Catalog snapshot cutover.\n", encoding="utf-8"
+    )
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=clone, check=True)
+    subprocess.run(["git", "config", "user.email", "test@git-loopy.invalid"], cwd=clone, check=True)
+    subprocess.run(["git", "add", "."], cwd=clone, check=True)
+    subprocess.run(
+        ["git", "commit", "-qm", "chore(release): advance Release line to 0.11.4-alpha.1"],
+        cwd=clone,
+        check=True,
+    )
+
+    proved = rehearse_promotion(
+        clone,
+        milestone_promotion("v0.11.4"),
+        workspace=tmp_path / "reh-ws",
+        archive_output=tmp_path / "git-loopy-0.11.4.tar.gz",
+        gate_runner=_FastGate(),
+        distribution_mode=SOURCE_ONLY,
+    )
+    pub_json = tmp_path / "publication-input.json"
+    pub_json.write_text(json.dumps(proved.payload()), encoding="utf-8")
+
+    evidence_path = tmp_path / "evidence.json"
+    install_ws = tmp_path / "install-ws"
+    code = release_installation.main([
+        "--publication-input", str(pub_json),
+        "--workspace", str(install_ws),
+        "--evidence-output", str(evidence_path),
+    ])
+    assert code == 0
+    assert not install_ws.exists()
+    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    assert evidence["verdict"] == "passed"
+    assert {item["name"]: item["status"] for item in evidence["observations"]} == dict.fromkeys(
+        release_installation.REQUIRED_OBSERVATIONS, "observed"
+    )
+    assert "build tree removed; catalog fetches denied" in evidence["observations"][0]["detail"]
+    release_installation.confirm_installation_evidence(evidence, proved.payload())
+
+
+@pytest.mark.parametrize(
+    ("broken_cmd", "expected_obs"),
+    [
+        ("update", "update-and-repair"),
+        ("doctor", "legacy-upgrade"),
+        ("plan", "planner-and-preflight"),
+        ("skills", "inspection-readonly"),
+    ],
+)
+def test_extended_observations_fail_loudly_on_broken_candidate_commands(
+    publication_input: Path,
+    tmp_path: Path,
+    installer: Installer,
+    broken_cmd: str,
+    expected_obs: str,
+) -> None:
+    installer.full_observations = True
+    installer.command = installer.command.replace(
+        "args = sys.argv[1:]",
+        f"args = sys.argv[1:]\nif args[:1] == [{broken_cmd!r}]:\n"
+        f"    sys.stderr.write('simulated broken {broken_cmd}\\n')\n"
+        "    raise SystemExit(42)",
+    )
+    code, evidence = prove(publication_input, tmp_path)
+    assert code == 1
+    assert evidence["verdict"] == "failed"
+    failed_names = {
+        item["name"] for item in evidence["observations"] if item["status"] == "failed"
+    }
+    assert expected_obs in failed_names
+
+
+@pytest.mark.parametrize(
+    ("fault", "expected_match"),
+    [
+        ("missing-license-marker", "missing required notice text"),
+        ("broken-profile-skill", "nonexistent-skill"),
+        ("retired-skill-source-json", "skill_source.json"),
+    ],
+)
+def test_rehearsal_refuses_candidates_with_invalid_archive_catalog_snapshot(
+
+    tmp_path: Path, fault: str, expected_match: str,
+) -> None:
+    trunk = trunk_repository(tmp_path / "trunk", "0.11.0-alpha.2")
+    if fault == "missing-license-marker":
+        (trunk / "LICENSE").write_text("MIT License\nCopyright (c) 2026 Brad Stevens\n", encoding="utf-8")
+    elif fault == "broken-profile-skill":
+        (trunk / "profiles" / "implementation.md").write_text(
+            "---\nrequired-skills:\n  - nonexistent-skill\npermitted-skills: []\naccess: full\n---\n\nImpl.\n",
+            encoding="utf-8",
+        )
+    elif fault == "retired-skill-source-json":
+        (trunk / "git-loopy" / "python" / "git_loopy" / "skill_source.json").write_text(
+            "{}\n", encoding="utf-8"
+        )
+    subprocess.run(["git", "add", "."], cwd=trunk, check=True)
+    subprocess.run(["git", "commit", "-qm", f"inject {fault}"], cwd=trunk, check=True)
+
+    with pytest.raises(ReleaseRehearsalError, match=expected_match):
+        rehearse_promotion(
+            trunk,
+            milestone_promotion("v0.11.0"),
+            workspace=tmp_path / "candidate",
+            archive_output=tmp_path / "candidate.tar",
+            gate_runner=_FastGate(),
+            distribution_mode=SOURCE_ONLY,
+        )
+
