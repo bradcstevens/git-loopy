@@ -225,23 +225,40 @@ def _normalized_mode_label(path: Path) -> str:
 
 
 def tree_content_digest(root: Path) -> str:
-    """Deterministic digest over a clean snapshot directory's layout and bytes.
+    """Deterministic digest over a clean snapshot directory's regular layout and bytes.
 
     Matches :func:`git_loopy.skill_install.catalog_digest` on regular directory
     trees so installed ``skills/`` and ``profiles/`` digests reconcile directly.
+    Refuses symlinks or non-regular entries without following links.
     """
+    if root.is_symlink():
+        raise CatalogSnapshotError(f"Catalog snapshot root {root} is a symlink")
     lines: list[str] = []
     if root.is_dir():
-        for path in sorted(root.rglob("*")):
-            relative = path.relative_to(root).as_posix()
-            if path.is_symlink():
-                lines.append(f"l {relative} {path.readlink().as_posix()}")
-            elif path.is_dir():
-                lines.append(f"d {relative}")
-            else:
-                lines.append(
-                    f"f {relative} {hashlib.sha256(path.read_bytes()).hexdigest()}"
-                )
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+            dirnames.sort()
+            filenames.sort()
+            current = Path(dirpath)
+            entries = [(name, True) for name in dirnames] + [(name, False) for name in filenames]
+            entries.sort(key=lambda item: item[0])
+            for name, is_dir_entry in entries:
+                path = current / name
+                relative = path.relative_to(root).as_posix()
+                if path.is_symlink():
+                    raise CatalogSnapshotError(
+                        f"Catalog snapshot contains forbidden symlink: {relative}"
+                    )
+                if is_dir_entry:
+                    lines.append(f"d {relative}")
+                elif path.is_file():
+                    lines.append(
+                        f"f {relative} {hashlib.sha256(path.read_bytes()).hexdigest()}"
+                    )
+                else:
+                    raise CatalogSnapshotError(
+                        f"Catalog snapshot contains non-regular entry: {relative}"
+                    )
+        lines.sort(key=lambda row: row.split(" ", 2)[1])
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
 
 
@@ -257,6 +274,10 @@ def compute_snapshot_entries(
     entries: list[SnapshotFileEntry] = []
 
     license_file = snapshot_root / license_filename
+    if license_file.is_symlink() or not license_file.is_file():
+        raise CatalogSnapshotError(
+            f"Catalog snapshot {license_filename} at {license_file} must be a regular file"
+        )
     license_rel = Path(license_filename).as_posix()
     license_mode = (
         expected_modes[license_rel]
@@ -273,26 +294,46 @@ def compute_snapshot_entries(
 
     for subtree_name in (skills_directory, profiles_directory):
         subtree = snapshot_root / subtree_name
-        for path in sorted(subtree.rglob("*")):
-            if path.is_symlink():
-                raise CatalogSnapshotError(
-                    f"Catalog snapshot contains forbidden symlink: {path.relative_to(snapshot_root).as_posix()}"
-                )
-            if path.is_dir():
-                continue
-            rel = path.relative_to(snapshot_root).as_posix()
-            mode = (
-                expected_modes[rel]
-                if expected_modes is not None and rel in expected_modes
-                else _normalized_mode_label(path)
+        if subtree.is_symlink() or not subtree.is_dir():
+            raise CatalogSnapshotError(
+                f"Catalog snapshot {subtree_name} at {subtree} must be a regular directory"
             )
-            entries.append(
-                SnapshotFileEntry(
-                    path=rel,
-                    sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-                    mode=mode,
+        for dirpath, dirnames, filenames in os.walk(subtree, followlinks=False):
+            dirnames.sort()
+            filenames.sort()
+            current = Path(dirpath)
+            for dname in dirnames:
+                dpath = current / dname
+                if dpath.is_symlink():
+                    raise CatalogSnapshotError(
+                        f"Catalog snapshot contains forbidden symlink: "
+                        f"{dpath.relative_to(snapshot_root).as_posix()}"
+                    )
+            for fname in filenames:
+                path = current / fname
+                if path.is_symlink():
+                    raise CatalogSnapshotError(
+                        f"Catalog snapshot contains forbidden symlink: "
+                        f"{path.relative_to(snapshot_root).as_posix()}"
+                    )
+                if not path.is_file():
+                    raise CatalogSnapshotError(
+                        f"Catalog snapshot contains non-regular entry: "
+                        f"{path.relative_to(snapshot_root).as_posix()}"
+                    )
+                rel = path.relative_to(snapshot_root).as_posix()
+                mode = (
+                    expected_modes[rel]
+                    if expected_modes is not None and rel in expected_modes
+                    else _normalized_mode_label(path)
                 )
-            )
+                entries.append(
+                    SnapshotFileEntry(
+                        path=rel,
+                        sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                        mode=mode,
+                    )
+                )
 
     entries.sort(key=lambda item: item.path)
     canonical_lines = [

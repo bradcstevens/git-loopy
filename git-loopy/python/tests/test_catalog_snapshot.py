@@ -51,9 +51,10 @@ pinned runtime constraints exported from `uv.lock`, and the configured feed:
      `snapshot.json` inside `_catalog_snapshot/` refuses installation and Run
      preflight (`installed_required_skills` / `resolve_run_skill_preflight`).
    - Existing unrecognized state (populated `skills/` or `profiles/` without a
-     record, malformed record, symlinked root, interrupted `.incoming` marker,
-     or unmigrated legacy external-pin record) refuses closed without following
-     links or overwriting files (leaving migration to `#1078`).
+     record, malformed record, symlinked root, or interrupted `.incoming` marker
+     without proven ownership) refuses closed without following links or
+     overwriting files, while a recognized legacy external-pin installation
+     migrates cleanly (#1078).
    - Preserves Skill policy boundaries (`Minimal Skill policy`, disabled Skills,
      `Required` and `Permitted` profile exposure, read-only `Reviewer`).
 """
@@ -937,27 +938,28 @@ def test_corrupt_snapshot_unrecognized_state_and_skill_policy_boundaries_fail_cl
         "---\nname: hand-made\ndescription: Hand work.\n---\n", encoding="utf-8"
     )
     unrec_before = _snapshot_tree(Path(unrec_env["XDG_CONFIG_HOME"]))
-    with pytest.raises(SkillInstallError, match="unrecognized state"):
+    with pytest.raises(SkillInstallError, match="ambiguous_ownership"):
         refresh_installed_catalog(valid_snapshot, env=unrec_env)
     assert _snapshot_tree(Path(unrec_env["XDG_CONFIG_HOME"])) == unrec_before
     assert inspect_installed_catalog(valid_snapshot, unrec_env).state == "drifted"
+    assert inspect_installed_catalog(valid_snapshot, unrec_env).condition == "ambiguous_ownership"
 
     # 2b. Symlinked `skills/` root pointing at developer tree
     link_env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg-link"), "HOME": str(tmp_path / "home")}
     link_skills = installed_catalog_dir(link_env)
     link_skills.parent.mkdir(parents=True)
     link_skills.symlink_to(outside_target, target_is_directory=True)
-    with pytest.raises(SkillInstallError, match="is a symlink"):
+    with pytest.raises(SkillInstallError, match="symlinked_path|symbolic link"):
         refresh_installed_catalog(valid_snapshot, env=link_env)
     assert link_skills.is_symlink()
     assert _snapshot_tree(outside_target) == outside_before
 
-    # 2c. Legacy external-pin `skill-catalog.json` (ownership migration deferred to #1078)
+    # 2c. Legacy external-pin `skill-catalog.json` migrates on first refresh (#1078)
     legacy_env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg-legacy"), "HOME": str(tmp_path / "home")}
     legacy_skills = installed_catalog_dir(legacy_env)
-    (legacy_skills / "tdd").mkdir(parents=True)
-    (legacy_skills / "tdd" / "SKILL.md").write_text(
-        "---\nname: tdd\ndescription: Legacy pinned.\n---\n", encoding="utf-8"
+    (legacy_skills / "retired-legacy-skill").mkdir(parents=True)
+    (legacy_skills / "retired-legacy-skill" / "SKILL.md").write_text(
+        "---\nname: retired-legacy-skill\ndescription: Legacy pinned.\n---\n", encoding="utf-8"
     )
     install_record_path(legacy_env).write_text(
         json.dumps(
@@ -972,10 +974,12 @@ def test_corrupt_snapshot_unrecognized_state_and_skill_policy_boundaries_fail_cl
         ),
         encoding="utf-8",
     )
-    legacy_before = _snapshot_tree(Path(legacy_env["XDG_CONFIG_HOME"]))
-    with pytest.raises(SkillInstallError, match="before ownership migration is enabled"):
-        refresh_installed_catalog(valid_snapshot, env=legacy_env)
-    assert _snapshot_tree(Path(legacy_env["XDG_CONFIG_HOME"])) == legacy_before
+    assert inspect_installed_catalog(valid_snapshot, legacy_env).condition == "legacy_migratable"
+    migrated = refresh_installed_catalog(valid_snapshot, env=legacy_env)
+    assert migrated.action == skill_install.ACTION_UPDATED
+    assert not (legacy_skills / "retired-legacy-skill").exists()
+    assert inspect_installed_catalog(valid_snapshot, legacy_env).state == "matching"
+    assert inspect_installed_catalog(valid_snapshot, legacy_env).condition == "matching"
 
     # 3. Clean install + unchanged refresh + Skill policy and profile boundaries (Story 38).
     clean_env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg-clean"), "HOME": str(tmp_path / "home")}

@@ -345,8 +345,11 @@ def installed_skill_catalog(
     monkeypatch.setattr(
         skill_install,
         "read_expected_catalog_target",
-        lambda snapshot_root=None: (
-            real_read_expected(snapshot_root)
+        lambda snapshot_root=None, *, expected_release_version=None: (
+            real_read_expected(
+                snapshot_root,
+                expected_release_version=expected_release_version,
+            )
             if snapshot_root is not None
             else pin
         ),
@@ -354,7 +357,12 @@ def installed_skill_catalog(
     monkeypatch.setattr(
         doctorcmd,
         "read_expected_catalog_target",
-        lambda snapshot_root=None: skill_install.read_expected_catalog_target(snapshot_root),
+        lambda snapshot_root=None, *, expected_release_version=None: (
+            skill_install.read_expected_catalog_target(
+                snapshot_root,
+                expected_release_version=expected_release_version,
+            )
+        ),
     )
 
     for module_name in ("git_loopy.init", "git_loopy.loop"):

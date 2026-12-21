@@ -39,6 +39,8 @@ def _isolate_empty_pool_subprocess() -> None:
 
     from git_loopy import loop, model_listing, skill_install
     from git_loopy.skill_catalog import build_skill_catalog
+    from git_loopy.skill_source import read_skill_source_pin
+    from tests.profile_fixtures import seed_profile_install
     from tests.test_run_sandbox import Runtime
 
     class EmptyPoolClient(Runtime):
@@ -58,18 +60,25 @@ def _isolate_empty_pool_subprocess() -> None:
             installed_skills_dir=Path(str(kwargs["installed_skills_dir"])),
         )
 
-    root = skill_install.installed_catalog_dir(os.environ)
-    catalog = skill_install.InstalledCatalog(
-        root=root,
-        repository="bradcstevens/git-loopy-skills",
-        revision="a" * 40,
-        skills=tuple(sorted(path.parent.name for path in root.glob("*/SKILL.md"))),
-        sha256=skill_install.catalog_digest(root),
-    )
+    pin = read_skill_source_pin()
+    real_read_expected = skill_install.read_expected_catalog_target
+    catalog = seed_profile_install(os.environ)
     patch = pytest.MonkeyPatch()
     patch.setattr(model_listing, "fetch_live_models", models)
     patch.setattr(loop, "_make_client", EmptyPoolClient)
     patch.setattr(loop, "_discover_skill_catalog", discover)
+    patch.setattr(
+        skill_install,
+        "read_expected_catalog_target",
+        lambda snapshot_root=None, *, expected_release_version=None: (
+            real_read_expected(
+                snapshot_root,
+                expected_release_version=expected_release_version,
+            )
+            if snapshot_root is not None
+            else pin
+        ),
+    )
     patch.setattr(
         loop,
         "refresh_installed_catalog",

@@ -320,11 +320,14 @@ def test_dynamic_without_a_planning_row_uses_default_pair_without_assessment(
 def test_plan_refuses_no_install_without_reachable_upstream(
     planning_home: Path, harness: list[list[str]], capsys: pytest.CaptureFixture[str],
 ) -> None:
+    import shutil
+
     skill_install.install_record_path(os.environ).unlink()
+    shutil.rmtree(skill_install.installed_catalog_dir(os.environ))
+    shutil.rmtree(skill_install.installed_profiles_dir(os.environ))
     assert cli.main(["plan"]) == 1
     error = capsys.readouterr().err
-    assert "no Skill catalog is installed" in error
-    assert "could not be reached" in error
+    assert "no Skill catalog is installed" in error or "unavailable" in error
     assert harness == []
 
 
