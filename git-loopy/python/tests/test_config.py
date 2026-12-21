@@ -475,23 +475,35 @@ def _pin_built_in_roster(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_tracked_project_config_selects_its_run_level_triple(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The tracked static preset explicitly selects its run-level triple."""
+    """A refreshed run-wide pair must be supported and reach work without a task route."""
     from git_loopy import cli
+    from git_loopy.config import (
+        MODEL_CONTEXT_TIERS,
+        MODEL_REASONING_EFFORTS,
+        RECOMMENDED_CONTEXT_TIER,
+        resolve_iteration_model,
+    )
     from git_loopy.static_route import RoutePolicy
 
     _pin_built_in_roster(monkeypatch)
     warnings: list[str] = []
+    project = _tracked_project_config()
     run = cli.resolve_config(
         cli.build_parser().parse_args([]),
         {},
-        project=_tracked_project_config(),
+        project=project,
         global_={},
         warn=warnings.append,
     ).run
 
-    assert (run.model, run.reasoning_effort, run.context_tier) == (
-        "claude-opus-5.5", "high", "long_context",
+    resolved = resolve_iteration_model(run, [])
+    assert (resolved.model, resolved.reasoning_effort, resolved.context_tier) == (
+        project["model"], project["reasoning_effort"], project["context_tier"],
     )
+    assert resolved.model is not None
+    assert resolved.reasoning_effort in MODEL_REASONING_EFFORTS[resolved.model]
+    assert resolved.context_tier == RECOMMENDED_CONTEXT_TIER
+    assert resolved.context_tier in MODEL_CONTEXT_TIERS[resolved.model]
     assert run.route_policy is RoutePolicy.STATIC
     assert warnings == []
 
