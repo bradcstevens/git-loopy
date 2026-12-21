@@ -41,10 +41,12 @@ class RetroTests(unittest.TestCase):
         for stale in ("CLAUDE.md", "~/.claude", "https://aihero.dev/skills-", "\u2014"):
             with self.subTest(stale=stale):
                 self.assertNotIn(stale, docs)
-        readme_path = ROOT / "docs/skills/README.md" if (ROOT / "docs/skills/README.md").is_file() else ROOT / "README.md"
+        combined = (ROOT / "docs/skills/README.md").is_file()
+        readme_path = ROOT / "docs/skills/README.md" if combined else ROOT / "README.md"
         readme = readme_path.read_text(encoding="utf-8")
+        expected_link = "./retro.md" if combined else "docs/retro.md"
         self.assertIn(
-            "| [retro](docs/retro.md) | `/retro` | Conduct a retrospective on a coding session. |",
+            f"| [retro]({expected_link}) | `/retro` | Conduct a retrospective on a coding session. |",
             readme,
         )
 

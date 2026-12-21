@@ -1295,5 +1295,154 @@ def export_inventory_manifest() -> dict:
     }
 
 
+def record_coverage_ledger(
+    *,
+    suite: str,
+    skill_name: str,
+    modes: Sequence[str],
+    ledger_path: Path | None = None,
+) -> None:
+    """Append an exercised-mode observation when ``STANDALONE_COVERAGE_LEDGER`` is set."""
+    target = ledger_path
+    if target is None:
+        raw = os.environ.get("STANDALONE_COVERAGE_LEDGER", "").strip()
+        if not raw:
+            return
+        target = Path(raw).expanduser().resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    record = {
+        "suite": suite,
+        "skill": skill_name,
+        "modes": list(modes),
+    }
+    with target.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, sort_keys=True) + "\n")
+
+
+def verify_complete_public_coverage(
+    repo_root: Path,
+    ledger_path: Path,
+    *,
+    expected_specs: Sequence[PublicSkillSpec] = PUBLIC_SKILL_SPECS,
+) -> dict[str, int]:
+    """Verify every tracked public Skill and every declared mode was exercised.
+
+    Fails closed naming:
+    - any newly added or uncatalogued ``SKILL.md`` under ``repo_root``;
+    - any missing ``SKILL.md`` declared in ``expected_specs``;
+    - any selectable Skill without isolated behavioral coverage in ``ledger_path``;
+    - any declared mode omitted from ``ledger_path`` or any undeclared mode recorded.
+    """
+    if not ledger_path.is_file():
+        raise StandaloneInstallError(
+            f"standalone coverage ledger missing: {ledger_path}"
+        )
+
+    clean_env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("GIT_CONFIG_") and k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
+    }
+    listed = subprocess.run(
+        [
+            "git",
+            "--no-pager",
+            "-c",
+            "core.fsmonitor=false",
+            "-C",
+            str(repo_root),
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ],
+        env=clean_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if listed.returncode != 0:
+        raise StandaloneInstallError(
+            f"cannot inspect candidate Skill files under {repo_root}: {listed.stderr.strip()}"
+        )
+    discovered_prompts = {
+        path
+        for path in listed.stdout.split("\0")
+        if path and Path(path).name.lower() == "skill.md" and "node_modules" not in Path(path).parts
+    }
+    expected_prompts = {f"{spec.source_dir}/SKILL.md" for spec in expected_specs}
+
+    uncatalogued = sorted(discovered_prompts - expected_prompts)
+    if uncatalogued:
+        raise StandaloneInstallError(
+            "uncovered or newly exposed SKILL.md without standalone inventory and isolation coverage: "
+            + ", ".join(uncatalogued)
+        )
+    missing_prompts = sorted(expected_prompts - discovered_prompts)
+    if missing_prompts:
+        raise StandaloneInstallError(
+            "expected public SKILL.md missing from candidate repository: "
+            + ", ".join(missing_prompts)
+        )
+
+    observed: dict[str, set[str]] = {}
+    for raw_line in ledger_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        entry = json.loads(line)
+        skill = entry.get("skill")
+        modes = entry.get("modes")
+        if not isinstance(skill, str) or not isinstance(modes, list) or not all(isinstance(m, str) for m in modes):
+            raise StandaloneInstallError(f"malformed coverage ledger row: {raw_line!r}")
+        observed.setdefault(skill, set()).update(modes)
+
+    expected_by_name = {
+        spec.name: set(spec.supported_modes)
+        for spec in expected_specs
+        if spec.individually_selectable
+    }
+    for name, modes in expected_by_name.items():
+        if not modes:
+            raise StandaloneInstallError(f"public Skill {name!r} declares zero supported modes")
+
+    unknown_skills = sorted(set(observed) - set(expected_by_name))
+    if unknown_skills:
+        raise StandaloneInstallError(
+            f"coverage ledger recorded unknown Skill(s): {', '.join(unknown_skills)}"
+        )
+
+    uncovered_skills = sorted(set(expected_by_name) - set(observed))
+    if uncovered_skills:
+        raise StandaloneInstallError(
+            f"selectable public Skill(s) missing isolated behavioral coverage: {', '.join(uncovered_skills)}"
+        )
+
+    missing_modes: list[str] = []
+    undeclared_modes: list[str] = []
+    for name in sorted(expected_by_name):
+        exp = expected_by_name[name]
+        got = observed[name]
+        for mode in sorted(exp - got):
+            missing_modes.append(f"{name}:{mode}")
+        for mode in sorted(got - exp):
+            undeclared_modes.append(f"{name}:{mode}")
+
+    if missing_modes:
+        raise StandaloneInstallError(
+            f"declared Skill mode(s) omitted from isolated coverage: {', '.join(missing_modes)}"
+        )
+    if undeclared_modes:
+        raise StandaloneInstallError(
+            f"undeclared Skill mode(s) recorded in isolated coverage: {', '.join(undeclared_modes)}"
+        )
+
+    return {
+        "selectable_skills": len(expected_by_name),
+        "exercised_modes": sum(len(modes) for modes in observed.values()),
+    }
+
+
 if __name__ == "__main__":
     print(json.dumps(export_inventory_manifest(), indent=2))

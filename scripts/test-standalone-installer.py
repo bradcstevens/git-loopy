@@ -165,6 +165,7 @@ class StandaloneSkillInstallerSuite(unittest.TestCase):
     candidate_remote: harness_mod.CandidateGitRemote
     provenance: dict
     license_sha256: str
+    exercised_modes: dict[str, set[str]]
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -183,6 +184,7 @@ class StandaloneSkillInstallerSuite(unittest.TestCase):
                 (REPO_ROOT / PROVENANCE_RELPATH).read_text(encoding="utf-8")
             )
             cls.license_sha256 = cls.provenance["layout"]["license_sha256"]
+            cls.exercised_modes = {}
         except Exception:
             shutil.rmtree(cls.scratch, ignore_errors=True)
             raise
@@ -190,6 +192,14 @@ class StandaloneSkillInstallerSuite(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         shutil.rmtree(cls.scratch, ignore_errors=True)
+
+    def _record_mode(self, skill_name: str, *modes: str) -> None:
+        self.exercised_modes.setdefault(skill_name, set()).update(modes)
+        harness_mod.record_coverage_ledger(
+            suite="test-standalone-installer",
+            skill_name=skill_name,
+            modes=modes,
+        )
 
     def _case_dir(self, prefix: str) -> Path:
         path = harness_mod._allocate_disposable_dir(self.scratch, f"{prefix}-")
@@ -477,6 +487,14 @@ class StandaloneSkillInstallerSuite(unittest.TestCase):
         )
         self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         self.assertEqual(completed.stdout.strip(), "tdd-red-green-ok")
+        self._record_mode("tdd", "red-green-loop")
+        expected_1070 = {
+            spec.name: set(spec.supported_modes)
+            for spec in harness_mod.PUBLIC_SKILL_SPECS
+            if spec.isolation_group == "1070"
+        }
+        self.assertEqual(len(expected_1070), 1)
+        self.assertEqual(self.exercised_modes, expected_1070)
 
     def test_negative_fixtures_fail_closed_naming_leaked_missing_or_unselectable_skills(self) -> None:
         case = self._case_dir("negatives")
@@ -594,6 +612,62 @@ class StandaloneSkillInstallerSuite(unittest.TestCase):
             harness_mod.verify_public_inventory_and_selection(
                 self.harness, url_recursive, expected_specs=mini_specs
             )
+
+        # 7. Consolidated coverage ledger rejects newly exposed SKILL.md without coverage,
+        #    selectable Skill omitted from isolated exercise, and omitted declared mode.
+        cov_repo = case / "cov-repo"
+        cov_repo.mkdir()
+        clean_env = {
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith("GIT_CONFIG_") and k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
+        }
+        subprocess.run(["git", "init", "-q", "-b", "main", str(cov_repo)], env=clean_env, check=True)
+        for rel in ("skills/tdd/SKILL.md", "skills/ask/SKILL.md"):
+            p = cov_repo / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("---\nname: x\ndescription: x\n---\n", encoding="utf-8")
+
+        ledger = case / "coverage.jsonl"
+        harness_mod.record_coverage_ledger(
+            suite="unit", skill_name="tdd", modes=("red-green-loop",), ledger_path=ledger
+        )
+        # Missing `ask` fails naming `ask`.
+        with self.assertRaisesRegex(harness_mod.StandaloneInstallError, r"\bask\b"):
+            harness_mod.verify_complete_public_coverage(cov_repo, ledger, expected_specs=mini_specs)
+
+        # Complete coverage passes.
+        harness_mod.record_coverage_ledger(
+            suite="unit", skill_name="ask", modes=("workflow-selection",), ledger_path=ledger
+        )
+        summary = harness_mod.verify_complete_public_coverage(cov_repo, ledger, expected_specs=mini_specs)
+        self.assertEqual(summary, {"selectable_skills": 2, "exercised_modes": 2})
+
+        # Multi-mode Skill with one mode omitted fails naming `<skill>:<mode>`.
+        two_mode_specs = (
+            mini_specs[0],
+            harness_mod.PublicSkillSpec(
+                "ask",
+                "skills/ask",
+                True,
+                None,
+                True,
+                True,
+                True,
+                "user-only",
+                ("workflow-selection", "second-mode"),
+                "1073",
+            ),
+        )
+        with self.assertRaisesRegex(harness_mod.StandaloneInstallError, r"ask:second-mode"):
+            harness_mod.verify_complete_public_coverage(cov_repo, ledger, expected_specs=two_mode_specs)
+
+        # Newly exposed untracked SKILL.md without coverage fails naming the new SKILL.md path.
+        new_skill = cov_repo / "skills" / "brand-new" / "SKILL.md"
+        new_skill.parent.mkdir(parents=True)
+        new_skill.write_text("---\nname: brand-new\ndescription: Uncovered.\n---\n", encoding="utf-8")
+        with self.assertRaisesRegex(harness_mod.StandaloneInstallError, r"skills/brand-new/SKILL\.md"):
+            harness_mod.verify_complete_public_coverage(cov_repo, ledger, expected_specs=mini_specs)
 
 
 def main(argv: list[str] | None = None) -> int:

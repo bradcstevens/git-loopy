@@ -82,50 +82,50 @@ to compare the three skills' results, target authority and optional review costs
 | Skill | Invoke | What it does |
 | --- | --- | --- |
 | ask | `/ask` | Choose a skill or workflow for your goal. |
-| [chief-of-staff](docs/chief-of-staff.md) | `/chief-of-staff` | Delegate the work to fresh subagents and remember what it taught you in a dated wiki, so the next session picks up the thread. |
-| [code-review](docs/code-review.md) | automatic | Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). |
-| [codebase-design](docs/codebase-design.md) | automatic | Shared vocabulary for designing deep modules. |
-| [diagnosing-bugs](docs/diagnosing-bugs.md) | automatic | Diagnosis loop for hard bugs and performance regressions. |
-| [domain-modeling](docs/domain-modeling.md) | automatic | Build and sharpen a project's domain model. |
-| [ghcp-handoff](docs/ghcp-handoff.md) | `/ghcp-handoff` | Hand the current conversation off to a fresh background agent that picks up the work immediately. |
+| [chief-of-staff](./chief-of-staff.md) | `/chief-of-staff` | Delegate the work to fresh subagents and remember what it taught you in a dated wiki, so the next session picks up the thread. |
+| [code-review](./code-review.md) | automatic | Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). |
+| [codebase-design](./codebase-design.md) | automatic | Shared vocabulary for designing deep modules. |
+| [diagnosing-bugs](./diagnosing-bugs.md) | automatic | Diagnosis loop for hard bugs and performance regressions. |
+| [domain-modeling](./domain-modeling.md) | automatic | Build and sharpen a project's domain model. |
+| [ghcp-handoff](./ghcp-handoff.md) | `/ghcp-handoff` | Hand the current conversation off to a fresh background agent that picks up the work immediately. |
 | git-workflow-and-versioning | automatic | Git workflow for code changes, branches, atomic commits, conflict resolution, parallel worktrees, pull requests, pushes, and versioning. |
 | github-repo-setup | `/github-repo-setup` | Scaffold a project and publish its initial GitHub repository. |
-| [grill-me](docs/grill-me.md) | `/grill-me` | A relentless interview to sharpen a plan or design. |
-| [grill-with-docs](docs/grill-with-docs.md) | `/grill-with-docs` | A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go. |
-| [grilling](docs/grilling.md) | automatic | Grill the user relentlessly about a plan, decision, or idea. |
-| [handoff](docs/handoff.md) | `/handoff` | Compact the current conversation into a handoff document for another agent to pick up. |
-| [implement](docs/implement.md) | automatic | Implement a piece of work based on a spec or set of tickets. |
-| [implement-spec](docs/implement-spec.md) | `/implement-spec` | Implement the result of /to-spec and /to-tickets in code. |
-| [improve-codebase-architecture](docs/improve-codebase-architecture.md) | `/improve-codebase-architecture` | Scan a codebase for deepening opportunities, present them as a visual HTML report, then grill through whichever one you pick. |
-| [loop-me](docs/loop-me.md) | `/loop-me` | Grill me about specs for the workflows I want to build, within this workspace. |
+| [grill-me](./grill-me.md) | `/grill-me` | A relentless interview to sharpen a plan or design. |
+| [grill-with-docs](./grill-with-docs.md) | `/grill-with-docs` | A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go. |
+| [grilling](./grilling.md) | automatic | Grill the user relentlessly about a plan, decision, or idea. |
+| [handoff](./handoff.md) | `/handoff` | Compact the current conversation into a handoff document for another agent to pick up. |
+| [implement](./implement.md) | automatic | Implement a piece of work based on a spec or set of tickets. |
+| [implement-spec](./implement-spec.md) | `/implement-spec` | Implement the result of /to-spec and /to-tickets in code. |
+| [improve-codebase-architecture](./improve-codebase-architecture.md) | `/improve-codebase-architecture` | Scan a codebase for deepening opportunities, present them as a visual HTML report, then grill through whichever one you pick. |
+| [loop-me](./loop-me.md) | `/loop-me` | Grill me about specs for the workflows I want to build, within this workspace. |
 | mermaid-diagrams | automatic | Comprehensive guide for creating software diagrams using Mermaid syntax. |
 | microsoft-code-reference | automatic | Look up Microsoft API references, find working code samples, and verify SDK code is correct. |
 | microsoft-docs | automatic | Understand Microsoft technologies by querying official documentation. |
 | microsoft-foundry | automatic | Deploy, evaluate, and manage Foundry agents end-to-end: Docker build, ACR push, hosted/prompt agent create, container start, batch eval, continuous eval, prompt optimizer workflows, agent.yaml, dataset curation from traces. |
-| [model-roster](docs/model-roster.md) | `/model-roster` | Repair git-loopy's SDK-pinned roster and mirrors by default, change only explicitly requested values in one Config scope, or audit without writes. |
-| [model-routing](docs/model-routing.md) | `/model-routing` | Research and apply model profiles, replay a saved decision, or refresh the roster, scorecard and runtime settings together. |
-| [model-scorecard](docs/model-scorecard.md) | `/model-scorecard` | Compare verified model evidence by role; preview skill sizing or refresh the scorecard, effective picks and matching agents without changing runtime settings. |
+| [model-roster](./model-roster.md) | `/model-roster` | Repair git-loopy's SDK-pinned roster and mirrors by default, change only explicitly requested values in one Config scope, or audit without writes. |
+| [model-routing](./model-routing.md) | `/model-routing` | Research and apply model profiles, replay a saved decision, or refresh the roster, scorecard and runtime settings together. |
+| [model-scorecard](./model-scorecard.md) | `/model-scorecard` | Compare verified model evidence by role; preview skill sizing or refresh the scorecard, effective picks and matching agents without changing runtime settings. |
 | perfect-docs | automatic | The target state for a library's documentation site: quick starts, Learn, Guides and Reference, one home per fact, concepts taught in learning-graph order, every code example checked against the source, every export covered, rigorous cross-links, redirects for every moved URL. |
 | playwright-cli | automatic | Automates browser interactions for web testing, form filling, screenshots, and data extraction. |
-| [pr](docs/pr.md) | automatic | Use when writing a PR body. |
-| [prototype](docs/prototype.md) | automatic | Build a throwaway prototype to answer a design question. |
-| [push](docs/push.md) | automatic | Publish current work by staging intended changes, committing, pushing, and opening a pull request when needed. |
-| [research](docs/research.md) | automatic | Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. |
-| [retro](docs/retro.md) | `/retro` | Conduct a retrospective on a coding session. |
-| [setup-git-loopy-skills](docs/setup-git-loopy-skills.md) | `/setup-git-loopy-skills` | Configure this repo for the engineering skills: set up its issue tracker, triage label vocabulary, and domain doc layout. |
-| [show-me](docs/show-me.md) | automatic | Help the user understand the current topic visually with concise diagrams, code-shape sketches, and focused HTML artifacts. |
+| [pr](./pr.md) | automatic | Use when writing a PR body. |
+| [prototype](./prototype.md) | automatic | Build a throwaway prototype to answer a design question. |
+| [push](./push.md) | automatic | Publish current work by staging intended changes, committing, pushing, and opening a pull request when needed. |
+| [research](./research.md) | automatic | Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. |
+| [retro](./retro.md) | `/retro` | Conduct a retrospective on a coding session. |
+| [setup-git-loopy-skills](./setup-git-loopy-skills.md) | `/setup-git-loopy-skills` | Configure this repo for the engineering skills: set up its issue tracker, triage label vocabulary, and domain doc layout. |
+| [show-me](./show-me.md) | automatic | Help the user understand the current topic visually with concise diagrams, code-shape sketches, and focused HTML artifacts. |
 | software-factory | automatic | Shared language for designing a software factory: the tasks it runs and the services it plugs into. |
-| [sync-branch](docs/sync-branch.md) | `/sync-branch` | Synchronize the current branch with its upstream, keeping every local change and commit. |
-| [tdd](docs/tdd.md) | automatic | Test-driven development. |
-| [teach](docs/teach.md) | `/teach` | Teach the user a new skill or concept, within this workspace. |
-| [to-questionnaire](docs/to-questionnaire.md) | `/to-questionnaire` | Turn a decision you can't fully answer into a questionnaire for someone else to fill in. |
-| [to-spec](docs/to-spec.md) | `/to-spec` | Turn the current conversation into a spec and publish it to the project issue tracker: no interview, just synthesis of what you've already discussed. |
-| [to-tickets](docs/to-tickets.md) | `/to-tickets` | Break a plan, spec, or the current conversation into a set of tracer-bullet tickets, each declaring its blocking edges, published to the configured tracker (edges as text in one file per ticket locally, or native blocking links on a real tracker). |
-| [triage](docs/triage.md) | `/triage` | Move issues and external PRs through a state machine of triage roles, categorise, verify, grill if needed, and write agent-ready briefs. |
-| [wait-what](docs/wait-what.md) | automatic | Stop. |
-| [wayfinder](docs/wayfinder.md) | `/wayfinder` | Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve them one at a time until the way to the destination is clear. |
-| [wizard](docs/wizard.md) | automatic | Generate an interactive bash wizard that walks a human through steps only they can perform. |
-| [writing-for-agents](docs/writing-for-agents.md) | automatic | Writing documents for agents. |
+| [sync-branch](./sync-branch.md) | `/sync-branch` | Synchronize the current branch with its upstream, keeping every local change and commit. |
+| [tdd](./tdd.md) | automatic | Test-driven development. |
+| [teach](./teach.md) | `/teach` | Teach the user a new skill or concept, within this workspace. |
+| [to-questionnaire](./to-questionnaire.md) | `/to-questionnaire` | Turn a decision you can't fully answer into a questionnaire for someone else to fill in. |
+| [to-spec](./to-spec.md) | `/to-spec` | Turn the current conversation into a spec and publish it to the project issue tracker: no interview, just synthesis of what you've already discussed. |
+| [to-tickets](./to-tickets.md) | `/to-tickets` | Break a plan, spec, or the current conversation into a set of tracer-bullet tickets, each declaring its blocking edges, published to the configured tracker (edges as text in one file per ticket locally, or native blocking links on a real tracker). |
+| [triage](./triage.md) | `/triage` | Move issues and external PRs through a state machine of triage roles, categorise, verify, grill if needed, and write agent-ready briefs. |
+| [wait-what](./wait-what.md) | automatic | Stop. |
+| [wayfinder](./wayfinder.md) | `/wayfinder` | Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve them one at a time until the way to the destination is clear. |
+| [wizard](./wizard.md) | automatic | Generate an interactive bash wizard that walks a human through steps only they can perform. |
+| [writing-for-agents](./writing-for-agents.md) | automatic | Writing documents for agents. |
 
 <!-- skills:end -->
 

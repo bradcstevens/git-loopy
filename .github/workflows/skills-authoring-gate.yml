@@ -1,0 +1,104 @@
+name: Skill authoring gate
+
+# Consolidated CI gate for the combined Skills project (#1081, ADR-0109).
+#
+# Replaces the retired `cross-repo-skills-proof.yml` job without reviving any
+# cross-repository fetch, scheduled sync, or imported automatic workflow. The
+# offline Python suite (`runner-family-gate.yml`) already proves the snapshot,
+# profile, label, and reference contracts offline without requiring Node or Ruby
+# with Psych on unrelated Integration hosts.
+#
+# Here CI installs the full authoring toolchain on clean hosted runners and runs
+# `scripts/validate-skills.sh`: YAML/frontmatter/link linting, docs and chain-hook
+# checks, shared-resource/header/inventory/README drift checks, every helper and
+# hook suite, and sequential standalone installations and isolated behavioral
+# proofs across all 49 selectable public Skills and all 101 declared modes. The
+# companion job preserves the frozen chain CLI compatibility proof on Python 3.9.
+#
+# The shape of this file is pinned by
+# git-loopy/python/tests/test_skills_authoring_gate_workflow.py.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  skills-authoring:
+    name: Skill authoring and standalone isolation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+
+      - name: Install the pinned Copilot CLI and Python Runner readers
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global @github/copilot@1.0.75
+          uv sync --project git-loopy/python --all-extras
+
+      - name: Verify authoring toolchain prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby -e 'require "psych"; puts "Ruby #{RUBY_VERSION} (Psych #{Psych::VERSION})"'
+          node --version
+          npm --version
+          npx --version
+          copilot --version
+          python3 --version
+          jq --version
+          pwsh --version
+
+      - name: Run consolidated Skill authoring and standalone isolation gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODEL_ROUTING_RUNTIME_SOURCE="$GITHUB_WORKSPACE" \
+          MODEL_ROSTER_REAL_SOURCE="$GITHUB_WORKSPACE" \
+          MODEL_ROUTING_RUNTIME_PYTHON="$GITHUB_WORKSPACE/git-loopy/python/.venv/bin/python" \
+          MODEL_ROUTING_COPILOT="$(command -v copilot)" \
+            python3 -B scripts/test-model-acceptance.py
+          bash scripts/validate-skills.sh 2>&1 | tee "$RUNNER_TEMP/skills-authoring.log"
+          if ! grep -Fq 'ok: standalone public Skill coverage complete (' "$RUNNER_TEMP/skills-authoring.log"; then
+            printf 'Skill authoring gate: missing standalone public Skill coverage summary\n' >&2
+            exit 1
+          fi
+
+  chain-python39:
+    # Python 3.9 is not available on the Ubuntu 26.04 image.
+    name: Frozen chain CLI / Python 3.9
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: "3.9"
+
+      - name: Validate the frozen chain CLI on Python 3.9
+        shell: bash
+        env:
+          CHAIN_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          set -euo pipefail
+          "$CHAIN_PYTHON" -c 'import sys; assert sys.version_info[:2] == (3, 9), sys.version; print(sys.version)'
+          scripts/test-chain.sh
+          "$CHAIN_PYTHON" scripts/test-chain-entry.py
+          "$CHAIN_PYTHON" scripts/test-target-holders.py
+          bash scripts/test-sweep.sh
+          bash scripts/test-chain-hook.sh

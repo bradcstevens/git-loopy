@@ -60,10 +60,12 @@ class ImplementSpecTests(unittest.TestCase):
             "./setup-git-loopy-skills.md", "evidence comment", "cleanup", "remaining gate",
         ):
             self.assertTrue(required in text, f"Missing docs guidance: {required}")
-        readme_path = ROOT / "docs/skills/README.md" if (ROOT / "docs/skills/README.md").is_file() else ROOT / "README.md"
+        combined = (ROOT / "docs/skills/README.md").is_file()
+        readme_path = ROOT / "docs/skills/README.md" if combined else ROOT / "README.md"
         readme = readme_path.read_text(encoding="utf-8")
+        expected_link = "./implement-spec.md" if combined else "docs/implement-spec.md"
         self.assertIn(
-            "| [implement-spec](docs/implement-spec.md) | `/implement-spec` |", readme,
+            f"| [implement-spec]({expected_link}) | `/implement-spec` |", readme,
         )
 
 

@@ -510,6 +510,11 @@ class NestedAndToolBackedSkillsSuite(unittest.TestCase):
 
     def _record_mode(self, skill_name: str, *modes: str) -> None:
         self.exercised_modes.setdefault(skill_name, set()).update(modes)
+        harness_mod.record_coverage_ledger(
+            suite="test-tool-skills",
+            skill_name=skill_name,
+            modes=modes,
+        )
 
     def _case_dir(self, prefix: str) -> Path:
         path = harness_mod._allocate_disposable_dir(self.scratch, f"{prefix}-")

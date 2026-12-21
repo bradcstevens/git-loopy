@@ -111,6 +111,7 @@ class InterviewSkillsStandaloneSuite(unittest.TestCase):
     harness: harness_mod.StandaloneInstallerHarness
     candidate_remote: harness_mod.CandidateGitRemote
     license_sha256: str
+    exercised_modes: dict[str, set[str]]
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -128,6 +129,7 @@ class InterviewSkillsStandaloneSuite(unittest.TestCase):
                 (REPO_ROOT / "docs/skills/import-provenance.json").read_text(encoding="utf-8")
             )
             cls.license_sha256 = provenance["layout"]["license_sha256"]
+            cls.exercised_modes = {}
         except Exception:
             shutil.rmtree(cls.scratch, ignore_errors=True)
             raise
@@ -135,6 +137,14 @@ class InterviewSkillsStandaloneSuite(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         shutil.rmtree(cls.scratch, ignore_errors=True)
+
+    def _record_mode(self, skill_name: str, *modes: str) -> None:
+        self.exercised_modes.setdefault(skill_name, set()).update(modes)
+        harness_mod.record_coverage_ledger(
+            suite="test-interview-skills",
+            skill_name=skill_name,
+            modes=modes,
+        )
 
     def _case_dir(self, prefix: str) -> Path:
         path = harness_mod._allocate_disposable_dir(self.scratch, f"{prefix}-")
@@ -385,6 +395,7 @@ class InterviewSkillsStandaloneSuite(unittest.TestCase):
             )
             self.assertIsNotNone(nested_outcome.nested_handoff_payload)
             self.assertFalse(nested_log.exists(), "nested interview must return evidence to caller without tracker writes")
+            self._record_mode("grill-with-docs", "nested-interview")
 
             # 5) Genuine missing external prerequisite (auth failure on tracker) is reported clearly without installing sibling Skills.
             unauth_log = case / "unauth.jsonl"
@@ -441,6 +452,7 @@ class InterviewSkillsStandaloneSuite(unittest.TestCase):
             self.assertEqual(multi_gwd_out.glossary_paths, ["src/ordering/GLOSSARY.md"])
             self.assertEqual(multi_gwd_out.adr_paths, ["src/ordering/docs/adr/0001-per-line-allocation.md"])
             self.assertEqual(installed.installed_names, ("grill-with-docs",))
+            self._record_mode("grill-with-docs", "direct-interview-and-docs")
         finally:
             os.environ["PATH"] = old_path
 
@@ -490,6 +502,7 @@ class InterviewSkillsStandaloneSuite(unittest.TestCase):
             self.assertEqual(accepted.settled_answers["q1"], "Ship web dashboard first.")
             self.assertEqual(list(stateless_dir.iterdir()), [], "/grill-me must remain stateless")
             self.assertEqual(grill_me_install.installed_names, ("grill-me",))
+            self._record_mode("grill-me", "interview")
 
             # B. /grilling alone: source Skill remains directly selectable and usable on its own.
             grilling_out = client_mod.run_interview_workflow(
@@ -502,6 +515,7 @@ class InterviewSkillsStandaloneSuite(unittest.TestCase):
             )
             self.assertTrue(grilling_out.confirmed)
             self.assertEqual(grilling_out.settled_answers["q1"], "Ship CLI first.")
+            self._record_mode("grilling", "interview")
 
             # C. /domain-modeling alone: supports multi-context GLOSSARY-MAP.md + custom docs/agents/domain.md + 3-gate ADR check.
             custom_single = case / "custom-single-repo"
@@ -586,10 +600,25 @@ class InterviewSkillsStandaloneSuite(unittest.TestCase):
             )
             self.assertIn("**Order**:", (multi_repo / "src/ordering/GLOSSARY.md").read_text(encoding="utf-8"))
             self.assertIn("**Invoice**:", (multi_repo / "src/billing/GLOSSARY.md").read_text(encoding="utf-8"))
+            self._record_mode("domain-modeling", "single-context", "multi-context", "adr-recording")
         finally:
             os.environ["PATH"] = old_path
 
     def test_04_source_edit_without_regeneration_fails_naming_stale_consumer_and_regeneration_restores_workflow(self) -> None:
+        expected_1071 = {
+            spec.name: set(spec.supported_modes)
+            for spec in harness_mod.PUBLIC_SKILL_SPECS
+            if spec.isolation_group == "1071"
+        }
+        self.assertEqual(len(expected_1071), 4)
+        self.assertEqual(set(self.exercised_modes.keys()), set(expected_1071.keys()))
+        for name, modes in expected_1071.items():
+            self.assertEqual(
+                self.exercised_modes[name],
+                modes,
+                f"Skill {name} mode coverage mismatch",
+            )
+
         case = self._case_dir("drift-and-regen")
         candidate_copy = case / "candidate"
         candidate_copy.mkdir()

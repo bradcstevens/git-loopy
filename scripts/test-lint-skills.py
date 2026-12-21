@@ -278,6 +278,31 @@ class SkillLintTest(unittest.TestCase):
         self.assertNotIn("| private |", readme)
         subprocess.run([*command, "--check"], check=True, capture_output=True, text=True)
 
+        # Combined layout (`docs/skills/README.md` present beside root `README.md`):
+        # targets `docs/skills/README.md` with `./<skill>.md` links, leaves root
+        # `README.md` untouched, fails `--check` on stale generated rows, and
+        # refuses duplicate markers in root `README.md`.
+        root_owned = "# git-loopy\n\nRoot Runner family front door.\n"
+        self.write("README.md", root_owned)
+        self.write("docs/skills/top.md", "# top\n")
+        self.write("docs/skills/README.md", "# Skills\n\n<!-- skills:start -->\nstale\n<!-- skills:end -->\n")
+
+        stale_check = subprocess.run([*command, "--check"], capture_output=True, text=True, check=False)
+        self.assertEqual(stale_check.returncode, 1)
+        self.assertIn("docs/skills/README.md skill index is out of date", stale_check.stderr)
+        self.assertEqual((self.repo / "README.md").read_text(encoding="utf-8"), root_owned)
+
+        subprocess.run(command, check=True, capture_output=True, text=True)
+        self.assertEqual((self.repo / "README.md").read_text(encoding="utf-8"), root_owned)
+        skills_readme = (self.repo / "docs/skills/README.md").read_text(encoding="utf-8")
+        self.assertIn("| [top](./top.md) | `/top` | Finds the next useful task. |", skills_readme)
+        subprocess.run([*command, "--check"], check=True, capture_output=True, text=True)
+
+        self.write("README.md", root_owned + "\n<!-- skills:start -->\n<!-- skills:end -->\n")
+        duplicate_markers = subprocess.run([*command, "--check"], capture_output=True, text=True, check=False)
+        self.assertNotEqual(duplicate_markers.returncode, 0)
+        self.assertIn("README.md must not carry", duplicate_markers.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
