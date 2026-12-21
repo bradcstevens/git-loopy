@@ -183,3 +183,11 @@ Unattended execution never answers one: stop, and, only if tracker access still 
 privilege is missing (e.g. a login, MFA challenge, missing secret, consent prompt, or a
 branch-protection scope you do not hold) and why the publication needs it, so a human can
 either grant it or publish the change themselves.
+
+### Cleanup
+
+Publication alone never grants implicit merge or deletion authority:
+
+- **Merge only when separately authorized.** Merge the pull request into the default branch (`gh pr merge <number>` without `--admin`) only when the user explicitly requested merging in this session and merge evidence is satisfied (head still matches `<candidate-head>`, required checks pass, and any required clean-review record is present), or when an authorized workflow gate explicitly delegates that merge. Otherwise leave the pull request open for a human to review and merge as recorded above.
+- **Session-owned cleanup only.** When a merge completes in this session (or the user explicitly asks to clean up after a verified merged pull request), remove only clean, unheld branches and worktrees created by this session whose commits are verified merged into the default branch and that contain no unrelated changes. Never force-delete (`git branch -D` or `git worktree remove --force`), never delete `main` or the active checked-out worktree, and preserve dirty, unmerged, held, or unowned branches and worktrees untouched.
+
