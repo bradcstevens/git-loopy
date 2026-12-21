@@ -181,3 +181,7 @@ Unattended execution never answers one: stop, and, only if tracker access still 
 privilege is missing (e.g. a login, MFA challenge, missing secret, consent prompt, or a
 branch-protection scope you do not hold) and why the publication needs it, so a human can
 either grant it or publish the change themselves.
+
+### Cleanup
+
+At the conclusion of this skill run, merge any PR created from this skill run into the `main` branch of the repository, then delete any stale branches and worktrees if applicable.
