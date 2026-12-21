@@ -97,3 +97,36 @@ The Integration gate in `AGENTS.md` still reaches no network and runs from this
 repository alone, without requiring Node or Ruby with Psych on every Integration
 host (`skills-authoring-gate.yml` runs `scripts/validate-skills.sh` and the
 Python 3.9 chain check in CI).
+
+## Cutover rehearsal and pre-merge check
+
+Before landing #1068's history-preserving cutover pull request (and again after
+any Acceptance commit in #1085), prove the exact clean committed `HEAD` archive
+without editing `VERSION` or faking a Release tag, then run the read-only tip,
+ancestry, closing-reference, and rehearsal-binding check:
+
+```bash
+uv run --no-sync --project git-loopy/python --all-extras \
+  python -m git_loopy.cutover_rehearsal prove \
+  --repository-root . \
+  --archive-output "$PROOF_DIR/candidate.tar" \
+  --workspace "$PROOF_DIR/workspace" \
+  --evidence-output "$PROOF_DIR/rehearsal-evidence.json"
+
+uv run --no-sync --project git-loopy/python --all-extras \
+  python -m git_loopy.cutover_rehearsal check \
+  --repository-root . \
+  --expected-head "$(git rev-parse HEAD)" \
+  --expected-tree "$(git rev-parse 'HEAD^{tree}')" \
+  --rehearsal-evidence "$PROOF_DIR/rehearsal-evidence.json"
+```
+
+The rehearsal evidence (`git-loopy.cutover-rehearsal/1`) is explicitly
+`publishable: false` and cannot stand in for a Promotion's Release Installation
+or smoke evidence. Keep the single pull request on a history-preserving merge
+(`gh pr merge --merge`, never `--squash` or `--rebase`) so the imported
+`bradcstevens/git-loopy-skills` commits stay reachable ancestors on `main`.
+If either published `main` tip moves before merge, `check` fails closed: merge
+the moved tip with two-parent ancestry, update `docs/skills/import-provenance.json`,
+and repeat the proofs on the new `HEAD`.
+
