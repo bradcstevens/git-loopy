@@ -1,11 +1,11 @@
 ---
 name: chief-of-staff
 description: Run the /chief-of-staff skill.
-model: gpt-6.2-sol
+model: gemini-4-carbon
 reasoning-effort: medium
 disable-model-invocation: true
 metadata:
-  scorecard-context: "1050K"
+  scorecard-context: "936K"
   scorecard-context-tier: "long_context"
 ---
 
@@ -15,7 +15,7 @@ Read and follow [SKILL.md](../../skills/chief-of-staff/SKILL.md). Outside this r
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent chief-of-staff --model gpt-6.2-sol --reasoning-effort medium --context long_context -i 'Invoke the /chief-of-staff skill.'
+copilot --agent chief-of-staff --model gemini-4-carbon --reasoning-effort medium --context long_context -i 'Invoke the /chief-of-staff skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

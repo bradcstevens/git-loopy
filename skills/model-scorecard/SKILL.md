@@ -1,9 +1,9 @@
 ---
 name: model-scorecard
 description: Compare verified model evidence by role; preview skill sizing or refresh the scorecard, effective picks and matching agents without changing runtime settings.
-model: claude-sonnet-5.5
-effort: medium
-context: 200K
+model: gpt-6.2-sol
+effort: low
+context: 272K
 disable-model-invocation: true
 ---
 

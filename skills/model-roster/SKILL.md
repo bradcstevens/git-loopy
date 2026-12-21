@@ -1,9 +1,9 @@
 ---
 name: model-roster
 description: Repair git-loopy's SDK-pinned roster and mirrors by default, change only explicitly requested values in one Config scope, or audit without writes.
-model: claude-sonnet-5.5
-effort: medium
-context: 200K
+model: gpt-6.2-sol
+effort: low
+context: 272K
 disable-model-invocation: true
 ---
 

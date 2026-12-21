@@ -1,9 +1,9 @@
 ---
 name: teach
 description: Teach the user a new skill or concept, within this workspace.
-model: gpt-6.2-sol
-effort: low
-context: 272K
+model: claude-opus-5.5
+effort: medium
+context: 200K
 disable-model-invocation: true
 argument-hint: "What would you like to learn about?"
 ---

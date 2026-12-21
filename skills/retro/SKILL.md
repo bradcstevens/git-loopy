@@ -1,9 +1,9 @@
 ---
 name: retro
 description: "Conduct a retrospective on a coding session."
-model: gpt-6.2-sol
+model: gemini-4-carbon
 effort: medium
-context: 272K
+context: 936K
 disable-model-invocation: true
 ---
 

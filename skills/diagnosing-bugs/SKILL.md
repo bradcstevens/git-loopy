@@ -1,7 +1,7 @@
 ---
 name: diagnosing-bugs
 description: Diagnosis loop for hard bugs and performance regressions. Use when the user says "diagnose"/"debug this", or reports something broken/throwing/failing/slow.
-model: gpt-6.2-sol
+model: gpt-6.3-astra
 effort: medium
 context: 272K
 ---

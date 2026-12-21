@@ -1,9 +1,9 @@
 ---
 name: preset
 description: "Intelligently deploys Azure OpenAI models to optimal regions by analyzing capacity across all available regions. Automatically checks current region first and shows alternatives if needed. USE FOR: quick deployment, optimal region, best region, automatic region selection, fast setup, multi-region capacity check, high availability deployment, deploy to best location. DO NOT USE FOR: custom SKU selection (use customize), specific version selection (use customize), custom capacity configuration (use customize), PTU deployments (use customize)."
-model: claude-sonnet-5.5
-effort: medium
-context: 200K
+model: gpt-6.2-sol
+effort: low
+context: 272K
 license: MIT
 metadata:
   author: Microsoft

@@ -1,9 +1,9 @@
 ---
 name: github-repo-setup
 description: Scaffold a project and publish its initial GitHub repository.
-model: claude-sonnet-5.5
-effort: medium
-context: 200K
+model: gpt-6.2-sol
+effort: low
+context: 272K
 disable-model-invocation: true
 ---
 

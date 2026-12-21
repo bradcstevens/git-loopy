@@ -1,9 +1,9 @@
 ---
 name: to-questionnaire
 description: Turn a decision you can't fully answer into a questionnaire for someone else to fill in.
-model: gpt-6.2-sol
+model: gemini-4-carbon
 effort: medium
-context: 272K
+context: 936K
 disable-model-invocation: true
 ---
 

@@ -1,11 +1,11 @@
 ---
 name: triage
 description: Run the /triage skill.
-model: gpt-6.2-sol
+model: gemini-4-carbon
 reasoning-effort: medium
 disable-model-invocation: true
 metadata:
-  scorecard-context: "1050K"
+  scorecard-context: "936K"
   scorecard-context-tier: "long_context"
 ---
 
@@ -15,7 +15,7 @@ Read and follow [SKILL.md](../../skills/triage/SKILL.md). Outside this repositor
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent triage --model gpt-6.2-sol --reasoning-effort medium --context long_context -i 'Invoke the /triage skill.'
+copilot --agent triage --model gemini-4-carbon --reasoning-effort medium --context long_context -i 'Invoke the /triage skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.

@@ -1,9 +1,9 @@
 ---
 name: show-me
 description: Help the user understand the current topic visually with concise diagrams, code-shape sketches, and focused HTML artifacts.
-model: gpt-6.2-sol
-effort: low
-context: 272K
+model: claude-opus-5.5
+effort: medium
+context: 200K
 ---
 
 Help the user understand the current topic of conversation visually. Skip the preamble and keep prose brief. Pick the smallest view that makes the key point clear.

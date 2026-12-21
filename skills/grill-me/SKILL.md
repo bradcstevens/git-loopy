@@ -1,9 +1,9 @@
 ---
 name: grill-me
 description: A relentless interview to sharpen a plan or design.
-model: gpt-6.2-sol
+model: gemini-4-carbon
 effort: medium
-context: 272K
+context: 936K
 disable-model-invocation: true
 ---
 

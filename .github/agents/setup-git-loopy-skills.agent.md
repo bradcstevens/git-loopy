@@ -1,11 +1,11 @@
 ---
 name: setup-git-loopy-skills
 description: Run the /setup-git-loopy-skills skill.
-model: claude-sonnet-5.5
-reasoning-effort: medium
+model: gpt-6.2-sol
+reasoning-effort: low
 disable-model-invocation: true
 metadata:
-  scorecard-context: "200K"
+  scorecard-context: "272K"
   scorecard-context-tier: "default"
 ---
 
@@ -15,7 +15,7 @@ Read and follow [SKILL.md](../../skills/setup-git-loopy-skills/SKILL.md). Outsid
 For the recorded context, launch from the repository root with:
 
 ```bash
-copilot --agent setup-git-loopy-skills --model claude-sonnet-5.5 --reasoning-effort medium --context default -i 'Invoke the /setup-git-loopy-skills skill.'
+copilot --agent setup-git-loopy-skills --model gpt-6.2-sol --reasoning-effort low --context default -i 'Invoke the /setup-git-loopy-skills skill.'
 ```
 
 Context metadata is advisory; selecting this agent alone does not set the context tier.
