@@ -18,8 +18,12 @@ Most Skill-policy confusion is one of these seven being read as another. They ar
 defined in [`GLOSSARY.md`](../GLOSSARY.md); what follows is what each one means
 when you are holding a terminal.
 
-**Skill catalog** — everything git-loopy can *see*. Discovery asks the same
-Copilot CLI runtime the Run will use, under the same `COPILOT_HOME`, and adds
+**Skill catalog** — everything git-loopy can *see*. The **Skills project** is
+the collection of Skills, Agent profiles and supporting material git-loopy
+maintains. Your catalog can also include personal and plugin Skills.
+
+Discovery asks the same Copilot CLI runtime the Run will use, under the same
+`COPILOT_HOME`, and adds
 git-loopy's **installed catalog**: the pinned external Skill catalog it keeps in
 its own config home (`$XDG_CONFIG_HOME/git-loopy/skills/`, else
 `~/.config/git-loopy/skills/`), installed at setup and refreshed at the start of

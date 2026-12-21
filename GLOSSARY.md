@@ -200,6 +200,12 @@ multiple sources provide that name, git-loopy's **installed catalog** wins and t
 external agent client's source precedence resolves the remaining candidates.
 _Avoid_: custom instruction, tool.
 
+**Skills project**:
+The Skills, **Agent profiles** and supporting material maintained together for
+git-loopy. A user can install its Skills without a **Runner**, and an operator's
+**Skill catalog** can also include Skills from other sources.
+_Avoid_: Skill catalog, installed catalog.
+
 **Skill baseline**:
 The exact initial enabled/disabled selection across the **Skill catalog**, copied from
 an operator's external agent client when establishing the first configured
@@ -209,12 +215,9 @@ explicitly requests another external-client sync.
 _Avoid_: live mirror, source of truth.
 
 **Installed catalog**:
-The Skills git-loopy itself provides: a checkout of the external Skill catalog at the
-immutable revision this release pins, written into git-loopy's own config home rather
-than into any repository or agent-client directory. Setup installs it and every **Run**
-refreshes it against the pin, so it is current without being mutable. It is the only
-Skill source git-loopy reads directly; the consuming repository's own agent-skill
-directory is not one.
+The set of Skills git-loopy installs and verifies as a unit at the revision its
+**Runner** requires. It is the only Skill source git-loopy reads directly for a
+**Run**; neither a working copy nor a standalone installation can override it.
 _Avoid_: packaged fallback, vendored skills, bundled catalog.
 
 **Skill catalog**:
@@ -2334,6 +2337,23 @@ declares the **Contract support** it has proved. Work delivered before it leaves
 and the path's issues stay out of every **Run** until it merges.
 _Avoid_: resumption (the whole effort that ends in Path activation), reactivation, and bare
 "activation" where an issue's activation at **Pickup** could be meant.
+
+### Skills project (accepted design)
+
+These terms describe the design in
+[ADR-0109](docs/adr/0109-git-loopy-owns-the-skills-project.md).
+
+**Standalone installation**:
+A single public **Skill** installed for an agent client, usable in every
+supported mode without a **Runner** or any other installed Skill. The Skill
+may still require tools, permissions or project configuration.
+_Avoid_: full catalog install, dependency-free Skill.
+
+**Catalog snapshot**:
+The immutable set of public Skills, **Agent profiles** and license notices
+that belongs to one build of the Python **Runner**. It determines what to
+install, not which Skills a **Run** may use.
+_Avoid_: installed catalog, Skill catalog, Skill policy.
 
 ## Relationships
 
