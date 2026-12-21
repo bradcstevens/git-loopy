@@ -205,7 +205,7 @@ interactive CLI. Roster repair records the SDK, CLI and fallback digest in
 
 ### Inventory-first model refresh
 
-The current pin is
+The inventory-first pin was
 [`e1d7cc27c84625d344d613ec425aa1fbecdd7e62`](https://github.com/bradcstevens/git-loopy-skills/commit/e1d7cc27c84625d344d613ec425aa1fbecdd7e62).
 `/model-routing refresh` starts with authenticated Copilot inventories and
 matches public results locally. It checks pinned role access separately from
@@ -217,6 +217,21 @@ The clean published revision passed the [candidate proof](#judging-a-candidate-b
 before the pin moved. It carries 45 top-level Skills, including the new
 interactive `/sync-branch`. The seven profiles and setup label vocabulary
 are unchanged. No new Skill is enabled automatically.
+
+### Run-wide model selection
+
+The current pin is
+[`a6a260d4e5f0f5d986301e496971844d3dcc6851`](https://github.com/bradcstevens/git-loopy-skills/commit/a6a260d4e5f0f5d986301e496971844d3dcc6851).
+`/model-scorecard` recommends the SDK-supported model and effort with the
+highest measured Artificial Analysis Intelligence Index for each context
+tier. `/model-routing` and `/model-routing refresh` apply the shared tier's
+winner to the top-level `model` and `reasoning_effort` in global Config and
+the source checkout's `git-loopy/config.toml`. This pair can use `max`
+independently of the seven Task routes. Replaying a v1 decision preserves it.
+
+The clean published revision passed the [candidate proof](#judging-a-candidate-before-the-pin-moves)
+before the pin moved. All 45 top-level Skills, seven profiles and setup
+labels remain available. Moving the pin alone changes no model settings.
 
 ---
 
@@ -234,7 +249,7 @@ It fetches the pinned commit SHA itself â€” not a ref that points at it today â€
 unless it proves out. On success:
 
 ```
-acquired bradcstevens/git-loopy-skills @ e1d7cc27c84625d344d613ec425aa1fbecdd7e62 into .git-loopy/skill-source
+acquired bradcstevens/git-loopy-skills @ a6a260d4e5f0f5d986301e496971844d3dcc6851 into .git-loopy/skill-source
 45 Skills, licence MIT (LICENSE), provenance README.md
 ```
 
@@ -366,8 +381,8 @@ names this pin rather than repeating a revision that could drift away from it.
 
 ### Upgrading existing policies
 
-See the [model inventory](#sdk-runtime-and-model-inventory) for the
-current pin and the renamed Skills. The seven Agent profiles and
+See [run-wide model selection](#run-wide-model-selection) for the current
+pin and the [model inventory](#sdk-runtime-and-model-inventory) for the renamed Skills. The seven Agent profiles and
 their Required and Permitted Skills are unchanged.
 
 Remove `required-skills` from custom Run instructions. Required Skills now come
@@ -405,7 +420,7 @@ and custom prompts. Retiring the release skills does not change
 
 Replace `sync-model-roster` with `model-roster` and `set-task-models` with
 `model-routing` in saved policies and custom prompts. For older `model-fit`
-workflows, review the [scope and cost differences](https://github.com/bradcstevens/git-loopy-skills/blob/e1d7cc27c84625d344d613ec425aa1fbecdd7e62/skills/model-routing/references/modes.md#migration)
+workflows, review the [scope and cost differences](https://github.com/bradcstevens/git-loopy-skills/blob/a6a260d4e5f0f5d986301e496971844d3dcc6851/skills/model-routing/references/modes.md#migration)
 before selecting a replacement.
 
 Remove `batch-grill-me` and `resolving-merge-conflicts` from saved policies and

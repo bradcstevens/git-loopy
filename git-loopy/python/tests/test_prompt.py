@@ -225,7 +225,7 @@ def test_domain_guidance_reads_only_the_glossary_entry_points() -> None:
 #: The external Skill catalog revision the name set below was read at. Asserted
 #: against ``git_loopy/skill_source.json`` so that moving the pin has to walk
 #: *through* this list rather than around it.
-_PINNED_CATALOG_REVISION = "e1d7cc27c84625d344d613ec425aa1fbecdd7e62"
+_PINNED_CATALOG_REVISION = "a6a260d4e5f0f5d986301e496971844d3dcc6851"
 
 #: Every canonical Skill name in the **installed catalog** at that revision.
 #:
