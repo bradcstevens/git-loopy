@@ -62,6 +62,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tomllib
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -2190,9 +2191,124 @@ class NestedAndToolBackedSkillsSuite(unittest.TestCase):
             capture_output=True,
             text=True,
         )
-        self.assertEqual(apply_write.returncode, 0, apply_write.stdout + apply_write.stderr)
-        self.assertIn("applied", apply_write.stdout)
+        assert apply_write.returncode == 0, apply_write.stdout + apply_write.stderr
+        assert "applied" in apply_write.stdout
         self._record_mode("model-routing", "apply", "runtime-only")
+
+        # 4b) `routing_version == 2` (`research-only` + `apply --write`): proves measured
+        # run-wide default (`max` allowed independently of the 7 task routes) updates
+        # top-level `model` and `reasoning_effort` in both Config scopes and verifies unlabeled session requests!
+        v2_hashes = {
+            str(p.relative_to(real_src)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for base in (real_src / "git-loopy/python/git_loopy", real_src / "docs/adr", real_src / "profiles")
+            for p in base.rglob("*")
+            if p.is_file()
+        }
+        v2_hashes["git-loopy/config.toml"] = hashlib.sha256(
+            (real_src / "git-loopy/config.toml").read_bytes()
+        ).hexdigest()
+        v2_manifest = json.loads(json.dumps(base_manifest))
+        v2_manifest["routing_version"] = 2
+        v2_manifest["runtime"]["source_files"] = v2_hashes
+        v2_manifest["runtime"]["static_recipe"]["source_files"] = {
+            p: d for p, d in v2_hashes.items() if p.endswith("/config.py") or p.startswith("docs/adr/")
+        }
+        for k in v2_manifest["current"]:
+            v2_manifest["current"][k]["effort"] = "high"
+        recipe_toml = tomllib.loads((real_src / "git-loopy/config.toml").read_text(encoding="utf-8"))
+        global_toml_data = tomllib.loads(global_toml.read_text(encoding="utf-8"))
+        v2_manifest["current"]["run_default"] = {
+            "observed_at": now_iso,
+            "source": "Effective settings",
+            "global": {
+                "model": global_toml_data["model"],
+                "effort": global_toml_data["reasoning_effort"],
+                "context": global_toml_data["context_tier"],
+            },
+            "project": {
+                "model": global_toml_data["model"],
+                "effort": global_toml_data["reasoning_effort"],
+                "context": global_toml_data["context_tier"],
+            },
+            "recipe": {
+                "model": recipe_toml["model"],
+                "effort": recipe_toml["reasoning_effort"],
+                "context": recipe_toml["context_tier"],
+            },
+        }
+        v2_manifest["evidence"]["opus-ii-max"] = {
+            "model": "claude-opus-5.5",
+            "source": "aa",
+            "kind": "evaluation",
+            "lineage": "exp-opus-ii",
+            "finding": "Highest measured Intelligence Index at max effort.",
+            "public_summary": "Artificial Analysis Intelligence Index at max effort: 58.5.",
+            "measurement": {
+                **meas_template,
+                "variant": "claude-opus-5.5 (max)",
+                "effort": "max",
+                "workload": "Artificial Analysis suite",
+                "metric": "Artificial Analysis Intelligence Index",
+                "value": 58.5,
+                "unit": "index",
+            },
+        }
+        v2_input = xdg_cfg / "v2-research-input.json"
+        v2_input.write_text(json.dumps(v2_manifest), encoding="utf-8")
+        v2_run = xdg_cfg / "run-v2-default"
+        v2_res_proc = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(routing_dir / "scripts/research.py"),
+                "research-only",
+                "--input",
+                str(v2_input),
+                "--run-dir",
+                str(v2_run),
+                "--source",
+                str(real_src),
+                "--skills-repo",
+                str(skills_catalog),
+            ],
+            cwd=str(case),
+            env=routing_env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(v2_res_proc.returncode, 0, v2_res_proc.stdout + v2_res_proc.stderr)
+        v2_decision = json.loads((v2_run / "decision.json").read_text(encoding="utf-8"))
+        self.assertEqual(v2_decision["profiles"]["run_default"]["model"], "claude-opus-5.5")
+        self.assertEqual(v2_decision["profiles"]["run_default"]["effort"], "max")
+
+        v2_apply_proc = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(routing_dir / "scripts/apply.py"),
+                str(v2_run),
+                "--scope",
+                "runtime-only",
+                "--source",
+                str(real_src),
+                "--copilot-home",
+                str(cop_home),
+                "--config-home",
+                str(xdg_cfg),
+                "--runtime-python",
+                str(runtime_py_shim),
+                "--write",
+            ],
+            cwd=str(case),
+            env=routing_env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(v2_apply_proc.returncode, 0, v2_apply_proc.stdout + v2_apply_proc.stderr)
+        for cfg_file in (global_toml, real_src / "git-loopy/config.toml"):
+            updated_cfg = tomllib.loads(cfg_file.read_text(encoding="utf-8"))
+            self.assertEqual(updated_cfg["model"], "claude-opus-5.5")
+            self.assertEqual(updated_cfg["reasoning_effort"], "max")
 
         # 5) `default-route` (ordinary composed `route.py` full scope preview)
         # Recompute hashes after `apply --write` updated `real_src`, and map `plan` skill in `skills_catalog`
@@ -2271,6 +2387,8 @@ class NestedAndToolBackedSkillsSuite(unittest.TestCase):
             for k in decisions_test_mod.guard.TASK_TYPES
         }
         refresh_runtime_py = case / "refresh-runtime-py"
+        default_choice = {"model": "beta-2", "effort": "high", "context": "default"}
+        refresh_defaults = {scope: default_choice for scope in ("global", "project", "recipe")}
         refresh_runtime_py.write_text(
             f"#!{sys.executable}\n"
             "import json, sys\n"
@@ -2279,7 +2397,8 @@ class NestedAndToolBackedSkillsSuite(unittest.TestCase):
             "    label = 'installed' if '--installed' in args else 'source'\n"
             f"    print(json.dumps({{'reader': label, 'revision': 'a'*40, 'origin': 'matching-install', 'installation': {{'skills': 'matching', 'profiles': 'matching'}}, 'roles': {prof_roles!r}}}))\n"
             "    raise SystemExit(0)\n"
-            f"print(json.dumps({{'sessions': {sessions_map!r}}}))\n",
+            "defaults_out = {k: v for k, v in " + repr(refresh_defaults) + ".items() if ('--installed' not in args or k != 'recipe')}\n"
+            f"print(json.dumps({{'sessions': {sessions_map!r}, 'defaults': defaults_out}}))\n",
             encoding="utf-8",
         )
         refresh_runtime_py.chmod(0o755)

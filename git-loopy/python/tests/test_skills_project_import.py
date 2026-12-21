@@ -165,7 +165,14 @@ def provenance(repo_root: Path) -> dict:
 
 
 def _has_full_import_history(repo_root: Path, provenance: dict) -> bool:
-    for rev in (provenance["destination_base_commit"], provenance["source_commit"]):
+    revisions = [
+        provenance["destination_base_commit"],
+        provenance["source_commit"],
+    ]
+    for optional_key in ("current_destination_commit", "current_source_commit"):
+        if optional_key in provenance:
+            revisions.append(provenance[optional_key])
+    for rev in revisions:
         probe = subprocess.run(
             ["git", "-C", str(repo_root), "cat-file", "-e", f"{rev}^{{commit}}"],
             capture_output=True,
@@ -187,21 +194,54 @@ def test_provenance_records_published_source_tip_and_ancestry(
     if not _has_full_import_history(repo_root, provenance):  # pragma: no cover - shallow CI clone
         pytest.skip("shallow clone without import parent commits")
 
-    head, parents = verify_history_preserving_import(
+    # 1. Preserve proof of the initial two-parent import merge.
+    head, initial_parents = verify_history_preserving_import(
         repo_root,
         destination_base=provenance["destination_base_commit"],
         source_commit=provenance["source_commit"],
     )
-    assert len(parents) == 2
+    assert len(initial_parents) == 2
 
-    source_commits = [
+    initial_source_commits = [
         sha
         for sha in _git(repo_root, "rev-list", provenance["source_commit"]).splitlines()
         if sha
     ]
-    assert len(source_commits) == provenance["source_commit_count"]
+    assert len(initial_source_commits) == provenance["source_commit_count"]
     head_commits = set(_git(repo_root, "rev-list", head).splitlines())
-    assert set(source_commits) <= head_commits
+    assert set(initial_source_commits) <= head_commits
+
+    # 2. Prove the current reconciled destination and source tips are also merged with full history.
+    current_dest = provenance["current_destination_commit"]
+    current_src = provenance["current_source_commit"]
+    _, current_parents = verify_history_preserving_import(
+        repo_root,
+        destination_base=current_dest,
+        source_commit=current_src,
+    )
+    assert len(current_parents) == 2
+
+    current_source_commits = [
+        sha
+        for sha in _git(repo_root, "rev-list", current_src).splitlines()
+        if sha
+    ]
+    assert len(current_source_commits) == provenance["current_source_commit_count"]
+    assert set(current_source_commits) <= head_commits
+
+    for rec in provenance.get("reconciliation_merges", []):
+        for merge_key, parents_key in (
+            ("destination_merge_commit", "destination_parents"),
+            ("source_merge_commit", "source_parents"),
+        ):
+            merge_sha = rec[merge_key]
+            assert merge_sha in head_commits
+            recorded_parents = _git(
+                repo_root, "show", "-s", "--format=%P", merge_sha
+            ).strip().split()
+            assert recorded_parents == rec[parents_key]
+        for delta_sha in rec["source_delta_commits"]:
+            assert delta_sha in head_commits
 
 
 def test_import_accounts_for_every_published_file_and_both_mit_notices(
@@ -279,6 +319,29 @@ def test_import_accounts_for_every_published_file_and_both_mit_notices(
             f"{src_path} -> {import_dst_path} did not match published source at import merge {import_commit}"
         )
 
+    # Also verify every file in the current published source tree is accounted for
+    # at its combined destination path, including newly added files in the source delta.
+    current_src = provenance["current_source_commit"]
+    current_src_paths = [
+        path
+        for path in _git(repo_root, "ls-tree", "-r", "--name-only", current_src).splitlines()
+        if path
+    ]
+    assert len(current_src_paths) == provenance["current_source_tree_file_count"]
+    for src_path in current_src_paths:
+        dst_path = _resolve_source_path_in_candidate(src_path, provenance)
+        if dst_path is None:
+            continue
+        assert dst_path in tracked, f"current source {src_path} expected at tracked {dst_path}"
+    for new_helper in (
+        "skills/model-scorecard/scripts/run_default.py",
+        "skills/model-routing/scripts/run_default.py",
+    ):
+        assert new_helper in tracked
+        assert (repo_root / new_helper).read_bytes() == _git_bytes(
+            repo_root, "show", f"{current_src}:{new_helper}"
+        )
+
 
 def test_collisions_preserve_destination_and_keep_imported_automation_inactive(
     repo_root: Path, provenance: dict
@@ -349,7 +412,12 @@ def test_source_remains_untouched_and_historical_closing_references_are_recorded
         return
 
     src_commit = provenance["source_commit"]
-    raw_log = _git(repo_root, "log", "--format=%H%x00%B%x1e", src_commit)
+    initial_raw_log = _git(repo_root, "log", "--format=%H%x00%B%x1e", src_commit)
+    initial_commits = [entry for entry in initial_raw_log.split("\x1e") if entry.strip()]
+    assert len(initial_commits) == audit["initial_source_commits_scanned"]
+
+    current_src = provenance["current_source_commit"]
+    raw_log = _git(repo_root, "log", "--format=%H%x00%B%x1e", current_src)
     commits = [entry for entry in raw_log.split("\x1e") if entry.strip()]
     assert len(commits) == audit["source_commits_scanned"]
 
@@ -372,10 +440,18 @@ def test_source_remains_untouched_and_historical_closing_references_are_recorded
         "--ancestry-path",
         f"{src_commit}..HEAD",
     ).splitlines()[-1]
-    import_message = _git(repo_root, "log", "-1", "--format=%B", import_commit)
-    assert _CLOSING_KEYWORD.search(import_message) is None, (
-        "the import merge commit itself must carry no closing instruction"
-    )
+    for merge_commit in (
+        import_commit,
+        *(
+            rec[key]
+            for rec in provenance.get("reconciliation_merges", [])
+            for key in ("destination_merge_commit", "source_merge_commit")
+        ),
+    ):
+        merge_message = _git(repo_root, "log", "-1", "--format=%B", merge_commit)
+        assert _CLOSING_KEYWORD.search(merge_message) is None, (
+            f"merge commit {merge_commit} must carry no closing instruction"
+        )
 
 
 def _init_disposable_repo(path: Path, files: dict[str, str], message: str) -> str:
@@ -471,3 +547,33 @@ def test_ancestry_check_accepts_two_parent_merge_and_rejects_snapshot_or_squash_
     )
     assert parents == (merge_base, source_sha)
     assert head != merge_base
+
+    # 4. Subsequent published main movements on both sides fail until merged with two-parent ancestry.
+    moved_source = _init_disposable_repo(
+        source,
+        {"skills/tdd/SKILL.md": "---\nname: tdd\ndescription: Updated skill.\n---\n"},
+        "advance published source",
+    )
+    with pytest.raises(AssertionError, match="source commit .* is not an ancestor"):
+        verify_history_preserving_import(
+            merge_dest,
+            destination_base=merge_base,
+            source_commit=moved_source,
+        )
+
+    _git(merge_dest, "fetch", "--no-tags", str(source), "refs/heads/main")
+    _git(
+        merge_dest,
+        "merge",
+        "--no-ff",
+        "-m",
+        "chore: reconcile moved source tip (#1069)",
+        "FETCH_HEAD",
+    )
+    reconciled_head, reconciled_parents = verify_history_preserving_import(
+        merge_dest,
+        destination_base=merge_base,
+        source_commit=moved_source,
+    )
+    assert reconciled_parents == (head, moved_source)
+    assert reconciled_head != head
