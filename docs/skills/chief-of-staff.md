@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=chief-of-staff
+npx skills add bradcstevens/git-loopy --skill=chief-of-staff
 ```
 
 ```bash
 npx skills update chief-of-staff
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/chief-of-staff)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/chief-of-staff)
 
 ## What it does
 
@@ -44,4 +44,4 @@ After friction, it asks what would have made the task easier and offers changes 
 
 `chief-of-staff` carries a goal through a long session and retains findings in its wiki. [handoff](./handoff.md) prepares a portable file for another conversation; [ghcp-handoff](./ghcp-handoff.md) owns an explicitly requested detached Copilot launch. This skill keeps its agents inside the coordinating session.
 
-[codebase-design](./codebase-design.md) provides vocabulary for improving interfaces and boundaries. [code-review](./code-review.md) checks the resulting work and applies the review standards that help build the pit of success. When you are unsure which skill fits the current gate, [/ask](../skills/ask/SKILL.md) can help.
+[codebase-design](./codebase-design.md) provides vocabulary for improving interfaces and boundaries. [code-review](./code-review.md) checks the resulting work and applies the review standards that help build the pit of success. When you are unsure which skill fits the current gate, [/ask](../../skills/ask/SKILL.md) can help.

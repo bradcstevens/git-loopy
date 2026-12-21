@@ -12,12 +12,12 @@ Inspect the current counterparts of:
 - `cli.py`: Config/project/environment/flag precedence, Static versus Dynamic
   policy, effective fallbacks and run-wide context resolution.
 - `session.py`: model, effort and tier forwarded to session creation/resume.
-- `agent_profiles.py`, [pinned role evidence](#pinned-role-evidence) and
+- `agent_profiles.py`, [verified role evidence](#verified-role-evidence) and
   repository instructions: actual tool access and review safety.
 - ADRs 0027, 0028, 0035, 0037, 0048 **and their amendments/successors**.
   Follow current implementation, not an accepted-design promise alone.
 
-## Pinned role evidence
+## Verified role evidence
 
 Check **role access**, not whether `git-loopy plan` or a Run can launch.
 Before recording fresh constraints, use the bundled `scripts/profile_evidence.py`.
@@ -32,23 +32,29 @@ and run both. Keep the results private.
   --skills-repo "<skills-catalog>" --config-home "<xdg-config-home>"
 ```
 
-Each reader checks profiles and skills **together** at its own pin. It uses
-the matching installation or reads that exact commit locally from the catalog
-or git-loopy's cached checkout. It never substitutes the catalog's current HEAD.
-Require exit 0 and all seven roles. Different revisions are fine if `access`,
+Each reader checks profiles and skills **together** at its own snapshot (or legacy
+pin when inspecting a pre-cutover checkout). `--source` stages and validates a
+Catalog snapshot from `<git-loopy-source>`'s `skills/`, `profiles/`, `LICENSE`,
+and `VERSION`; `--installed` verifies the installed Runner's packaged snapshot
+and matching installation. Neither substitutes an unverified working tree or
+external branch tip.
+Require exit 0 and all seven roles. Different snapshot identities are fine if `access`,
 `required` and `permitted` agree for each role. Stop on conflicting contracts,
-an invalid pinned pair or unavailable evidence.
+an invalid snapshot/profile pair or unavailable evidence.
 
 Report `installation` drift separately. Maintainer links under
 `<xdg-config-home>/git-loopy/skills/` can make the launch reader reject a
-profile such as `planning` even when its pinned `to-tickets` is valid.
+profile such as `planning` even when its snapshot `to-tickets` is valid.
 Do not run the launch check against those links, replace them, refresh the
-install or run `doctor --apply`. Pinned access does not establish launch
+install or run `doctor --apply`. Role access evidence does not establish launch
 readiness or replace model, Config and session checks.
 
-Record the revisions and profile hashes with the constraints in `source`
-or `runtime.notes`. In routing's `runtime.source_files`, hash the source's
-`git-loopy/python/git_loopy/skill_source.json` alongside the actual readers.
+Record the snapshot identities (or legacy revisions) and profile hashes with the
+constraints in `source` or `runtime.notes`. In routing's `runtime.source_files`,
+hash the source's `profiles/*.md` alongside the actual readers (`config.py`,
+`cli.py`, `session.py`, `agent_profiles.py`, `catalog_snapshot.py`, and
+`skill_install.py`; hash legacy `git-loopy/python/git_loopy/skill_source.json`
+only when inspecting a pre-cutover checkout that still carries it).
 Keep paths outside that checkout out of `source_files`.
 
 ## Reader discovery

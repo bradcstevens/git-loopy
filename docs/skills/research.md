@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=research
+npx skills add bradcstevens/git-loopy --skill=research
 ```
 
 ```bash
 npx skills update research
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/research)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/research)
 
 ## What it does
 
@@ -42,7 +42,7 @@ does not spawn another researcher for the same question.
 The repo decides where the file goes, not the skill. It follows whatever convention already exists for notes. If there is none, it picks a sensible place and tells you where. It writes one file per run.
 
 For Microsoft technologies such as Azure or Copilot Studio, call the Skill tool with
-"microsoft-docs". That [Microsoft documentation lookup](../skills/microsoft-docs/SKILL.md) runs inside
+"microsoft-docs". That [Microsoft documentation lookup](../../skills/microsoft-docs/SKILL.md) runs inside
 the research, and its primary-source citations belong in the same findings file.
 
 ## Owning the transition, or not

@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=diagnosing-bugs
+npx skills add bradcstevens/git-loopy --skill=diagnosing-bugs
 ```
 
 ```bash
 npx skills update diagnosing-bugs
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/diagnosing-bugs)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/diagnosing-bugs)
 
 ## What it does
 

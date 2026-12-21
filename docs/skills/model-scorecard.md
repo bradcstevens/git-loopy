@@ -1,19 +1,19 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=model-scorecard
+npx skills add bradcstevens/git-loopy --skill=model-scorecard
 ```
 
 ```text
 /model-scorecard
 ```
 
-[Skill source](../skills/model-scorecard/SKILL.md)
+[Skill source](../../skills/model-scorecard/SKILL.md)
 
 ## What it does
 
 `model-scorecard` rebuilds the generated
-[scorecard](../skills/model-scorecard/references/scorecard.md) from authenticated
+[scorecard](../../skills/model-scorecard/references/scorecard.md) from authenticated
 Copilot model listings, public measurements and local run logs. It recommends
 a selectable model ID, reasoning effort, context size and, where measured,
 a 1-100 role-fit score for each installed Copilot built-in subagent and seven
@@ -21,7 +21,7 @@ git-loopy task types. Common SDLC tasks and every skill in this repository map
 onto those roles. Each skill uses its role's eligible candidates, intersected
 with installed-CLI support, with context fitted to the skill's own runs.
 
-The [run-wide default](../skills/model-scorecard/references/roles.md#run-wide-default)
+The [run-wide default](../../skills/model-scorecard/references/roles.md#run-wide-default)
 is a separate recommendation for each context tier. `comparison.json` records
 these pairs in `run_defaults`. Only [model-routing](./model-routing.md)
 applies the winner for the shared tier to git-loopy Config.
@@ -57,7 +57,7 @@ source checkout, rather than assuming a sibling or machine-specific default. Tha
 checkout's `git-loopy/python/.venv` supplies the Copilot SDK; its Run logs and
 configuration feed the comparison.
 
-The [build script](../skills/model-scorecard/scripts/build.sh) preflights both
+The [build script](../../skills/model-scorecard/scripts/build.sh) preflights both
 checkouts, the shared writer, target profiles and concrete main-session model
 before expensive work. Fresh capture also needs the prepared SDK environment and
 an explicit new external `--output-dir`; it never installs dependencies or changes
@@ -74,14 +74,14 @@ The build tries Hugging Face's Artificial Analysis embed, then the direct page
 if needed. It adds checked SWE-bench Verified results and GitHub's model task
 guide. `comparison.json` groups public observations and coverage gaps by
 selectable ID, retaining separate harness capabilities. No account data is
-sent to leaderboard sites. [Browser spot checks](../skills/model-scorecard/references/browser-verification.md)
+sent to leaderboard sites. [Browser spot checks](../../skills/model-scorecard/references/browser-verification.md)
 are optional and compare only displayed measurements.
 The final stage preflights and applies those picks through
-[`sync_skill_headers.py`](../skills/model-scorecard/scripts/sync_skill_headers.py), updating
+[`sync_skill_headers.py`](../../skills/model-scorecard/scripts/sync_skill_headers.py), updating
 every non-ignored `skills/**/SKILL.md` and creating or updating
-`.github/agents/<skill>.agent.md` in the git-loopy-skills checkout. The same writer
+`agents/<skill>.agent.md` in the combined `git-loopy` checkout. The same writer
 saves the non-sensitive effective
-[`skill-headers.json`](../skills/model-scorecard/references/skill-headers.json),
+[`skill-headers.json`](../../skills/model-scorecard/references/skill-headers.json),
 which also records authorized `model-routing` projections. The build checks
 effective readback and a second no-change comparison before copying the
 scorecard into the target checkout. It defaults
@@ -111,7 +111,7 @@ advertised effort string `"none"`, and `default` or
 `long_context` for the tier. An empty list blocks that role. Derive these
 permissions from current runtime access and escalation rules, not from a public
 catalog or the presence of a model in a harness listing. Both fresh and recorded
-runs use the bundled [current-role guide](../skills/model-scorecard/references/roles.md):
+runs use the bundled [current-role guide](../../skills/model-scorecard/references/roles.md):
 inspect amended contracts and real readers, not historical review-access
 assumptions. Fresh capture copies this record unchanged; replay never refreshes
 its date.
@@ -119,12 +119,12 @@ its date.
 ```bash
 # Preview recorded inputs. Both required checkouts must exist.
 "<skill-dir>/scripts/build.sh" report-only \
-  --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
+  --git-loopy "<git-loopy>" --skills-repo "<git-loopy>" \
   --main-model "<concrete-main-model>" --run-dir "<private-recorded-run>"
 
 # Fresh public evidence, without a browser.
 "<skill-dir>/scripts/build.sh" report-only \
-  --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
+  --git-loopy "<git-loopy>" --skills-repo "<git-loopy>" \
   --main-model "<concrete-main-model>" \
   --output-dir "<private-output>" \
   --role-constraints "<current-role-constraints.json>"
@@ -135,7 +135,7 @@ outputs from recorded inputs. Direct `score.py` calls emit
 `proposed-skill-headers.json` beside their report by default; both outputs must
 be outside managed targets. Only the shared writer can replace effective picks.
 
-The [profiles](../skills/model-scorecard/profiles.json) are the tuning surface:
+The [profiles](../../skills/model-scorecard/profiles.json) are the tuning surface:
 they define Intelligence Index bands, relevant benchmarks, working-set
 estimates, role constraints, per-role `priorities` that determine score weights, and
 the `skills` map that assigns each skill the role whose work it is. The scorecard

@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=writing-for-agents
+npx skills add bradcstevens/git-loopy --skill=writing-for-agents
 ```
 
 ```bash
 npx skills update writing-for-agents
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/writing-for-agents)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/writing-for-agents)
 
 ## What it does
 
@@ -79,4 +79,4 @@ No. Finding the word that packs the most behaviour into the fewest [tokens](http
 
 ## Where it fits
 
-This is a reach-for-it-anytime standalone reference. It applies to the whole set, not to one skill. Every skill here was written with it, and it also covers the documents the other skills produce (a `GLOSSARY.md` and its ADRs, a spec, a ticket) once an agent has to read them. Its one direct caller is [retro](./retro.md), which loads it before proposing any steering file or skill. When you're unsure which skill or flow fits a task, [/ask](../skills/ask/SKILL.md) can help.
+This is a reach-for-it-anytime standalone reference. It applies to the whole set, not to one skill. Every skill here was written with it, and it also covers the documents the other skills produce (a `GLOSSARY.md` and its ADRs, a spec, a ticket) once an agent has to read them. Its one direct caller is [retro](./retro.md), which loads it before proposing any steering file or skill. When you're unsure which skill or flow fits a task, [/ask](../../skills/ask/SKILL.md) can help.

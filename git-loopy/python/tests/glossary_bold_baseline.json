@@ -1,6 +1,4 @@
 [
-  ["docs/agents/feedback-loops.md", "a paired skill change"],
-  ["docs/agents/feedback-loops.md", "the cross-repo skills proof"],
   ["GLOSSARY.md", "automation stop"],
   ["GLOSSARY.md", "iteration driver"],
   ["GLOSSARY.md", "routing credit"],
@@ -44,8 +42,6 @@
   ["docs/releases/v0.11.2.md", "subagent lifecycle telemetry"],
   ["docs/run-residence.md", "run completion"],
   ["docs/runners.md", "python orchestrator"],
-  ["docs/skill-catalog-source.md", "invalid skill layout"],
-  ["docs/skill-catalog-source.md", "skill references"],
   ["docs/skills-setup.md", "autonomous run"],
   ["docs/wrapper-contract.md", "checkpoint message"],
   ["docs/wrapper-contract.md", "dashboard insights"],

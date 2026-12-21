@@ -1,14 +1,14 @@
 Quickstart:
 
 ```sh
-npx skills add bradcstevens/git-loopy-skills --skill=model-roster
+npx skills add bradcstevens/git-loopy --skill=model-roster
 ```
 
 ```text
 /model-roster audit the git-loopy source checkout at <absolute-path>
 ```
 
-[Skill source](../skills/model-roster/SKILL.md)
+[Skill source](../../skills/model-roster/SKILL.md)
 
 No mode argument requests roster repair; `audit` stops at a comparison without
 writes. See [model skill selection, migration and costs](./model-skills.md).
@@ -69,7 +69,7 @@ This operation does not upgrade the SDK or alter its lockfile.
 When upgrading the SDK separately, run the roster repair with a new authenticated
 capture from the prepared SDK, even if it pins the same CLI. Include its
 verified outputs in the upgrade. For the capture and no-change comparison,
-see [prerequisites and operations](../skills/model-roster/references/operations.md).
+see [prerequisites and operations](../../skills/model-roster/references/operations.md).
 
 Config changes require explicit requested values, one scope and the repository
 whose effective configuration should be inspected:
@@ -115,7 +115,7 @@ or failed application. Failure diagnostics identify retained partial file state.
 
 ## Separate harnesses and built-ins
 
-The [bundled inventory contract](../skills/model-roster/references/inventory.md)
+The [bundled inventory contract](../../skills/model-roster/references/inventory.md)
 also documents independent `copilot-cli` and `sdk` captures. Those observations
 cannot be substituted for each other. Roster audit uses only `sdk`.
 

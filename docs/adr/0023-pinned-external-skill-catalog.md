@@ -1,9 +1,12 @@
 # Pin the external Skill catalog as the reproducible source of record
 
-**Status:** accepted; the redistribution half is superseded by
-[ADR-0025](0025-installed-skill-catalog.md). The pin still moves only after
-the published revision is proved, and the Skills repository is a working
-surface an Iteration may change — [ADR-0064](0064-a-paired-skill-change-is-published-proved-then-pinned.md).
+**Status:** superseded at cutover by [ADR-0109](0109-git-loopy-owns-the-skills-project.md);
+the redistribution half was earlier superseded by
+[ADR-0025](0025-installed-skill-catalog.md), and the cross-repository paired
+change was recorded in [ADR-0064](0064-a-paired-skill-change-is-published-proved-then-pinned.md).
+Existing pre-cutover Releases keep their original pinned external-catalog behavior;
+current source maintains the **Skills project** in `bradcstevens/git-loopy` and
+packages one verified **Catalog snapshot** per Python Runner build.
 
 > **Superseded in part.** The pin, the acquisition command, and every validation
 > rule below still stand — they are what an install is proved against. What no

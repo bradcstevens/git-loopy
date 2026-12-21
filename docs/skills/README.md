@@ -2,26 +2,26 @@
 
 Agent skills for git-loopy: an engineering workflow from idea to ship.
 
-Every skill is a directory under [`skills/`](skills) containing a `SKILL.md`. They install into any
+Every public skill is a directory under [`skills/`](../../skills) containing a `SKILL.md`. They install into any
 agent supported by the [`skills` CLI](https://www.skills.sh) — GitHub Copilot CLI, Claude Code,
-Codex, Cursor, and others.
+Codex, Cursor, and others — directly from [`bradcstevens/git-loopy`](https://github.com/bradcstevens/git-loopy).
 
 The engineering workflow here is primarily inspired by
 [mattpocock/skills](https://github.com/mattpocock/skills), adapted and extended for this toolchain.
-These skills are in turn sourced into and used by
-[git-loopy](https://github.com/bradcstevens/git-loopy) — see [Provenance](#provenance).
+This repository is the sole authoring home of the **Skills project**
+([ADR-0109](../adr/0109-git-loopy-owns-the-skills-project.md)) — see [Provenance](#provenance).
 
 ## Install
 
 ```bash
-# every skill in this repo
-npx skills add bradcstevens/git-loopy-skills
+# every public skill in this repo
+npx skills add bradcstevens/git-loopy
 
-# a single skill
-npx skills add bradcstevens/git-loopy-skills --skill=next
+# a single Standalone installation (works without sibling Skills or a Runner)
+npx skills add bradcstevens/git-loopy --skill=tdd
 
-# see what's here without installing anything
-npx skills add bradcstevens/git-loopy-skills --list
+# see the public Skills without installing anything
+npx skills add bradcstevens/git-loopy --list
 ```
 
 Installs land in the current project by default (`.agents/skills/` for GitHub Copilot, Codex and
@@ -29,10 +29,10 @@ Cursor; `.claude/skills/` for Claude Code). Add `-g` to install globally for you
 `-a <agent>` to target one agent:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=next -g -a github-copilot -y
+npx skills add bradcstevens/git-loopy --skill=tdd -g -a github-copilot -y
 ```
 
-To pull down later changes:
+To pull down later published `main` changes:
 
 ```bash
 npx skills update
@@ -40,25 +40,25 @@ npx skills update
 
 ## Agent profiles
 
-[`profiles/`](profiles) carries git-loopy's seven Task-type profiles beside the
-Skills. They are role definitions, not Skills or interactive `.github/agents`
-personas: `npx skills add` installs Skills, not these profiles. Their frontmatter
+[`profiles/`](../../profiles) carries git-loopy's seven Task-type profiles beside the
+Skills. They are role definitions, not Skills or interactive `agents/*.agent.md`
+personas: `npx skills add` installs only public Skills, not these profiles. Their frontmatter
 declares Required Skills, Permitted Skills and access; model selection stays with
 git-loopy's Routing.
 
-Profile changes follow the paired-change order: publish this repository's commit,
-prove its clean checkout with `python -m git_loopy.skill_candidate` from git-loopy,
-and only then advance the downstream pin in a separate change. Publishing profiles
-here does not activate them in a Run. See
+Profile, Skill, and Runner edits land together in one pull request here: validate
+live changes offline with `uv run --project git-loopy/python python -m git_loopy.skill_candidate`,
+run `bash scripts/validate-skills.sh`, and rebuild the Python Runner to capture a
+new **Catalog snapshot** ([ADR-0109](../adr/0109-git-loopy-owns-the-skills-project.md)). See
 [PRD: Agent profiles](https://github.com/bradcstevens/git-loopy/issues/821).
 
 ## Start here
 
 Two entry points orient the workflow:
 
-- **[`/ask`](skills/ask/SKILL.md)** — choose a workflow for a goal. Use the
+- **[`/ask`](../../skills/ask/SKILL.md)** — choose a workflow for a goal. Use the
   tracker and Git to confirm the state of active work.
-- **[`/setup-git-loopy-skills`](docs/setup-git-loopy-skills.md)** — run once per repo before
+- **[`/setup-git-loopy-skills`](./setup-git-loopy-skills.md)** — run once per repo before
   tracker-dependent work. It records where issues live, what the roles are called, and where
   domain docs sit. It does not install the other skills or activate git-loopy.
 
@@ -66,7 +66,7 @@ The main flow runs idea → ship: `/grill-with-docs` → `/to-spec` → decompos
 `/code-review` → `/push`. Decomposition is a fresh `git-loopy plan <spec>` when the tracker is
 supported, the repository has tracker instructions and chain hook configuration, and `git-loopy`
 is on `PATH`. The Planner reads the published spec, not the preceding conversation. The fallback
-is `/to-tickets` in the current conversation. [Skill connections](docs/skill-connections.md)
+is `/to-tickets` in the current conversation. [Skill connections](./skill-connections.md)
 lists the inputs, companions and output of every skill, including standalone tools.
 
 ## Skills
@@ -74,7 +74,7 @@ lists the inputs, companions and output of every skill, including standalone too
 Skills marked `automatic` are model-invoked — the agent reaches for them on its own when the
 situation matches. The rest you invoke by name.
 
-For model operations, use the [selection and migration guide](docs/model-skills.md)
+For model operations, use the [selection and migration guide](./model-skills.md)
 to compare the three skills' results, target authority and optional review costs.
 
 <!-- skills:start -->
@@ -132,58 +132,59 @@ to compare the three skills' results, target authority and optional review costs
 ## Repo layout
 
 ```
-skills/<name>/SKILL.md    the skill itself — this is what `npx skills add` installs
+skills/<name>/SKILL.md    the public Skill itself — what `npx skills add` and the Catalog snapshot read
 skills/<name>/agents/     per-agent interface and policy overrides
 profiles/                 role profiles (bugfix, chore, docs, implementation, planning, review, test)
-docs/<name>.md            the long-form write-up: what it does, when to reach for it, where it fits
-docs/adr/                 architecture decision records for the chain and the next loop
-docs/agents/              repo config the skills read: issue tracker, triage labels, domain docs
-GLOSSARY.md               the project's vocabulary (single context)
-scripts/                  maintainer tooling and test suites (see Development)
-.github/agents/           one generated custom agent per skill, plus the `*-agent` chain carriers
-.github/hooks/            the chain hooks: git-loopy-chain.json/.sh, the agent-stop hook, the hook log
-.github/skills/           repo-local skills; `upstream-sync` drives the upstream-sync loop
-.github/agent-prompts/    prompts for the loop's agent actuator
-.github/agent-memory/     durable memory the upstream-sync agent distils between runs
-.github/upstream-sync.json  scope gate and settings for the upstream-sync loop
-.github/workflows/        CI: skill validation and the upstream-sync workflows
+docs/skills/<name>.md     the long-form Skill guide: what it does, when to reach for it, where it fits
+docs/skills/adr/          archived architecture decision records (ADR-0001..0010) from the former Skills repo
+docs/adr/                 active architecture decision series for the combined git-loopy repository
+docs/agents/              repo config the skills read: issue tracker, triage labels, domain docs, authoring
+GLOSSARY.md               the active domain vocabulary (archived Skills glossary at docs/skills/source/GLOSSARY.md)
+scripts/                  maintainer generators, linters, link helper, and authoring test suites
+agents/                   opt-in interactive custom agents (`*.agent.md`, outside automatic discovery)
+.github/hooks/            destination completion hooks (personal helper first, checkout fallback second)
+scripts/upstream-sync/    inactive archived upstream-sync prompts, memory, config, and workflows
+.github/workflows/        CI: runner-family-gate.yml and skills-authoring-gate.yml
 ```
 
 ## Development
 
 ```bash
-scripts/validate-skills.sh    # check frontmatter, naming and docs links, then run the script suites
-node scripts/build-readme.mjs # regenerate the skill index above
-scripts/list-skills.sh        # list every SKILL.md path
-scripts/link-skills.sh        # symlink all skills into ~/.copilot/skills for local testing
+bash scripts/validate-skills.sh                       # consolidated authoring, drift, reader, and 49-Skill isolation gate
+node scripts/build-readme.mjs                         # regenerate the skill index above
+python3 scripts/sync-shared-skill-resources.py --write # project shared procedures, helpers, and notices
+python3 scripts/sync-model-inventory.py --write       # project shared model inventory and role guides
+scripts/list-skills.sh                                # list every public SKILL.md path
+scripts/link-skills.sh --copilot-home ~/.copilot      # symlink skills/ and agents/ into an interactive client only
 ```
 
-`scripts/validate-skills.sh` lists the offline checks it runs, including model projection,
-setup, planning, chain and handoff suites. Run a single suite directly, for example
-`python3 scripts/test-upstream-sync.py`.
+`scripts/validate-skills.sh` requires prepared runtime Python and Copilot CLI readers
+(`MODEL_ROUTING_RUNTIME_PYTHON` and `MODEL_ROUTING_COPILOT`, defaulting to
+`git-loopy/python/.venv/bin/python` and `copilot >= 1.0.125`) and runs every
+drift check, offline helper suite, and sequential standalone installation proof.
+Run a single suite directly when iterating, for example
+`python3 scripts/test-upstream-sync.py`. See
+[`docs/agents/skills-repository.md`](../agents/skills-repository.md) for the full
+contributor workflow.
 
 Other entry points under `scripts/`: `generate-shell-env.sh` (see Shell wrappers),
 `agent-iteration.py` (the shared `/iterate` helper for agent-opened PRs),
 `review-clean-record.py` (creates and matches the review-clean evidence record), and
-`upstream-sync.py` (the upstream-sync loop). Test inputs live in `scripts/fixtures/`.
+`upstream-sync.py` (the inactive archived upstream-sync controller). Test inputs live in `scripts/fixtures/`.
 
-### Upstream-sync loop
+### Archived upstream-sync loop
 
-A scheduled loop keeps this repo synced with mattpocock/skills releases. Its design and steering are in
-[docs/upstream-sync-loop.md](docs/upstream-sync-loop.md). Run it locally, read-only until `apply`:
+The former scheduled loop that synced `bradcstevens/git-loopy-skills` with
+`mattpocock/skills` releases is archived and inactive under `scripts/upstream-sync/`;
+its historical design notes remain in [upstream-sync-loop.md](./upstream-sync-loop.md).
+Its pure offline controller tests still run via `python3 scripts/test-upstream-sync.py`.
 
-```bash
-python3 scripts/upstream-sync.py sense --out /tmp/sensor.json   # measure
-python3 scripts/upstream-sync.py control /tmp/sensor.json       # decide
-python3 scripts/upstream-sync.py shepherd --dry-run             # both, plus what apply would do
-```
-
-`scripts/link-skills.sh` is a maintainer convenience for working on skills in place — it symlinks
-this repo's skills into `~/.copilot/skills` and `~/.config/git-loopy/skills`, and its custom agent
-profiles into `~/.copilot/agents`, so a `git pull` is enough to pick up changes. It replaces
-same-name real agent files and prunes links to retired profiles from this checkout, leaving
-unrelated files and links alone. Run it from the primary checkout, not a temporary worktree.
-It is not a supported installer; use `npx skills add` for skills.
+`scripts/link-skills.sh` is a maintainer convenience for testing local Skill edits in an interactive
+client — it symlinks `skills/` into `<copilot-home>/skills` and opt-in `agents/*.agent.md` into
+`<copilot-home>/agents` (`~/.copilot` by default), refusing non-symlink collisions and refusing to
+touch git-loopy's managed `<config-home>/git-loopy/` installation. Run it from a trusted checkout,
+never against a Run's managed catalog. It is not a supported installer; use `npx skills add` for
+standalone Skills or `git-loopy init` / `git-loopy update` for the Runner's managed catalog.
 
 ## Shell wrappers
 
@@ -223,21 +224,24 @@ before sourcing or per invocation; `GIT_LOOPY_CLI` overrides which CLI is launch
 engineering set here (the idea → ship flow, the grill/spec/tickets/implement/review chain, and the
 deep-module and domain vocabulary that runs underneath it) is primarily inspired by that repo, which
 is MIT licensed. Skills have been renamed, rewritten, and extended for this toolchain. The
-[`/ask`](skills/ask/SKILL.md) guides you through the available workflows, and
-[`setup-git-loopy-skills`](docs/setup-git-loopy-skills.md) configures this toolchain. Anything Azure,
+[`/ask`](../../skills/ask/SKILL.md) skill guides you through the available workflows, and
+[`setup-git-loopy-skills`](./setup-git-loopy-skills.md) configures this toolchain. Anything Azure,
 Microsoft, or Copilot-CLI specific originates here rather than upstream.
 
-**Downstream consumer — [git-loopy](https://github.com/bradcstevens/git-loopy).** This repo is the
-source of record for the skills; git-loopy — the Ralph AFK coding loop starter kit for the GitHub
-Copilot CLI — sources them in and drives them from its autonomous implementation runners. Changes
-land here first and flow to git-loopy from there.
+**Authoring home and history — [git-loopy](https://github.com/bradcstevens/git-loopy).** Under
+[ADR-0109](../adr/0109-git-loopy-owns-the-skills-project.md), `bradcstevens/git-loopy` owns the
+**Skills project**, preserving the 457-commit Git history imported from
+[`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills) (recorded in
+[`import-provenance.json`](./import-provenance.json)). Pre-cutover Releases continue to resolve
+their historical commits from `bradcstevens/git-loopy-skills`, which remains read-only.
 
 Skills that own a tracked transition leave evidence on its ticket so the next session can read
-the outcome. Nested helpers return to their caller instead. Standalone use does not require
-git-loopy; multi-skill workflows need their companions and a tracker that supports their operations.
+the outcome. Nested helpers return to their caller instead. Every individually selectable Skill
+works standalone without sibling Skills or git-loopy; tracker-backed modes still require their
+configured tracker and CLI prerequisites.
 
 ## License
 
-[MIT](LICENSE). Portions are derived from
-[mattpocock/skills](https://github.com/mattpocock/skills), also MIT licensed; its copyright notice
-is retained in [LICENSE](LICENSE).
+[MIT](../../LICENSE). Portions are derived from
+[mattpocock/skills](https://github.com/mattpocock/skills), also MIT licensed; both copyright notices
+are retained in [LICENSE](../../LICENSE) and in each Skill's `LICENSE`.

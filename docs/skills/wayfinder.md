@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=wayfinder
+npx skills add bradcstevens/git-loopy --skill=wayfinder
 ```
 
 ```bash
 npx skills update wayfinder
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/wayfinder)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/wayfinder)
 
 ## What it does
 

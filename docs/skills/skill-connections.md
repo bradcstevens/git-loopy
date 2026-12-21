@@ -1,6 +1,6 @@
 # Skill connections
 
-Start with [`/ask`](../skills/ask/SKILL.md) to choose a workflow for a goal.
+Start with [`/ask`](../../skills/ask/SKILL.md) to choose a workflow for a goal.
 For work already in flight, confirm the state in the issue tracker and Git,
 then follow the first unmet gate below.
 
@@ -44,7 +44,7 @@ summaries do not use this hook protocol.
 
 At a context boundary use `/handoff` for a **document** that travels to a different directory,
 harness or person. Use `/ghcp-handoff` only for an explicitly requested **detached Copilot CLI
-session**. Use [`/ask`'s phase-boundary guide](../skills/ask/PHASE-BOUNDARIES.md)
+session**. Use [`/ask`'s phase-boundary guide](../../skills/ask/PHASE-BOUNDARIES.md)
 for other context choices. A prototype may need a handoff in both directions.
 
 ## Skill inventory and dependencies
@@ -55,69 +55,69 @@ Links point to the installed procedure's source. Read only the row for the route
 
 | Skill | Required or conditional inputs | Artifact or next consumer |
 | --- | --- | --- |
-| [`ask`](../skills/ask/SKILL.md) | User's goal; reads the selected skill. No tracker query. | Workflow recommendation. |
-| [`chief-of-staff`](../skills/chief-of-staff/SKILL.md) | Subagent tools, source pointers and an agreed wiki. Reads `/retro` for retrospectives; `/to-spec`, Planner or `/to-tickets`, and `/implement-spec` for multi-ticket work. | Bounded delegation, results and dated lessons; approvals stay with the parent. |
-| [`domain-modeling`](../skills/domain-modeling/SKILL.md) | Domain layout from setup if configured, repository vocabulary and prior decisions. | Glossary, map and ADRs used by planning, implementation and explanation. |
-| [`github-repo-setup`](../skills/github-repo-setup/SKILL.md) | Explicit repository, visibility, GitHub account and publish approval; Git and `gh`. | GitHub remote before configured issue tracker use; not a chain installer. |
-| [`grill-me`](../skills/grill-me/SKILL.md) | `/grilling` and the human. | Decisions without local documentation. |
-| [`grill-with-docs`](../skills/grill-with-docs/SKILL.md) | `/grilling` and `/domain-modeling`; tracker config if acting on a tracked target. | Decisions and domain docs for `/to-spec` or a small `/implement`; tracked evidence when applicable. |
-| [`grilling`](../skills/grilling/SKILL.md) | Human answers and inspected facts; optional delegated fact lookup. | Empty decision frontier and confirmed understanding, returned to its caller. |
-| [`loop-me`](../skills/loop-me/SKILL.md) | `/grilling` and the current workspace. | A spec for a recurring personal workflow; does not start a scheduled job. |
-| [`setup-git-loopy-skills`](../skills/setup-git-loopy-skills/SKILL.md) | Repo or workspace, installed-skill inventory, tracker and layout choices. | Confirmed tracker operations, label vocabulary and domain paths; probes reachability before claiming hosted setup. |
-| [`to-questionnaire`](../skills/to-questionnaire/SKILL.md) | A decision that needs someone else's input. | A questionnaire; answers feed `/grill-with-docs` or `/to-spec`. |
-| [`to-spec`](../skills/to-spec/SKILL.md) | Confirmed discussion, tracker config and label roles. | A durable spec and a Planner or `/to-tickets` handoff. |
-| [`to-tickets`](../skills/to-tickets/SKILL.md) | Durable spec or agreed discussion, configured tracker and role labels. | A reviewed graph of tickets with exact IDs and edges for `/implement` or `/implement-spec`. |
-| [`triage`](../skills/triage/SKILL.md) | Tracker and label roles, optionally `/grilling`, `/domain-modeling` or `/to-tickets`. | Agent-ready brief, needs-info decision, or decomposition of a planning artifact. |
-| [`wayfinder`](../skills/wayfinder/SKILL.md) | Tracker relationships; `/grilling`, `/domain-modeling`, and `/research` or `/prototype` by ticket type. | A map of **decisions**, not build tickets. Feed settled decisions to `/to-spec`. |
+| [`ask`](../../skills/ask/SKILL.md) | User's goal; reads the selected skill. No tracker query. | Workflow recommendation. |
+| [`chief-of-staff`](../../skills/chief-of-staff/SKILL.md) | Subagent tools, source pointers and an agreed wiki. Reads `/retro` for retrospectives; `/to-spec`, Planner or `/to-tickets`, and `/implement-spec` for multi-ticket work. | Bounded delegation, results and dated lessons; approvals stay with the parent. |
+| [`domain-modeling`](../../skills/domain-modeling/SKILL.md) | Domain layout from setup if configured, repository vocabulary and prior decisions. | Glossary, map and ADRs used by planning, implementation and explanation. |
+| [`github-repo-setup`](../../skills/github-repo-setup/SKILL.md) | Explicit repository, visibility, GitHub account and publish approval; Git and `gh`. | GitHub remote before configured issue tracker use; not a chain installer. |
+| [`grill-me`](../../skills/grill-me/SKILL.md) | `/grilling` and the human. | Decisions without local documentation. |
+| [`grill-with-docs`](../../skills/grill-with-docs/SKILL.md) | `/grilling` and `/domain-modeling`; tracker config if acting on a tracked target. | Decisions and domain docs for `/to-spec` or a small `/implement`; tracked evidence when applicable. |
+| [`grilling`](../../skills/grilling/SKILL.md) | Human answers and inspected facts; optional delegated fact lookup. | Empty decision frontier and confirmed understanding, returned to its caller. |
+| [`loop-me`](../../skills/loop-me/SKILL.md) | `/grilling` and the current workspace. | A spec for a recurring personal workflow; does not start a scheduled job. |
+| [`setup-git-loopy-skills`](../../skills/setup-git-loopy-skills/SKILL.md) | Repo or workspace, installed-skill inventory, tracker and layout choices. | Confirmed tracker operations, label vocabulary and domain paths; probes reachability before claiming hosted setup. |
+| [`to-questionnaire`](../../skills/to-questionnaire/SKILL.md) | A decision that needs someone else's input. | A questionnaire; answers feed `/grill-with-docs` or `/to-spec`. |
+| [`to-spec`](../../skills/to-spec/SKILL.md) | Confirmed discussion, tracker config and label roles. | A durable spec and a Planner or `/to-tickets` handoff. |
+| [`to-tickets`](../../skills/to-tickets/SKILL.md) | Durable spec or agreed discussion, configured tracker and role labels. | A reviewed graph of tickets with exact IDs and edges for `/implement` or `/implement-spec`. |
+| [`triage`](../../skills/triage/SKILL.md) | Tracker and label roles, optionally `/grilling`, `/domain-modeling` or `/to-tickets`. | Agent-ready brief, needs-info decision, or decomposition of a planning artifact. |
+| [`wayfinder`](../../skills/wayfinder/SKILL.md) | Tracker relationships; `/grilling`, `/domain-modeling`, and `/research` or `/prototype` by ticket type. | A map of **decisions**, not build tickets. Feed settled decisions to `/to-spec`. |
 
 ### Delivery, review and codebase health
 
 | Skill | Required or conditional inputs | Artifact or next consumer |
 | --- | --- | --- |
-| [`code-review`](../skills/code-review/SKILL.md) | Fixed point, candidate, standards and spec. Uses setup's bundled helper for a tracked clean-review receipt, and Microsoft reference skills for applicable changes. | Findings or clean evidence for a specific head; nested read-only review returns to the caller. |
-| [`codebase-design`](../skills/codebase-design/SKILL.md) | Module shape or test seam; no tracker needed for the vocabulary. | Design vocabulary and interface alternatives for `/tdd` and architecture work. |
-| [`diagnosing-bugs`](../skills/diagnosing-bugs/SKILL.md) | A failing behavior and a reproducible feedback loop. | Reproduction, cause, fix and regression check; structural causes can feed `/improve-codebase-architecture`. |
-| [`git-workflow-and-versioning`](../skills/git-workflow-and-versioning/SKILL.md) | Git and the project's checks and release conventions. | Branch, commit and versioning discipline; `/code-review` checks the candidate separately. |
-| [`implement`](../skills/implement/SKILL.md) | A scoped brief and, for a ticket, holder and prerequisite checks that fit the tracker. Uses `/tdd` and `/code-review`. | Reviewed candidate and evidence. Calls `/push` for the exact clean head when the user authorizes publication. |
-| [`implement-spec`](../skills/implement-spec/SKILL.md) | Spec and ticket graph, owners' worktrees, `/tdd` implementers and final read-only `/code-review`. | Serialized, verified integration and per-ticket evidence. A failed merge does not unblock dependents. |
-| [`improve-codebase-architecture`](../skills/improve-codebase-architecture/SKILL.md) | `/codebase-design`; `/grilling` and `/domain-modeling` after a candidate is picked. | Candidate report and design decision for planning, not an implementation. |
-| [`pr`](../skills/pr/SKILL.md) | Diff, evidence, repository requirements. Called by `/push` for applicable PRs. | Summary, Evidence and Merge Danger sections; no publishing on its own. |
-| [`prototype`](../skills/prototype/SKILL.md) | One design question, a reversible boundary and a cheap feedback path. | A runnable artifact cited in grilling, wayfinder or the build ticket; not production code. |
-| [`push`](../skills/push/SKILL.md) | Intended changes, validation, destination and `/pr` for a GitHub PR; exact review head when routing from review. | Verified remote head and PR. Reconcile divergence with `/implement`, not force-push. |
-| [`tdd`](../skills/tdd/SKILL.md) | Agreed test seam and a red signal; `/codebase-design` when the interface shape is uncertain. | Focused red/green evidence for the implementer and reviewers. |
+| [`code-review`](../../skills/code-review/SKILL.md) | Fixed point, candidate, standards and spec. Uses setup's bundled helper for a tracked clean-review receipt, and Microsoft reference skills for applicable changes. | Findings or clean evidence for a specific head; nested read-only review returns to the caller. |
+| [`codebase-design`](../../skills/codebase-design/SKILL.md) | Module shape or test seam; no tracker needed for the vocabulary. | Design vocabulary and interface alternatives for `/tdd` and architecture work. |
+| [`diagnosing-bugs`](../../skills/diagnosing-bugs/SKILL.md) | A failing behavior and a reproducible feedback loop. | Reproduction, cause, fix and regression check; structural causes can feed `/improve-codebase-architecture`. |
+| [`git-workflow-and-versioning`](../../skills/git-workflow-and-versioning/SKILL.md) | Git and the project's checks and release conventions. | Branch, commit and versioning discipline; `/code-review` checks the candidate separately. |
+| [`implement`](../../skills/implement/SKILL.md) | A scoped brief and, for a ticket, holder and prerequisite checks that fit the tracker. Uses `/tdd` and `/code-review`. | Reviewed candidate and evidence. Calls `/push` for the exact clean head when the user authorizes publication. |
+| [`implement-spec`](../../skills/implement-spec/SKILL.md) | Spec and ticket graph, owners' worktrees, `/tdd` implementers and final read-only `/code-review`. | Serialized, verified integration and per-ticket evidence. A failed merge does not unblock dependents. |
+| [`improve-codebase-architecture`](../../skills/improve-codebase-architecture/SKILL.md) | `/codebase-design`; `/grilling` and `/domain-modeling` after a candidate is picked. | Candidate report and design decision for planning, not an implementation. |
+| [`pr`](../../skills/pr/SKILL.md) | Diff, evidence, repository requirements. Called by `/push` for applicable PRs. | Summary, Evidence and Merge Danger sections; no publishing on its own. |
+| [`prototype`](../../skills/prototype/SKILL.md) | One design question, a reversible boundary and a cheap feedback path. | A runnable artifact cited in grilling, wayfinder or the build ticket; not production code. |
+| [`push`](../../skills/push/SKILL.md) | Intended changes, validation, destination and `/pr` for a GitHub PR; exact review head when routing from review. | Verified remote head and PR. Reconcile divergence with `/implement`, not force-push. |
+| [`tdd`](../../skills/tdd/SKILL.md) | Agreed test seam and a red signal; `/codebase-design` when the interface shape is uncertain. | Focused red/green evidence for the implementer and reviewers. |
 
 ### Agent and tool support
 
 | Skill | Required or conditional inputs | Artifact or next consumer |
 | --- | --- | --- |
-| [`ghcp-handoff`](../skills/ghcp-handoff/SKILL.md) | Conversation summary, a suitable working directory, Copilot CLI and authorized detachment. | Verified new session name and resume instructions; no watcher or implicit chain spawn. |
-| [`handoff`](../skills/handoff/SKILL.md) | Conversation and durable context pointers. | Timestamped portable document; no launch or tracker mutation. |
-| [`mermaid-diagrams`](../skills/mermaid-diagrams/SKILL.md) | Source data and a Mermaid renderer only if rendering is necessary. | Mermaid source for a document, diagram or PR. |
-| [`model-roster`](../skills/model-roster/SKILL.md) | Explicit git-loopy source checkout, prepared SDK environment and authenticated pinned evidence; explicit values and one approved scope for Config changes. | Default: repair the roster and its mirrors, plus only requested Config values. `audit`: read-only drift report. Neither ranks models. |
-| [`model-routing`](../skills/model-routing/SKILL.md) | Separate harness observations, independent evaluations and current role constraints. | Private decision and authorized application; research-only writes no managed target. Explicit [refresh](./model-routing.md#refresh-the-roster-scorecard-and-runtime-together) coordinates roster, scorecard and runtime writes. Review is opt-in. |
-| [`model-scorecard`](../skills/model-scorecard/SKILL.md) | Verified leaderboard, harness listings, logs and current role constraints. | Role picks, generated skill headers and personas; report-only writes no managed target; runtime settings remain advice. |
-| [`perfect-docs`](../skills/perfect-docs/SKILL.md) | Library exports, concepts, examples and existing URLs; reads its own references by docs section. | Source-checked documentation and redirects. |
-| [`playwright-cli`](../skills/playwright-cli/SKILL.md) | The `playwright-cli` executable from `@playwright/cli`, a browser and permission to interact. | Targeted snapshots and web checks. |
-| [`research`](../skills/research/SKILL.md) | Primary sources and a fresh research agent; Microsoft reference skills for Microsoft questions. | Cited findings for `/grill-with-docs`, `/wayfinder` or the current work. |
-| [`retro`](../skills/retro/SKILL.md) | A session record and `/writing-for-agents`. | Approved environment and process improvements, rather than product work. |
-| [`show-me`](../skills/show-me/SKILL.md) | Current question and domain vocabulary when available. | A focused visual explanation, not a delivery transition. |
-| [`software-factory`](../skills/software-factory/SKILL.md) | Desired tasks, triggers and service boundaries; bundled service references. | Factory design vocabulary. |
-| [`teach`](../skills/teach/SKILL.md) | User learning goal and workspace records. | Persistent lessons, resources and learning records. |
-| [`wait-what`](../skills/wait-what/SKILL.md) | The message that did not land and the applicable glossary. | A clearer explanation in the current conversation. |
-| [`wizard`](../skills/wizard/SKILL.md) | A genuinely human-only step, verified instructions and agreed inputs. | Interactive script and its evidence; the user performs the step. |
-| [`writing-for-agents`](../skills/writing-for-agents/SKILL.md) | The agent-facing document and its invocation conditions. | Precise context pointers and completion criteria; `/retro` uses these when improving guidance. |
+| [`ghcp-handoff`](../../skills/ghcp-handoff/SKILL.md) | Conversation summary, a suitable working directory, Copilot CLI and authorized detachment. | Verified new session name and resume instructions; no watcher or implicit chain spawn. |
+| [`handoff`](../../skills/handoff/SKILL.md) | Conversation and durable context pointers. | Timestamped portable document; no launch or tracker mutation. |
+| [`mermaid-diagrams`](../../skills/mermaid-diagrams/SKILL.md) | Source data and a Mermaid renderer only if rendering is necessary. | Mermaid source for a document, diagram or PR. |
+| [`model-roster`](../../skills/model-roster/SKILL.md) | Explicit git-loopy source checkout, prepared SDK environment and authenticated pinned evidence; explicit values and one approved scope for Config changes. | Default: repair the roster and its mirrors, plus only requested Config values. `audit`: read-only drift report. Neither ranks models. |
+| [`model-routing`](../../skills/model-routing/SKILL.md) | Separate harness observations, independent evaluations and current role constraints. | Private decision and authorized application; research-only writes no managed target. Explicit [refresh](./model-routing.md#refresh-the-roster-scorecard-and-runtime-together) coordinates roster, scorecard and runtime writes. Review is opt-in. |
+| [`model-scorecard`](../../skills/model-scorecard/SKILL.md) | Verified leaderboard, harness listings, logs and current role constraints. | Role picks, generated skill headers and personas; report-only writes no managed target; runtime settings remain advice. |
+| [`perfect-docs`](../../skills/perfect-docs/SKILL.md) | Library exports, concepts, examples and existing URLs; reads its own references by docs section. | Source-checked documentation and redirects. |
+| [`playwright-cli`](../../skills/playwright-cli/SKILL.md) | The `playwright-cli` executable from `@playwright/cli`, a browser and permission to interact. | Targeted snapshots and web checks. |
+| [`research`](../../skills/research/SKILL.md) | Primary sources and a fresh research agent; Microsoft reference skills for Microsoft questions. | Cited findings for `/grill-with-docs`, `/wayfinder` or the current work. |
+| [`retro`](../../skills/retro/SKILL.md) | A session record and `/writing-for-agents`. | Approved environment and process improvements, rather than product work. |
+| [`show-me`](../../skills/show-me/SKILL.md) | Current question and domain vocabulary when available. | A focused visual explanation, not a delivery transition. |
+| [`software-factory`](../../skills/software-factory/SKILL.md) | Desired tasks, triggers and service boundaries; bundled service references. | Factory design vocabulary. |
+| [`teach`](../../skills/teach/SKILL.md) | User learning goal and workspace records. | Persistent lessons, resources and learning records. |
+| [`wait-what`](../../skills/wait-what/SKILL.md) | The message that did not land and the applicable glossary. | A clearer explanation in the current conversation. |
+| [`wizard`](../../skills/wizard/SKILL.md) | A genuinely human-only step, verified instructions and agreed inputs. | Interactive script and its evidence; the user performs the step. |
+| [`writing-for-agents`](../../skills/writing-for-agents/SKILL.md) | The agent-facing document and its invocation conditions. | Precise context pointers and completion criteria; `/retro` uses these when improving guidance. |
 
 ### Microsoft tools
 
 | Skill | Required or conditional inputs | Artifact or next consumer |
 | --- | --- | --- |
-| [`microsoft-docs`](../skills/microsoft-docs/SKILL.md) | Microsoft Learn MCP or the configured `mslearn` CLI fallback. | Official concepts, limits and procedures for research and review. |
-| [`microsoft-code-reference`](../skills/microsoft-code-reference/SKILL.md) | Microsoft Learn MCP or `mslearn`, plus the actual SDK and version. | Verified API signature and example for implementation, research or review. |
-| [`microsoft-foundry`](../skills/microsoft-foundry/SKILL.md) | Azure MCP `foundry` discovery, Azure access and the selected bundled procedure. | Resource, project, model or agent workflow. Its `deploy-model` router is bundled; `/microsoft-docs` is not a substitute for discovery. |
-| [`deploy-model`](../skills/microsoft-foundry/models/deploy-model/SKILL.md) | Confirmed Foundry project and deployment intent. | Routes to `preset`, `customize` or `capacity`. |
-| [`preset`](../skills/microsoft-foundry/models/deploy-model/preset/SKILL.md) | Authenticated Azure CLI, target project and preset choices. | Quick deployment; capacity or customization when defaults do not fit. |
-| [`customize`](../skills/microsoft-foundry/models/deploy-model/customize/SKILL.md) | Azure CLI, confirmed project and guided deployment choices. | Deployment at the chosen version, SKU, capacity and safety policy. |
-| [`capacity`](../skills/microsoft-foundry/models/deploy-model/capacity/SKILL.md) | Azure CLI and model/project criteria. | Capacity options. Confirm the target before handing off to `preset` or `customize`. |
+| [`microsoft-docs`](../../skills/microsoft-docs/SKILL.md) | Microsoft Learn MCP or the configured `mslearn` CLI fallback. | Official concepts, limits and procedures for research and review. |
+| [`microsoft-code-reference`](../../skills/microsoft-code-reference/SKILL.md) | Microsoft Learn MCP or `mslearn`, plus the actual SDK and version. | Verified API signature and example for implementation, research or review. |
+| [`microsoft-foundry`](../../skills/microsoft-foundry/SKILL.md) | Azure MCP `foundry` discovery, Azure access and the selected bundled procedure. | Resource, project, model or agent workflow. Its `deploy-model` router is bundled; `/microsoft-docs` is not a substitute for discovery. |
+| [`deploy-model`](../../skills/microsoft-foundry/models/deploy-model/SKILL.md) | Confirmed Foundry project and deployment intent. | Routes to `preset`, `customize` or `capacity`. |
+| [`preset`](../../skills/microsoft-foundry/models/deploy-model/preset/SKILL.md) | Authenticated Azure CLI, target project and preset choices. | Quick deployment; capacity or customization when defaults do not fit. |
+| [`customize`](../../skills/microsoft-foundry/models/deploy-model/customize/SKILL.md) | Azure CLI, confirmed project and guided deployment choices. | Deployment at the chosen version, SKU, capacity and safety policy. |
+| [`capacity`](../../skills/microsoft-foundry/models/deploy-model/capacity/SKILL.md) | Azure CLI and model/project criteria. | Capacity options. Confirm the target before handing off to `preset` or `customize`. |
 
 ## Verification
 

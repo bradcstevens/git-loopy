@@ -1,3 +1,5 @@
+> **Archived historical record from [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills) (Skills ADR-0004).** Bare `#N` references in this file name issues or pull requests in `bradcstevens/git-loopy-skills`; new decisions live in [`docs/adr/`](../../adr/).
+
 # Two hook events carry the chain: `subagentStop` closes, `agentStop` re-enters
 
 The chain needs two different things to happen when a spawned run finishes: its ledger row must be

@@ -2338,9 +2338,9 @@ and the path's issues stay out of every **Run** until it merges.
 _Avoid_: resumption (the whole effort that ends in Path activation), reactivation, and bare
 "activation" where an issue's activation at **Pickup** could be meant.
 
-### Skills project (accepted design)
+### Skills project
 
-These terms describe the design in
+These terms define the **Skills project** structure implemented under
 [ADR-0109](docs/adr/0109-git-loopy-owns-the-skills-project.md).
 
 **Standalone installation**:

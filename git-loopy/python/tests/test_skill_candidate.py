@@ -758,16 +758,16 @@ def test_the_operator_command_names_a_missing_path(
     assert "network" in captured.err
 
 
-def test_the_operator_command_is_documented_beside_the_pin() -> None:
+def test_the_operator_command_is_documented_with_snapshot_inputs_and_rebuild() -> None:
     guidance = (_repo_root() / "docs" / "skill-catalog-source.md").read_text(
         encoding="utf-8"
     )
 
     assert VERIFY_COMMAND in guidance
-    assert "not a promise about the pin" in guidance
     assert "uncommitted" in guidance
     assert "profiles/" in guidance
-    assert "profiles_directory" in guidance
+    assert "Rebuild to update an installed Runner" in guidance
+    assert "python -m git_loopy.skill_source" in guidance and "retired" in guidance
 
 
 def test_the_candidate_command_reports_a_valid_profile_set_without_modifying_files(

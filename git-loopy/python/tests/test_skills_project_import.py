@@ -270,7 +270,7 @@ def test_import_accounts_for_every_published_file_and_both_mit_notices(
 
     assert any(path.startswith("scripts/") for path in tracked)
     assert any(path.startswith("docs/skills/") for path in tracked)
-    assert len([p for p in tracked if p.startswith("docs/skills/adr/")]) == 10
+    assert len([p for p in tracked if p.startswith("docs/skills/adr/") and PurePosixPath(p).name != "README.md"]) == 10
 
     license_bytes = (repo_root / layout["license_path"]).read_bytes()
     assert hashlib.sha256(license_bytes).hexdigest() == layout["license_sha256"]

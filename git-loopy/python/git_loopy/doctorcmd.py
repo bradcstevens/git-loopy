@@ -419,8 +419,9 @@ def run_doctor(
             ):
                 description += f"; the installed catalog is {install_status.state}"
                 remedy = (
-                    "Fix: refresh the pinned Skill catalog with "
-                    "`git-loopy doctor --apply`; do not prune this policy name."
+                    "Fix: refresh the installed Skill catalog from the local "
+                    "Catalog snapshot with `git-loopy doctor --apply` or "
+                    "`git-loopy update`; do not prune this policy name."
                 )
             output_fn(
                 f"{name} | {description} | {_surface_label(surface)} | {remedy}"

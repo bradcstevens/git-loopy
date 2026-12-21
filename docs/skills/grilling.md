@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=grilling
+npx skills add bradcstevens/git-loopy --skill=grilling
 ```
 
 ```bash
 npx skills update grilling
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/grilling)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/grilling)
 
 ## What it does
 
@@ -96,6 +96,6 @@ This is a real bug, still unfixed, and users report it across [harnesses](https:
 
 ## Where it fits
 
-`grilling` is a **primitive**, not a step you schedule: the single source of truth for the interview technique, kept in one place so every skill that needs an interview reaches for it instead of inventing one. [grill-me](./grill-me.md) and [grill-with-docs](./grill-with-docs.md) are its two user-invoked front doors, and `grill-with-docs` is where the main build chain begins, ahead of [to-spec](./to-spec.md). [wayfinder](./wayfinder.md) runs it to resolve decision tickets, [triage](./triage.md) to grill a vague report into a workable one, and [improve-codebase-architecture](./improve-codebase-architecture.md) to walk the tree once you have picked a candidate to deepen. When you are unsure which entry point fits, [/ask](../skills/ask/SKILL.md) can help.
+`grilling` is a **primitive**, not a step you schedule: the single source of truth for the interview technique, kept in one place so every skill that needs an interview reaches for it instead of inventing one. [grill-me](./grill-me.md) and [grill-with-docs](./grill-with-docs.md) are its two user-invoked front doors, and `grill-with-docs` is where the main build chain begins, ahead of [to-spec](./to-spec.md). [wayfinder](./wayfinder.md) runs it to resolve decision tickets, [triage](./triage.md) to grill a vague report into a workable one, and [improve-codebase-architecture](./improve-codebase-architecture.md) to walk the tree once you have picked a candidate to deepen. When you are unsure which entry point fits, [/ask](../../skills/ask/SKILL.md) can help.
 
 The interview ends when the design tree is settled and you confirm the shared understanding. It does not automatically start another skill.

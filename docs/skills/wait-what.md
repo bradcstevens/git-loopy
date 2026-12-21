@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=wait-what
+npx skills add bradcstevens/git-loopy --skill=wait-what
 ```
 
 ```bash
 npx skills update wait-what
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/wait-what)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/wait-what)
 
 ## What it does
 
@@ -45,4 +45,4 @@ If you have no `GLOSSARY.md` (and no `GLOSSARY-MAP.md` pointing to one for the c
 
 ## Where it fits
 
-You can use `wait-what` at any point, in any conversation, inside any other skill. It repairs one message after the fact. The real fix is a shared language agreed upfront, and that is [grill-with-docs](./grill-with-docs.md): a [grilling](https://www.aihero.dev/ai-coding-dictionary/grilling) session that runs [domain-modeling](./domain-modeling.md) as it goes, so it records the words you both use in your `GLOSSARY.md`. If you're unsure which skill fits the moment, [/ask](../skills/ask/SKILL.md) can help.
+You can use `wait-what` at any point, in any conversation, inside any other skill. It repairs one message after the fact. The real fix is a shared language agreed upfront, and that is [grill-with-docs](./grill-with-docs.md): a [grilling](https://www.aihero.dev/ai-coding-dictionary/grilling) session that runs [domain-modeling](./domain-modeling.md) as it goes, so it records the words you both use in your `GLOSSARY.md`. If you're unsure which skill fits the moment, [/ask](../../skills/ask/SKILL.md) can help.

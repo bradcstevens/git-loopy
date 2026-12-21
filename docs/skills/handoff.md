@@ -1,7 +1,7 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=handoff
+npx skills add bradcstevens/git-loopy --skill=handoff
 ```
 
 ## What it does
@@ -13,7 +13,7 @@ The portable skill is named `handoff`, not the retired `to-handoff`.
 ## When to reach for it
 
 Use it when context must travel. Pass the next session's focus as arguments.
-Use the [phase-boundary guide](../skills/ask/PHASE-BOUNDARIES.md) to decide
+Use the [phase-boundary guide](../../skills/ask/PHASE-BOUNDARIES.md) to decide
 whether a handoff fits.
 
 For detached work that must outlive the current session, invoke

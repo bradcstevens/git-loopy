@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=grill-with-docs
+npx skills add bradcstevens/git-loopy --skill=grill-with-docs
 ```
 
 ```bash
 npx skills update grill-with-docs
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/grill-with-docs)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/grill-with-docs)
 
 ## What it does
 

@@ -1,8 +1,8 @@
 # Skills Setup
 
-> Install git-loopy's pinned Copilot CLI skill catalog, configure it for a
-> repository, and prepare the human-led planning phase of a loop-engineering
-> workflow.
+> Install git-loopy's workflow Skills and Agent profiles, configure a repository
+> for the engineering Skills, and prepare the human-led planning phase of a
+> loop-engineering workflow.
 
 Read this once when you adopt git-loopy in a repository. The complete
 planning-to-review path lives in [`docs/workflow.md`](workflow.md), and the
@@ -16,13 +16,14 @@ The single most common point of confusion is treating "install the skills" and "
 
 | Step | Command | Scope | What it changes | Run how often |
 | --- | --- | --- | --- | --- |
-| **1. Install** the workflow skill catalog | `git-loopy init --project` or `git-loopy init --global` | Your machine, in git-loopy's config home | Installs the pinned workflow skill catalog so `/grill-with-docs`, `/wayfinder`, `/research`, `/to-spec`, `/to-tickets`, `/triage`, `/implement`, `/tdd`, `/code-review`, and the rest are resolvable **by a Run**. | Once per machine; every Run refreshes it against the pin |
-| **1b. Install** the same catalog into Copilot CLI | `npx skills add bradcstevens/git-loopy-skills -g -a github-copilot` ([§1.3](#13-also-give-copilot-cli-the-slash-commands)) | Your machine, in Copilot CLI's own source | Makes those commands answer when **you** type them in `copilot`. Step 1's install is git-loopy's own Skill source and Copilot CLI does not read it, so step 2 below needs this one. | Once per machine; `npx skills update` to refresh |
+| **1. Install** the Runner's managed catalog | `git-loopy init --project` or `git-loopy init --global` | Your machine, in git-loopy's config home | Installs this Python Runner build's verified **Catalog snapshot** (`skills/`, `profiles/`, and `LICENSE`) so `/tdd`, `/diagnosing-bugs`, `/code-review`, `/to-tickets`, and the rest are resolvable **by a Run** and `git-loopy plan` without fetching a separate repository. | Once per machine; `update`, `doctor --apply`, `plan`, and Runs verify/refresh it locally |
+| **1b. Install** public Skills into Copilot CLI | `npx skills add bradcstevens/git-loopy -g -a github-copilot` ([§1.3](#13-also-give-copilot-cli-the-slash-commands)) | Your machine, in Copilot CLI's own source | Makes public Skills (either the full set or a single `--skill=<name>` **Standalone installation**) answer when **you** invoke them in `copilot` (and in the dormant shell/PowerShell Orchestrators). Step 1's install is the Python Runner's own Skill source and Copilot CLI does not read it, so step 2 below needs this one. | Once per machine; `npx skills update` to refresh from published `main` |
 | **2. Configure** the skills for this repo | `/setup-git-loopy-skills` (inside `copilot`) | This repo | Edits **this repo's** `AGENTS.md` `## Agent skills` block and writes **this repo's** `docs/agents/*.md`, telling the other skills which issue tracker, label vocabulary, and context layout this project uses. | Once per repo (re-run to change trackers/labels) |
 
-Step 1 makes the commands _exist for a Run_; step 1b makes them exist _for you_.
-Step 2 makes them _correct for this project_. You must do all three, in order,
-before any of the planning or implementation skills will behave.
+Step 1 makes the commands _exist for a Python Run_; step 1b makes them exist
+_for you_ in `copilot`. Step 2 makes them _correct for this project_. Do all
+three, in order, when adopting the full Python loop-engineering workflow (or 1b
+and 2 alone when using Skills standalone without the Python Runner).
 
 ---
 
@@ -34,12 +35,15 @@ before any of the planning or implementation skills will behave.
 - **A GitHub repository** for your project.
 - **Python ≥ 3.11** and **[`uv`](https://docs.astral.sh/uv/)** (or `pip ≥ 24`) for the recommended `git-loopy init` install and the Python reference Orchestrator ([`git-loopy/python/`](../git-loopy/python/)).
 
-If Python or `uv` is not present yet, install the skills into Copilot CLI
-directly with the catalog's own [`skills` CLI](#13-also-give-copilot-cli-the-slash-commands)
+If Python or `uv` is not present yet, install the public Skills (or just the
+individual Skill you need) into Copilot CLI directly with the [`skills` CLI](#13-also-give-copilot-cli-the-slash-commands)
 and start planning before the
-[execution phase](workflow.md#execution-phase-autonomous). `git-loopy init` is
-still required before the execution phase, because only it installs the catalog
-a Run reads.
+[execution phase](workflow.md#execution-phase-autonomous). Every selectable
+Skill works standalone in its supported modes without sibling Skills or a
+Runner, while genuine external prerequisites (`gh` / `glab` / `az`, tracker
+configuration, permissions) remain explicit. `git-loopy init` is still required
+before the Python execution phase, because only it installs the verified catalog
+and profiles a Python Run reads.
 
 ---
 
@@ -72,23 +76,28 @@ git-loopy init --global
 ```
 
 Setup's **first** act is to install the workflow skill catalog, before it
-collects anything from you. It clones
-[`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills)
-at the revision git-loopy pins and writes the Skills into git-loopy's own config
-home — `$XDG_CONFIG_HOME/git-loopy/skills/`, or `~/.config/git-loopy/skills/`
-when that variable is unset. This is machine-wide and scope-independent: both
-commands above install to the same place, and the `--project` / `--global`
-choice only decides which Config the rest of setup writes. Every subsequent Run
-re-checks that install against the pin and repairs it, so the catalog cannot
-drift (see [ADR-0025](adr/0025-installed-skill-catalog.md)).
+collects anything from you. It verifies this Python Runner build's local
+**Catalog snapshot** (`<release-version>+sha256:<digest>`) and stages the public
+Skills, seven Agent profiles, and dual-MIT `LICENSE` into git-loopy's own config
+home — `$XDG_CONFIG_HOME/git-loopy/{skills,profiles,LICENSE}`, or
+`~/.config/git-loopy/{skills,profiles,LICENSE}` when that variable is unset —
+without fetching a separate Git repository ([ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md)).
+This is machine-wide and scope-independent: both commands above install to the
+same place, and the `--project` / `--global` choice only decides which Config
+the rest of setup writes. Every subsequent Run, `git-loopy plan`, `git-loopy update`,
+and `git-loopy doctor --apply` verifies that managed installation against the
+expected snapshot and repairs recognized drift locally, while refusing developer
+symlinks or unproven ownership rather than overwriting them (see
+[ADR-0025](adr/0025-installed-skill-catalog.md) and
+[ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md)).
 
 That install is the only Skill source git-loopy provides for itself. It no
 longer copies Skills into `./.copilot/skills/` or `~/.copilot/skills/`, and it
-no longer reads the repository's `./.copilot/skills/` at all — a repository
-cannot hand a Run a Skill by committing one. Copilot CLI's own sources (your
-personal, plugin, built-in, and custom Skills, including `~/.copilot/skills/`)
-are still in the catalog, still bounded by the Skill policy below, and lose any
-name the installed catalog also provides. See
+reads neither a repository checkout's `skills/` nor `./.copilot/skills/` — a
+repository or working copy cannot override what a Run executes. Copilot CLI's
+own sources (your personal, plugin, built-in, and custom Skills, including
+`~/.copilot/skills/`) are still in the catalog, still bounded by the Skill policy
+below, and lose any name the installed catalog also provides. See
 [§1.3](#13-also-give-copilot-cli-the-slash-commands) if you want these commands
 available directly in Copilot CLI. Setup still
 offers to scaffold an editable `PROMPT.md` override; accept it if you want to
@@ -210,62 +219,69 @@ asked again.
 
 ### 1.3 Also: give Copilot CLI the slash commands
 
-git-loopy's install is for git-loopy's *own* Runs. Copilot CLI reads a
-different set of directories, so a slash command you want to type yourself has
-to be installed into Copilot separately. Install it from the same source of
-record git-loopy pins, using that catalog's own [`skills`
+git-loopy's managed install is for the Python Runner's *own* Runs and Planner.
+Copilot CLI (and the dormant shell/PowerShell Orchestrators that invoke
+`copilot` directly) reads a different set of directories, so a slash command you
+want to invoke directly in your agent client is installed separately from
+`bradcstevens/git-loopy`'s published `main` using the [`skills`
 CLI](https://www.skills.sh):
 
 ```bash
-# Every skill in the catalog, for your user, into GitHub Copilot CLI.
-npx skills add bradcstevens/git-loopy-skills -g -a github-copilot
+# Every public skill in git-loopy, for your user, into GitHub Copilot CLI.
+npx skills add bradcstevens/git-loopy -g -a github-copilot
 
-# Or just the one you want.
-npx skills add bradcstevens/git-loopy-skills --skill=tdd -g -a github-copilot
+# Or just one Standalone installation (works without sibling Skills or a Runner).
+npx skills add bradcstevens/git-loopy --skill=tdd -g -a github-copilot
 
-# See what the catalog carries without installing anything.
-npx skills add bradcstevens/git-loopy-skills --list
+# See the 45 top-level public Skills without installing anything.
+npx skills add bradcstevens/git-loopy --list
 ```
 
-To pick up later catalog changes:
+To pick up later published `main` Skill changes between Runner Releases:
 
 ```bash
 npx skills update
 ```
 
-This is the **supported install and update flow for Copilot CLI**, and it is
-independent of `git-loopy init` in both directions:
+This is the **supported standalone install and update flow for Copilot CLI and
+other direct agent clients**, and it is independent of `git-loopy init` in both
+directions:
 
 | | `git-loopy init` | `npx skills add` |
 | --- | --- | --- |
-| Installs into | `<config-home>/git-loopy/skills/` | Copilot CLI's own directories (`-g` for your user) |
-| Read by | **git-loopy Runs** | **you**, typing a slash command in `copilot` |
-| Tracks | the revision **this git-loopy pins** | the catalog's current tip, until you `npx skills update` |
-| Required? | yes — a Run has no other Skill source | no — skipping it changes nothing about what a Run can do |
+| Installs into | `<config-home>/git-loopy/{skills,profiles,LICENSE}` | Your agent client's own directories (`-g` for your user) |
+| Read by | **Python Runner** Runs and `git-loopy plan` | **you** (and shell/PowerShell ports) invoking Skills in `copilot` |
+| Tracks | the **Catalog snapshot** built with your installed Python Runner | `bradcstevens/git-loopy` published `main`, until you `npx skills update` |
+| Includes | 45 top-level Skills (49 selectable), 7 Agent profiles, both MIT notices | Only public Skills and their private resources (never profiles, opt-in `agents/`, or maintenance scripts) |
+| Required? | yes for Python Runs — a Run has no other Skill source | no for Python Runs; yes when invoking Skills directly in `copilot` |
 
-Because the two track different revisions, they can differ: git-loopy moves its
-pin on its own schedule, and `npx skills update` moves yours. That is
-deliberate — a Run's Skills are answerable from git-loopy's pin alone, whatever
-you have installed for yourself. Drop `-g` to install into the current project
-instead; git-loopy neither writes to nor reads from a project Skill tree, so
-that choice is entirely between you and Copilot CLI.
+Because the two follow independent cadences, they can differ: a Python Runner
+Release freezes its verified **Catalog snapshot** at build time, while
+`npx skills update` tracks published `main`. That separation is deliberate — a
+Run's behavior stays reproducible from its Release build regardless of later
+commits on `main` or personal Skills in `~/.copilot/skills/`. Drop `-g` to
+install into the current project instead; git-loopy neither writes to nor reads
+from a project Skill tree, so that choice is entirely between you and Copilot
+CLI. For local Skill development, `scripts/link-skills.sh` links `skills/` and
+opt-in `agents/*.agent.md` only into your interactive client home (`~/.copilot`
+by default) and refuses to touch `<config-home>/git-loopy/`.
 
-See [`docs/skill-catalog-source.md`](skill-catalog-source.md) if you maintain
-the catalog or need to audit which revision a Run installed.
+See [`docs/skill-catalog-source.md`](skill-catalog-source.md) to inspect
+snapshot identities, migration from pre-cutover Releases, and offline candidate
+checks.
 
 ### 1.4 Verify the skills are discoverable
 
 Confirm git-loopy resolved the catalog it just installed:
 
 ```bash
-git-loopy skills
+git-loopy skills list
 ```
 
-You should see `code-review`, `implement`, `tdd`, `setup-agent-skills`, and the
-rest, each attributed to the installed catalog. If the list is empty, re-run
-`git-loopy init` and read the install line it prints — an unreachable network on
-a machine that has never installed the catalog is the one case setup cannot
-recover from on its own.
+You should see `code-review`, `implement`, `tdd`, `setup-git-loopy-skills`, and
+the rest, each attributed to `packaged` (the **installed catalog**). Run
+`git-loopy doctor` to verify both the `Skill catalog` and `Agent profiles` rows
+report `matching` against the Runner's snapshot identity.
 
 If you also did [§1.3](#13-also-give-copilot-cli-the-slash-commands), launch
 Copilot CLI from the project root and open the slash-command menu to check the

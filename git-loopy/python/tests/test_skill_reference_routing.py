@@ -42,8 +42,8 @@ from tests.pinned_catalog import (
     live_checkout_snapshot,
 )
 
-#: The external catalog: the one source of record for git-loopy's Skills.
-SKILL_CATALOG_REPOSITORY = "bradcstevens/git-loopy-skills"
+#: The combined repository: the sole authoring source of record for the Skills project (ADR-0109).
+SKILL_CATALOG_REPOSITORY = "bradcstevens/git-loopy"
 
 #: A Markdown inline link's target, e.g. ``[text](target)``.
 _MARKDOWN_LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -196,6 +196,8 @@ _SKILL_DOCUMENTS: tuple[str, ...] = (
     "README.md",
     "docs/skills-setup.md",
     "docs/skill-catalog-source.md",
+    "docs/skills/README.md",
+    "docs/agents/skills-repository.md",
     "docs/customization.md",
     "docs/workflow.md",
     "git-loopy/shell/README.md",
@@ -213,12 +215,15 @@ def _heading_slug(title: str) -> str:
 def test_the_supported_install_flow_is_the_external_catalogs_own(
     repo_root: Path,
 ) -> None:
-    """Typing a slash command yourself means installing from the source of record."""
+    """Typing a slash command yourself means installing from the combined source of record."""
     setup = (repo_root / "docs" / "skills-setup.md").read_text(encoding="utf-8")
 
     assert f"npx skills add {SKILL_CATALOG_REPOSITORY}" in setup, (
-        "setup guidance must use the external catalog's own documented `skills` "
-        "CLI install flow"
+        "setup guidance must use the `skills` CLI install flow against "
+        f"{SKILL_CATALOG_REPOSITORY}"
+    )
+    assert "npx skills add bradcstevens/git-loopy-skills" not in setup, (
+        "active setup guidance must not point `npx skills add` at the former repository"
     )
     assert "npx skills update" in setup, (
         "an operator who installed the catalog needs the documented way to "
@@ -229,7 +234,7 @@ def test_the_supported_install_flow_is_the_external_catalogs_own(
         "presented as an alternative to it"
     )
     assert "cp -R ~/.config/git-loopy/skills" not in setup, (
-        "copying git-loopy's installed catalog sideways forks it from the pin; "
+        "copying git-loopy's installed catalog sideways forks it from the snapshot; "
         "install from the source of record instead"
     )
 
@@ -456,13 +461,13 @@ def test_every_orchestrator_onboarding_names_the_supported_install(
     for rel in ("git-loopy/shell/README.md", "git-loopy/powershell/README.md"):
         text = (repo_root / rel).read_text(encoding="utf-8")
         assert f"npx skills add {SKILL_CATALOG_REPOSITORY}" in text, (
-            f"{rel} must route its Skills onboarding through the external "
-            "catalog's own install, which is what a `copilot` session this "
-            "Orchestrator starts can actually resolve"
+            f"{rel} must route its Skills onboarding through the combined "
+            "repository's `skills` CLI install, which is what a `copilot` session "
+            "this Orchestrator starts can actually resolve"
         )
+        assert "npx skills add bradcstevens/git-loopy-skills" not in text
         assert "git-loopy init" in text, (
-            f"{rel} must relate that install to `git-loopy init`, which writes "
-            "the Config this Orchestrator reads"
+            f"{rel} must relate that install to `git-loopy init`"
         )
         assert "serves this Orchestrator too" not in text, (
             f"{rel} claims git-loopy's installed catalog serves this port; only "
@@ -486,11 +491,13 @@ def test_the_skills_reference_distinguishes_all_three_sources(
     reference = reference[: reference.index("\n## ", 1)]
 
     for phrase, why in (
-        (SKILL_CATALOG_REPOSITORY, "the external source of record"),
+        (SKILL_CATALOG_REPOSITORY, "the Skills project source of record"),
+        ("Catalog snapshot", "the Runner's build-time snapshot"),
         ("<config-home>/git-loopy/skills/", "the installed catalog a Run reads"),
         ("~/.copilot/skills/", "Copilot CLI's own personal source"),
         ("skill-policy.md", "the closed-world policy that bounds Copilot's sources"),
         ("0025-installed-skill-catalog", "the decision that says a Run reads one source"),
+        ("0109-git-loopy-owns-the-skills-project", "the decision making git-loopy the sole authoring home"),
     ):
         assert phrase in reference, (
             f"the Skills reference must name {why} ({phrase!r}) so the three "

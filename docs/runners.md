@@ -178,13 +178,14 @@ GIT_LOOPY_INCLUDE_PRS=1 uv run --project git-loopy/python git-loopy
 ```
 
 First-run setup: `git-loopy init` is an interactive wizard that installs the
-pinned **workflow Skill catalog** from
-[`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills)
-into `<config-home>/git-loopy/skills/`, then writes a `config.toml` (and, by
+verified **Catalog snapshot** of public Skills, seven Agent profiles, and
+license notices packaged with the Python Runner build into
+`<config-home>/git-loopy/{skills,profiles,LICENSE}` without fetching a separate
+repository ([ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md)), then writes a `config.toml` (and, by
 default, scaffolds an editable `PROMPT.md` override) into a **global** or
 **project** scope, then exits without running the loop. The catalog install is
-machine-wide and scope-independent; the Skills themselves are never shipped in
-a distribution ([ADR-0025](adr/0025-installed-skill-catalog.md)).
+machine-wide and scope-independent, and a Run still reads only that
+**installed catalog** ([ADR-0025](adr/0025-installed-skill-catalog.md)).
 Run inside a repository it also ensures the tracker carries the **label
 vocabulary** the loop reads — the five triage roles plus `parallel-safe`,
 `priority`, and the seven `task-type:` labels — creating only what is absent and

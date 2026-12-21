@@ -18,7 +18,7 @@ the run was launched by a custom `implement-agent`, and the runtime set `agentNa
 
 The other shape the runtime sends, captured the same way. It carries neither `agentId` nor
 `agentType`, the shape about half of the real `subagentStop` traffic measured in
-[ADR-0005](../../docs/adr/0005-hook-payload-fields-are-required-only-where-they-are-read.md) arrives
+[Skills ADR-0005](../../docs/skills/adr/0005-hook-payload-fields-are-required-only-where-they-are-read.md) arrives
 in: the two fields are perfectly correlated, so a payload has both or neither, and which shape a run
 produces follows the session it was launched from rather than the agent it ran (#70). Requiring
 either one rejected all of it at exit 2, before the match ran at all, and `complete` finds the row

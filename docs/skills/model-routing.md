@@ -1,14 +1,14 @@
 Quickstart:
 
 ```sh
-npx skills add bradcstevens/git-loopy-skills --skill=model-routing
+npx skills add bradcstevens/git-loopy --skill=model-routing
 ```
 
 ```text
 /model-routing research-only using <git-loopy-source> and <skills-catalog>
 ```
 
-[Skill source](../skills/model-routing/SKILL.md)
+[Skill source](../../skills/model-routing/SKILL.md)
 
 ## Refresh the roster, scorecard and runtime together
 
@@ -23,7 +23,7 @@ publishes the scorecard and its skill/agent picks, then researches and applies
 runtime-only choices. The last step cannot replace the scorecard's catalog
 picks. For runtime changes alone use `/model-routing --runtime-only` instead.
 
-The [refresh procedure](../skills/model-routing/references/refresh.md) uses
+The [refresh procedure](../../skills/model-routing/references/refresh.md) uses
 one discovery per harness and revalidates the decision before application.
 It stops at the first failure and reports what changed, what did not run and
 where to resume. Completed stages are not automatically rolled back. No paid
@@ -33,7 +33,7 @@ Start with the installed CLI and SDK model lists. The scorecard collects
 public measurements and GitHub task guidance, joins them to those lists
 locally, and records gaps per model. A browser sample is optional. Hugging
 Face's Artificial Analysis embed is not a second experiment. The private
-[refresh comparison](../skills/model-routing/references/decision.md#using-a-refresh-comparison)
+[refresh comparison](../../skills/model-routing/references/decision.md#using-a-refresh-comparison)
 feeds runtime selection directly: shared work needs a shared model, effort
 and tier, and git-loopy needs one tier across its seven task routes and
 run-wide default.
@@ -41,16 +41,16 @@ run-wide default.
 For work without a matching Static route, both refresh and ordinary routing
 set the top-level `model` and `reasoning_effort` in the global Config
 (`~/.config/git-loopy/config.toml` by default) and the source checkout's
-`git-loopy/config.toml`. The [run-wide default](../skills/model-routing/references/roles.md#run-wide-default)
+`git-loopy/config.toml`. The [run-wide default](../../skills/model-routing/references/roles.md#run-wide-default)
 uses the highest measured Intelligence Index at an SDK-supported effort
 for that tier, including `max`. It can differ from `implementation`.
 `--main-model` identifies the Copilot parent for independent critique;
 it is not the git-loopy default.
 
-Refresh checks [pinned role access](../skills/model-routing/references/roles.md#pinned-role-evidence)
+Refresh checks [verified role access](../../skills/model-routing/references/roles.md#verified-role-evidence)
 separately from Planner launch readiness. If maintainer symlinks cause
-installation drift, the readers can verify their own pinned revisions locally
-without replacing the links. Missing or invalid pinned evidence and conflicting
+installation drift, the readers verify the staged or packaged snapshot locally
+without replacing the links. Missing or invalid snapshot/profile evidence and conflicting
 role contracts still stop refresh before model discovery.
 
 ## Research without configuration changes
@@ -74,9 +74,9 @@ python3 "<installed-model-routing>/scripts/research.py" research-only \
 Resolve both checkouts before researching. Capture the installed and SDK-pinned
 CLIs independently; verify shipped built-ins through explicit binary-bound
 evidence, not a guessed RPC or custom-agent list. See the bundled
-[inventory](../skills/model-routing/references/inventory.md),
-[input contract](../skills/model-routing/references/decision.md), and
-[current-constraint guide](../skills/model-routing/references/roles.md).
+[inventory](../../skills/model-routing/references/inventory.md),
+[input contract](../../skills/model-routing/references/decision.md), and
+[current-constraint guide](../../skills/model-routing/references/roles.md).
 The command does not re-authenticate recorded inputs; future application must.
 
 General-purpose/implementation share a profile, as do code-review/review.
@@ -112,7 +112,7 @@ research; unavailable requested review stops rather than being skipped.
 Scope remains independent: full or runtime-only research still changes no
 managed target.
 
-Follow the bundled [blind-review guide](../skills/model-routing/references/blind-review.md).
+Follow the bundled [blind-review guide](../../skills/model-routing/references/blind-review.md).
 The command freezes the independent eligible proposal, preflights every public
 field before spending, then sends only public criteria and anonymous results
 under randomized labels. Keep identities, winners, links, private findings,
@@ -194,7 +194,7 @@ without original-evidence judgments.
 /model-routing apply <private-run>
 ```
 
-Follow the [application guide](../skills/model-routing/references/apply.md).
+Follow the [application guide](../../skills/model-routing/references/apply.md).
 Preview with the bundled `scripts/apply.py`, explicit targets and
 `--scope full --skills-repo "<authorized-catalog>"`, or `--scope runtime-only`;
 add `--write` only after authorizing the plan.
@@ -279,5 +279,5 @@ only local readiness: it makes no network call, displays no settings values,
 changes nothing and costs nothing. Ordinary research is still independent of
 reviewer setup.
 
-Only the reviewer branch loads the [private setup guide](../skills/model-routing/references/reviewer-setup.md).
+Only the reviewer branch loads the [private setup guide](../../skills/model-routing/references/reviewer-setup.md).
 Setup authorizes neither a later paid review nor calibration or application.

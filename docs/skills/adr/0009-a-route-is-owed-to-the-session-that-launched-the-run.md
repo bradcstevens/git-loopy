@@ -1,3 +1,5 @@
+> **Archived historical record from [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills) (Skills ADR-0009).** Bare `#N` references in this file name issues or pull requests in `bradcstevens/git-loopy-skills`; new decisions live in [`docs/adr/`](../../adr/).
+
 # A route is owed to the session that launched the run
 
 `agentStop` fires on every session's stop in the repository, not only on the routing session's.

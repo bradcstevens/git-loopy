@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=sync-branch
+npx skills add bradcstevens/git-loopy --skill=sync-branch
 ```
 
 ```text
 /sync-branch
 ```
 
-[Skill source](../skills/sync-branch/SKILL.md)
+[Skill source](../../skills/sync-branch/SKILL.md)
 
 ## What it does
 

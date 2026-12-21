@@ -1,3 +1,9 @@
+> **Archived.** Historical glossary imported from `bradcstevens/git-loopy-skills`
+> ([`import-provenance.json`](../import-provenance.json)). Root
+> [`GLOSSARY.md`](../../../GLOSSARY.md) is the single active glossary for the
+> combined repository; the chain and worktree terms below are retained as
+> historical reference for the archived ADR-0001..0010 series in [`../adr/`](../adr/).
+
 # Git Loopy Skills
 
 A set of agent skills for the engineering workflow, from a rough idea through to published work.
@@ -26,7 +32,7 @@ _Avoid_: Manual, interactive
 
 **Allowlisted route**:
 A route the chain may spawn when it is AFK-safe. See the
-[current allowlist](./docs/skill-connections.md#how-control-crosses-a-boundary).
+[current allowlist](../skill-connections.md#how-control-crosses-a-boundary).
 
 ### The chain
 

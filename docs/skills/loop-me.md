@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=loop-me
+npx skills add bradcstevens/git-loopy --skill=loop-me
 ```
 
 ```bash
 npx skills update loop-me
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/loop-me)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/loop-me)
 
 ## What it does
 
@@ -46,4 +46,4 @@ A spec is done when an implementer agent could build it without asking a single 
 
 ## Where it fits
 
-`loop-me` is a standalone entry point that borrows the interview from [grilling](./grilling.md) and aims it at your life rather than a codebase — the same relationship [grill-with-docs](./grill-with-docs.md) has to a design. Its output is a spec an implementer can build, so it hands off naturally to [to-tickets](./to-tickets.md) and [implement](./implement.md) once a workflow is worth building. When you're unsure which skill fits the moment, [/ask](../skills/ask/SKILL.md) can help.
+`loop-me` is a standalone entry point that borrows the interview from [grilling](./grilling.md) and aims it at your life rather than a codebase — the same relationship [grill-with-docs](./grill-with-docs.md) has to a design. Its output is a spec an implementer can build, so it hands off naturally to [to-tickets](./to-tickets.md) and [implement](./implement.md) once a workflow is worth building. When you're unsure which skill fits the moment, [/ask](../../skills/ask/SKILL.md) can help.

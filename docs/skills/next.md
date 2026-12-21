@@ -1,4 +1,4 @@
-> **Archived.** `/next` has been retired. Use [`/ask`](../skills/ask/SKILL.md)
+> **Archived.** `/next` has been retired. Use [`/ask`](../../skills/ask/SKILL.md)
 > to choose a workflow or [Skill connections](./skill-connections.md) to find
 > the first unmet gate using current tracker and Git evidence.
 

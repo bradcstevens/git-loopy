@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=to-spec
+npx skills add bradcstevens/git-loopy --skill=to-spec
 ```
 
 ```bash
 npx skills update to-spec
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/to-spec)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/to-spec)
 
 ## What it does
 

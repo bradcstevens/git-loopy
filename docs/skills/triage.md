@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=triage
+npx skills add bradcstevens/git-loopy --skill=triage
 ```
 
 ```bash
 npx skills update triage
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/triage)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/triage)
 
 ## What it does
 
@@ -118,7 +118,7 @@ Yes. The tracker is config, not a hard-coded assumption. People run it against L
 
 ## Where it fits
 
-`triage` is an **on-ramp**, not a step in the main chain. The main flow starts from an idea you had (grill, spec, tickets, implement, review). `triage` is the parallel lane for work that came from someone else. Both lanes end at the same place: an issue labelled `ready-for-agent` with a brief on it. [implement](./implement.md) picks that up the same way it picks up a ticket from [to-tickets](./to-tickets.md). When a request needs more detail before `triage` can brief it, `triage` runs [grilling](./grilling.md) and [domain-modeling](./domain-modeling.md) together, one round of questions at a time, so it records decisions in `GLOSSARY.md` and the ADRs as you make them. When you're not sure which lane you are in, [/ask](../skills/ask/SKILL.md) can help.
+`triage` is an **on-ramp**, not a step in the main chain. The main flow starts from an idea you had (grill, spec, tickets, implement, review). `triage` is the parallel lane for work that came from someone else. Both lanes end at the same place: an issue labelled `ready-for-agent` with a brief on it. [implement](./implement.md) picks that up the same way it picks up a ticket from [to-tickets](./to-tickets.md). When a request needs more detail before `triage` can brief it, `triage` runs [grilling](./grilling.md) and [domain-modeling](./domain-modeling.md) together, one round of questions at a time, so it records decisions in `GLOSSARY.md` and the ADRs as you make them. When you're not sure which lane you are in, [/ask](../../skills/ask/SKILL.md) can help.
 
 Here, `triage` keeps `PRD:` and `Spec:` planning documents out of the agent-ready
 queue. It offers the mapped human-ready role and a decomposition handoff using

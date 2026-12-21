@@ -1,3 +1,9 @@
+> **Historical acceptance map (`bradcstevens/git-loopy-skills#199`).** Issue
+> numbers below (`#199`, `#212`) refer to `bradcstevens/git-loopy-skills`. In the
+> combined `bradcstevens/git-loopy` checkout, `bash scripts/validate-skills.sh`
+> requires prepared runtime Python and Copilot CLI readers by default and runs
+> `python3 -B scripts/test-model-acceptance.py` fail-closed.
+
 # Model skills: offline acceptance for #199
 
 The shared seam is the public helper command in a disposable target, with
@@ -61,7 +67,7 @@ tests. A focused run is not acceptance of the other stories.
 ## Individual story map
 
 The executable map is `STORIES` in
-[`scripts/test-model-acceptance.py`](../scripts/test-model-acceptance.py).
+[`scripts/test-model-acceptance.py`](../../scripts/test-model-acceptance.py).
 Each row below names its principal existing or added command example; the
 executable map includes the complementary negative cases. Test names are in
 `scripts/test-model-<suite>.py`.

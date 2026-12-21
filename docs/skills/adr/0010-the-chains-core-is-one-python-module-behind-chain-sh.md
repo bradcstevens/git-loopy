@@ -1,3 +1,5 @@
+> **Archived historical record from [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills) (Skills ADR-0010).** Bare `#N` references in this file name issues or pull requests in `bradcstevens/git-loopy-skills`; new decisions live in [`docs/adr/`](../../adr/).
+
 # The chain's core is one Python module behind chain.sh
 
 **Bundle location updated:** after the [router retirement](../next.md), the

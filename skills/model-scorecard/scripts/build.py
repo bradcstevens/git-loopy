@@ -42,7 +42,7 @@ def main() -> int:
     preview = args.preview or args.mode == "report-only"
     if (not (skills_repo / ".git").exists() or not sync_script.is_file() or not profiles.is_file()
             or not (profiles.parent / "scripts/list_models.py").is_file()):
-        parser.error("pass --skills-repo with a git-loopy-skills checkout containing the shared writer, inventory validator and profiles")
+        parser.error("pass --skills-repo with a git-loopy Skills checkout containing the shared writer, inventory validator and profiles")
     if not (git_loopy / ".git").exists() or not (sdk_project / "pyproject.toml").is_file():
         parser.error("missing git-loopy checkout or git-loopy/python/pyproject.toml; pass --git-loopy")
     if args.main_model == "auto" or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]*", args.main_model):

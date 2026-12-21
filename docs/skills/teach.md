@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=teach
+npx skills add bradcstevens/git-loopy --skill=teach
 ```
 
 ```bash
 npx skills update teach
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/teach)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/teach)
 
 ## What it does
 
@@ -106,4 +106,4 @@ There is no canonical answer, and the reported differences are large. Users repo
 
 `teach` is a **reach-for-it-anytime standalone**. It is not a step in a build chain and shares no artifacts with the engineering flow; it works in its own directory for as long as you study the topic.
 
-Its one real neighbour is [handoff](./handoff.md). Together they answer "what do I do if I'm being grilled about something I don't understand?" Don't stop the grilling to learn. `/handoff` to a teaching workspace, learn the topic there with `/teach`, then go back and continue where you left off. The nearby alternative is [research](./research.md), for when what you want is a cited document rather than lessons and retention. When you are not sure which skill or flow fits, [/ask](../skills/ask/SKILL.md) can help.
+Its one real neighbour is [handoff](./handoff.md). Together they answer "what do I do if I'm being grilled about something I don't understand?" Don't stop the grilling to learn. `/handoff` to a teaching workspace, learn the topic there with `/teach`, then go back and continue where you left off. The nearby alternative is [research](./research.md), for when what you want is a cited document rather than lessons and retention. When you are not sure which skill or flow fits, [/ask](../../skills/ask/SKILL.md) can help.

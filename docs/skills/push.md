@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=push
+npx skills add bradcstevens/git-loopy --skill=push
 ```
 
 ```text
 /push
 ```
 
-[Skill source](../skills/push/SKILL.md)
+[Skill source](../../skills/push/SKILL.md)
 
 ## What it does
 

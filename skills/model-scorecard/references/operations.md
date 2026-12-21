@@ -20,11 +20,11 @@ Resolve the intended git-loopy checkout to an explicit absolute path; do not
 infer a sibling clone or assume a machine-specific default. Its environment carries the Copilot SDK, and
 its Run logs and `config.toml` feed the scorecard.
 
-Resolve the git-loopy-skills checkout too. The build defaults to the repository containing this skill (following symlinks); an independently installed copy must receive `--skills-repo <checkout>`. It must contain `skills/model-scorecard/scripts/sync_skill_headers.py` and the scorecard profiles. Preserve unrelated edits and inspect the target skill headers and agents before running.
+Resolve the skills catalog checkout too (the combined `git-loopy` checkout by default). The build defaults to the repository containing this skill (following symlinks); an independently installed copy must receive `--skills-repo <checkout>`. It must contain `skills/model-scorecard/scripts/sync_skill_headers.py` and the scorecard profiles. Preserve unrelated edits and inspect the target skill headers and `agents/<skill>.agent.md` files before running.
 The target checkout supplies the role profiles and the shared projection rule.
 
 Read [current role constraints](roles.md) for both fresh and recorded runs.
-For fresh constraints use the source reader's [pinned role evidence](roles.md#pinned-role-evidence),
+For fresh constraints use the source reader's [verified role evidence](roles.md#verified-role-evidence),
 not Planner launch readiness.
 Record current runtime role access and escalation rules in `role-constraints.json`.
 Record the reader/revision in `source`, an ISO UTC `captured_at`, `schema_version: 1`,
@@ -55,7 +55,7 @@ missing capabilities without downloading or changing the prepared environment.
 For recorded inputs, no browser setup, inventory calls or measurement is needed:
 ```bash
 "<skill-dir>/scripts/build.sh" report-only \
-  --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
+  --git-loopy "<git-loopy>" --skills-repo "<git-loopy>" \
   --main-model "<main-session-model-id>" --run-dir "<private-recorded-run>"
 ```
 
@@ -72,7 +72,7 @@ For fresh capture:
 
 ```bash
 "<skill-dir>/scripts/build.sh" report-only \
-  --git-loopy "<git-loopy>" --skills-repo "<git-loopy-skills>" \
+  --git-loopy "<git-loopy>" --skills-repo "<git-loopy>" \
   --main-model "<main-session-model-id>" \
   --output-dir "<new-private-output>" \
   --role-constraints "<current-role-constraints.json>"

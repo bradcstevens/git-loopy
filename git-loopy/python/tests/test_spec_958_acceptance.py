@@ -135,8 +135,9 @@ def test_disclosure_keeps_maintainer_rationale_out_of_agent_instructions(
     assert "### Feedback-loop exclusions" not in agents
     assert "pre-existing errors" not in section(agents, "## Feedback loops")
     assert "git clone" not in agents
-    assert "git clone" in skills
-    assert "pin is last" in skills
+    assert "validate-skills.sh" not in agents
+    assert "validate-skills.sh" in skills
+    assert "sole authoring home" in skills
 
 
 def test_disclosure_preserves_the_feedback_loop_table_byte_for_byte(
@@ -177,13 +178,13 @@ def test_disclosure_preserves_the_feedback_loop_table_byte_for_byte(
             ("runner-family-gate.yml",),
         ),
         (
-            "`python -m git_loopy.skill_source`",
-            ("unreachable upstream", "test_skill_source.py"),
+            "Legacy `python -m git_loopy.skill_source` (retired by ADR-0109)",
+            ("retired by ADR-0109", "test_skill_candidate.py", "test_catalog_snapshot.py"),
             ("skill_source",),
         ),
         (
             "`git-loopy doctor --apply`",
-            ("refreshes", "test_skill_install.py", "test_doctorcmd.py"),
+            ("mutates machine-global", "test_skill_install.py", "test_doctorcmd.py"),
             ("doctor",),
         ),
         (
@@ -197,14 +198,9 @@ def test_disclosure_preserves_the_feedback_loop_table_byte_for_byte(
             ("adr_number",),
         ),
         (
-            "A paired Skill change",
-            ("working surface, not a loop",),
-            ("skill_candidate", "git-loopy-skills"),
-        ),
-        (
-            "The cross-repo Skills proof",
-            ("unreachable", "test_cross_repo_skills_proof_workflow.py"),
-            ("cross-repo-skills-proof",),
+            "The full Skill authoring gate (`scripts/validate-skills.sh`)",
+            ("Node", "Ruby with Psych", "skills-authoring-gate.yml"),
+            ("validate-skills.sh", "git-loopy-skills"),
         ),
         (
             "`python -m git_loopy.release_rehearsal`",

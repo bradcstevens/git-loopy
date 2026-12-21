@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=wizard
+npx skills add bradcstevens/git-loopy --skill=wizard
 ```
 
 ```bash
 npx skills update wizard
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/wizard)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/wizard)
 
 ## What it does
 
@@ -53,7 +53,7 @@ For each captured value, scoping decides where it goes:
 
 ## The template already solves the UX
 
-The [template](../skills/wizard/template.sh) ships the whole experience: stage progress, confirmation gates, cross-platform URL opening including WSL, hidden entry for secrets, idempotent `.env` upserts, `gh secret` / `gh variable` writes, and a closing summary of everything it had to skip. Everything above the `STAGES` marker is a fixed library, identical in every wizard and never hand-edited. Because the library never changes, every wizard behaves the same way. The only work per wizard is to scope the procedure and author its stages.
+The [template](../../skills/wizard/template.sh) ships the whole experience: stage progress, confirmation gates, cross-platform URL opening including WSL, hidden entry for secrets, idempotent `.env` upserts, `gh secret` / `gh variable` writes, and a closing summary of everything it had to skip. Everything above the `STAGES` marker is a fixed library, identical in every wizard and never hand-edited. Because the library never changes, every wizard behaves the same way. The only work per wizard is to scope the procedure and author its stages.
 
 The pinned template uses Readline for visible input, quotes values when writing `.env`, writes through symlinks without replacing them, and warns if it cannot open a URL. `ask` and `ask_secret` fail on EOF with no input, rather than silently accepting an empty value.
 
@@ -107,4 +107,4 @@ Upstream promoted it to `engineering/` in v1.2. Here it lives in `skills/wizard/
 
 ## Where it fits
 
-`wizard` is a reach-for-it-anytime standalone, sitting at the line where automation stops and a human has to click. Its nearest neighbour is [setup-git-loopy-skills](./setup-git-loopy-skills.md), because both exist to get a repo into a working state. That one configures this skill set, and `wizard` generates a setup path for everything else. It also pairs with [implement](./implement.md): when a build lands a feature that needs credentials or a manual cutover, a wizard covers the steps only a human can do. When you're unsure which skill fits the moment, [/ask](../skills/ask/SKILL.md) can help.
+`wizard` is a reach-for-it-anytime standalone, sitting at the line where automation stops and a human has to click. Its nearest neighbour is [setup-git-loopy-skills](./setup-git-loopy-skills.md), because both exist to get a repo into a working state. That one configures this skill set, and `wizard` generates a setup path for everything else. It also pairs with [implement](./implement.md): when a build lands a feature that needs credentials or a manual cutover, a wizard covers the steps only a human can do. When you're unsure which skill fits the moment, [/ask](../../skills/ask/SKILL.md) can help.

@@ -1,3 +1,5 @@
+> **Archived historical record from [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills) (Skills ADR-0008).** Bare `#N` references in this file name issues or pull requests in `bradcstevens/git-loopy-skills`; new decisions live in [`docs/adr/`](../../adr/).
+
 # A route is confirmed by the next `stop_hook_active` turn, not by the block that asked for it
 
 `agentStop` writes `route_requested_at` and an attempt count when it blocks, and writes `routed`

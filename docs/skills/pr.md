@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=pr
+npx skills add bradcstevens/git-loopy --skill=pr
 ```
 
 ```text
 /pr
 ```
 
-[Skill source](../skills/pr/SKILL.md)
+[Skill source](../../skills/pr/SKILL.md)
 
 ## What it does
 
@@ -46,7 +46,7 @@ Not blindly, and that is the point of stating it. The agent that wrote the chang
 
 **Does it open the PR for me?**
 
-No. `pr` covers only the body. In this repo, [push](./push.md) publishes the branch and creates or updates its PR, calling the Skill tool with "pr" to write the body in either case. [implement](./implement.md) produces the commits and hands the candidate to [code-review](./code-review.md); publication stays with `push`. [implement-spec](../skills/implement-spec/SKILL.md) can also open a draft PR when your issue tracker closes work through PRs or when you ask for one. Because `pr` is model-invoked, the agent uses this shape for the body whenever you ask it to open a PR.
+No. `pr` covers only the body. In this repo, [push](./push.md) publishes the branch and creates or updates its PR, calling the Skill tool with "pr" to write the body in either case. [implement](./implement.md) produces the commits and hands the candidate to [code-review](./code-review.md); publication stays with `push`. [implement-spec](../../skills/implement-spec/SKILL.md) can also open a draft PR when your issue tracker closes work through PRs or when you ask for one. Because `pr` is model-invoked, the agent uses this shape for the body whenever you ask it to open a PR.
 
 **Won't it just produce another wall of text and diagrams?**
 
@@ -90,4 +90,4 @@ Not by itself. One user's approach is a standing instruction in the repo's agent
 - [code-review](./code-review.md) runs before it, because a PR body should describe a diff that has already been reviewed.
 - [implement](./implement.md) produces the commits the body describes.
 
-Use [/ask](../skills/ask/SKILL.md) to choose a workflow.
+Use [/ask](../../skills/ask/SKILL.md) to choose a workflow.

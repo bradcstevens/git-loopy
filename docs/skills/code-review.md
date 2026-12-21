@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=code-review
+npx skills add bradcstevens/git-loopy --skill=code-review
 ```
 
 ```bash
 npx skills update code-review
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/code-review)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/code-review)
 
 ## What it does
 
@@ -46,8 +46,8 @@ caller supplies it. Otherwise, it looks in this order:
 Step 1 depends on the tracker doc, which [setup-git-loopy-skills](./setup-git-loopy-skills.md) writes. Without it the axis still works if you hand it a path. With no spec at all, the skill skips the Spec sub-agent and the report says "no spec available" rather than inventing requirements.
 
 For Microsoft technologies, call the Skill tool with "microsoft-code-reference" for
-[API usage](../skills/microsoft-code-reference/SKILL.md), then call it with "microsoft-docs" for
-[documented behavior](../skills/microsoft-docs/SKILL.md).
+[API usage](../../skills/microsoft-code-reference/SKILL.md), then call it with "microsoft-docs" for
+[documented behavior](../../skills/microsoft-docs/SKILL.md).
 
 ## Record the review
 
@@ -58,7 +58,7 @@ reviewed before it replaces an older PR head. If the reviewed target moved, the 
 is stale; remediation and conflict resolution always require a new review.
 
 Record findings on the ticket. When there are no blocking defects, the evidence comment
-includes the canonical output from the [bundled helper](../skills/setup-git-loopy-skills/scripts/review-clean-record.py):
+includes the canonical output from the [bundled helper](../../skills/setup-git-loopy-skills/scripts/review-clean-record.py):
 `review-clean: head=<full-sha>`. The merge gate uses the same script to match the record.
 A clean head recommends [push](./push.md); findings recommend a human invocation
 of [implement](./implement.md). A skipped Spec axis or work-in-progress review
@@ -143,4 +143,4 @@ review; later edits require a new candidate and review.
 - [to-spec](./to-spec.md) and [to-tickets](./to-tickets.md) produce the document the Spec axis checks against, so a vague spec makes that axis vague.
 - [improve-codebase-architecture](./improve-codebase-architecture.md) is the whole-codebase counterpart, because this skill only looks at one diff.
 
-Use [/ask](../skills/ask/SKILL.md) to choose a workflow.
+Use [/ask](../../skills/ask/SKILL.md) to choose a workflow.

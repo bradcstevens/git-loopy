@@ -140,12 +140,13 @@ fi
 
 while IFS= read -r line; do
   doc="${line%%:*}"
-  target="$(printf '%s\n' "${line#*:}" | sed -E 's/^\]\(\.\///; s/\)$//')"
+  target="$(printf '%s\n' "${line#*:}" | sed -E 's/^\]\(//; s/(#[^)]*)?\)$//')"
   # A relative link resolves against the directory of the file that carries
-  # it, not against docs/ — otherwise every cross-link inside docs/adr/ is
-  # reported missing.
-  [ -f "$(dirname "$doc")/$target" ] || err "$doc links to missing $(dirname "$doc")/$target"
-done < <(grep -roE '\]\(\./[a-z0-9.-]+\.md\)' docs | sort -u)
+  # it, not against docs/ — otherwise cross-links inside docs/adr/ or
+  # docs/skills/ are reported against the wrong root.
+  resolved="$(dirname "$doc")/$target"
+  [ -e "$resolved" ] || err "$doc links to missing $resolved"
+done < <(grep -roE '\]\(\.\.?/[A-Za-z0-9_./-]+(#[-A-Za-z0-9_]+)?\)' docs | grep -v '^docs/research/' | sort -u)
 
 chain_hook=".github/hooks/git-loopy-chain.json"
 if [ ! -f "$chain_hook" ]; then

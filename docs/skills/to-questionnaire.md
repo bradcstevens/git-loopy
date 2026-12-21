@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=to-questionnaire
+npx skills add bradcstevens/git-loopy --skill=to-questionnaire
 ```
 
 ```bash
 npx skills update to-questionnaire
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/to-questionnaire)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/to-questionnaire)
 
 ## What it does
 
@@ -87,4 +87,4 @@ Yes, and plenty of people did before it existed: `OPEN_QUESTIONS.md` files, spre
 
 `to-questionnaire` is a reach-for-it-anytime standalone. You use it where your own knowledge ends and the next move is to ask another person, not to run another skill. That is most often mid-flow, when planning has stalled on something that isn't yours to decide.
 
-Its neighbour is [grill-me](https://aihero.dev/skills-grill-me), and the two differ on where the answers live. Grilling gets the answers from you; a questionnaire gets them from someone else. Feed what comes back into another grilling round, or into [grill-with-docs](./grill-with-docs.md) or [to-spec](./to-spec.md) if the work is heading for a build. When you're unsure which skill fits the moment, [/ask](../skills/ask/SKILL.md) can help.
+Its neighbour is [grill-me](https://aihero.dev/skills-grill-me), and the two differ on where the answers live. Grilling gets the answers from you; a questionnaire gets them from someone else. Feed what comes back into another grilling round, or into [grill-with-docs](./grill-with-docs.md) or [to-spec](./to-spec.md) if the work is heading for a build. When you're unsure which skill fits the moment, [/ask](../../skills/ask/SKILL.md) can help.

@@ -12,7 +12,7 @@ It repairs the roster, publishes the scorecard and applies runtime-only routing,
 in that order. The individual commands stay independent.
 
 See the maintained [selection, migration, scope and cost
-tables](../skills/model-scorecard/references/modes.md) for all modes and the
+tables](../../skills/model-scorecard/references/modes.md) for all modes and the
 replacements for the retired names. Each skill bundles this guide and its
 required commands, installs independently, and starts nothing when installed
 or read. No unpublished reviewer or mandatory skill order is required.

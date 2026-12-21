@@ -385,9 +385,11 @@ label excludes a candidate as `non_execution_task_type`, even when it also
 carries an execution label. Only a human resolves that conflict; the Runner
 does not relabel it.
 
-The same catalog pin installs all seven profiles under
-`<config-home>/git-loopy/profiles/`. They are verified and repaired with the
-Skills; absent or drifted profiles that cannot be repaired refuse preflight.
+The Runner's **Catalog snapshot** installs all seven profiles under
+`<config-home>/git-loopy/profiles/` alongside `<config-home>/git-loopy/skills/`
+and `<config-home>/git-loopy/LICENSE` ([ADR-0109](../../docs/adr/0109-git-loopy-owns-the-skills-project.md)). They are verified and repaired locally from
+that snapshot; absent, stale, drifted, interrupted, or linked/unproven profiles
+that cannot be verified refuse preflight.
 No repository or personal source overrides them. Profiles carry role
 instructions, Required and Permitted Skills, and access, not models or effort:
 Routing remains the sizing authority.
@@ -458,10 +460,11 @@ permission settings. It changes permissions, not the Planner's interactive
 workflow or the requirement for human approval of the proposed graph. Existing
 Copilot denials and Sandbox policy still apply.
 
-Before launch, git-loopy refreshes its installed catalog and verifies that the
-profiles match the pin. A matching install needs no network. An unreachable
-upstream warns; no usable install, or profiles that cannot be repaired to the
-pin, refuse. The model and effort come from Routing's `planning` row, using
+Before launch, git-loopy refreshes and verifies its installed catalog, Agent
+profiles, and dual-MIT notice from its local **Catalog snapshot**. A matching
+install rewrites nothing and needs no network; recognized managed drift or a
+legacy external-pin install is replaced locally, while symlinked, unproven, or
+corrupt snapshot states refuse with recovery guidance. The model and effort come from Routing's `planning` row, using
 the same resolution as Pickup, or the Default pair if no row resolves.
 Dynamic assessment is never elected. Explicit `--model` or
 `--reasoning-effort` (and their `GIT_LOOPY_*` environment equivalents) suppress
@@ -918,7 +921,8 @@ the tracker.
 
 ## First-run setup (`git-loopy init`)
 
-`git-loopy init` is an interactive wizard that installs the pinned Skill catalog
+`git-loopy init` is an interactive wizard that installs this Runner build's
+verified **Catalog snapshot** (`skills/`, `profiles/`, and `LICENSE`)
 and writes a [`config.toml`](#persistent-config-configtoml) (and, by default,
 scaffolds an editable `PROMPT.md` override) into a chosen **scope**, then
 **exits** — it never starts the loop. You rarely run it by hand: the **first**
@@ -962,14 +966,16 @@ The wizard:
   the step you picked, so correcting one answer does not restart setup.
 - **Installs the workflow Skill catalog first**, before collecting anything —
   because the **Skill policy** you are about to choose is a choice among the
-  installed catalog. It clones
-  [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills)
-  at the revision this distribution pins (`git_loopy/skill_source.json`) into
-  `<config-home>/git-loopy/skills/`. That location is **machine-wide and
+  installed catalog. It stages and verifies this Python Runner build's local
+  **Catalog snapshot** (`<release-version>+sha256:<digest>`) into
+  `<config-home>/git-loopy/{skills,profiles,LICENSE}` without fetching a
+  separate Git repository ([ADR-0109](../../docs/adr/0109-git-loopy-owns-the-skills-project.md)). That location is **machine-wide and
   scope-independent**: `--global` and `--project` install to the same place and
-  only decide which Config the rest of setup writes. git-loopy ships no Skills
-  of its own, and every later Run refreshes this install against the pin
-  ([ADR-0025](../../docs/adr/0025-installed-skill-catalog.md)).
+  only decide which Config the rest of setup writes. Every later Run,
+  `git-loopy plan`, `git-loopy update`, and `git-loopy doctor --apply` verifies
+  this managed installation against the Runner's snapshot
+  ([ADR-0025](../../docs/adr/0025-installed-skill-catalog.md),
+  [ADR-0109](../../docs/adr/0109-git-loopy-owns-the-skills-project.md)).
 - **Then offers (default yes)** to scaffold an editable `PROMPT.md` override
   into the scope — project `./git-loopy/PROMPT.md`, global
   `~/.config/git-loopy/PROMPT.md`. Nothing is written into `.copilot/skills/`,
@@ -992,7 +998,7 @@ The wizard:
   ```text
   git-loopy init cancelled; no Config, prompt override, Skill policy, or
   tracker label was written. The prerequisite Skill catalog install is
-  machine-wide and remains at ~/.config/git-loopy/skills (revision 4f1c2a9e8b03).
+  machine-wide and remains at ~/.config/git-loopy/skills (revision 0.11.3 (4f1c2a9e8b03)).
   ```
 
 ### Explicit routing setup

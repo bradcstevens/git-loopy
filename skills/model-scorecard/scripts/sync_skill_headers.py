@@ -373,7 +373,7 @@ def effective_document(headers: dict, wanted: dict, decision: dict | None) -> di
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--skills-repo", type=Path, default=DEFAULT_REPO, help="git-loopy-skills clone to edit")
+    parser.add_argument("--skills-repo", type=Path, default=DEFAULT_REPO, help="combined git-loopy Skills checkout to edit")
     parser.add_argument("--headers", type=Path, help=f"skill picks; defaults to <skills-repo>/{HEADERS}")
     parser.add_argument("--decision", type=Path, help="model-routing decision.json whose role profiles replace the picks")
     parser.add_argument("--plan-json", type=Path, help="save a complete projection for a caller-owned transaction; never write targets")

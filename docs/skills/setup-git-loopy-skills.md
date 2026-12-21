@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=setup-git-loopy-skills
+npx skills add bradcstevens/git-loopy --skill=setup-git-loopy-skills
 ```
 
 ```bash
 npx skills update setup-git-loopy-skills
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/setup-git-loopy-skills)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/setup-git-loopy-skills)
 
 ## What it does
 

@@ -1,3 +1,5 @@
+> **Archived historical record from [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills) (Skills ADR-0005).** Bare `#N` references in this file name issues or pull requests in `bradcstevens/git-loopy-skills`; new decisions live in [`docs/adr/`](../../adr/).
+
 # A hook payload field is required only where the chain reads it
 
 `complete` validates the `subagentStop` fields it actually reads — and which ones it reads depends

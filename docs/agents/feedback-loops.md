@@ -107,19 +107,21 @@ blocking gate:
   on Windows. Those tests are already part of the Rust suite above on a Windows
   host; another row would either repeat them there or require Windows APIs on an
   operator's non-Windows host. CI supplies that additional platform evidence.
-- **`python -m git_loopy.skill_source`** (acquire and validate the pinned external
-  Skill catalog, ADR-0023) reaches the network, so it can never be a gate: an
-  unreachable upstream would make Integration red for a reason no change here
-  caused. Its offline half — the immutable pin, the real fetch/checkout path over
-  a `file://` remote, and every validation failure — is covered by
-  `tests/test_skill_source.py` inside the Python suite row.
-- **`git-loopy doctor --apply`** refreshes that same catalog before it repairs a
-  Skill policy (#518), so it inherits the same exclusion for the same reason. Its
-  offline half — the pin comparison, the `absent`/`drifted`/`matching` verdicts,
-  the "refresh, do not prune" rule they impose on a missing-Skill row, and the
-  refresh itself over a `file://` remote — is covered by
-  `tests/test_skill_install.py` and `tests/test_doctorcmd.py` inside the Python
-  suite row.
+- **Legacy `python -m git_loopy.skill_source` (retired by ADR-0109)** formerly
+  fetched the pinned external Skill catalog over the network, which could never
+  be a gate because an unreachable upstream would make Integration red for a
+  reason no change here caused. Under ADR-0109, the Python Runner packages a
+  verified **Catalog snapshot** from this repository's `skills/`, `profiles/`,
+  and `LICENSE`, and `python -m git_loopy.skill_candidate` plus
+  `tests/test_skill_candidate.py` and `tests/test_catalog_snapshot.py` verify
+  those inputs offline inside the Python suite row.
+- **`git-loopy doctor --apply`** mutates machine-global catalog and saved-policy
+  state on an operator's host (#518, #1079), so it is never a gate row. Its
+  offline verification — snapshot comparison, `absent`/`stale`/`drifted`/`interrupted`/`unsafe`/`matching`
+  verdicts, the "refresh, do not prune" rule on missing policy names, and local
+  snapshot repair without network fetches — is covered in disposable homes by
+  `tests/test_skill_install.py`, `tests/test_skill_install_upgrade.py`, and
+  `tests/test_doctorcmd.py` inside the Python suite row.
 - **`python -m git_loopy.sdk_feed`** reports when the corporate Python feed
   carries a `github-copilot-sdk` release newer than the pin in the Runner
   manifest (#639). It reaches the network, so it can never be a gate: an
@@ -142,29 +144,17 @@ blocking gate:
   that exit non-zero without printing a number — is covered by
   `tests/test_adr_number.py` inside the Python suite row. An incomplete or failed
   read is an error, never permission to number from stale or partial data.
-- **A paired Skill change** (ADR-0064) is authored in a sibling clone of
-  `bradcstevens/git-loopy-skills`, published, proved, then pinned. It is a
-  working surface, not a loop: proving it reaches that clone, and an
-  unreachable upstream would make Integration red for a reason no change here
-  caused. The Iteration runs that proof itself. The gate still runs from this
-  repository alone.
-- **The cross-repo Skills proof** in `cross-repo-skills-proof.yml` (#632) acquires
-  that same pinned catalog and then runs the three Python-suite checks that read
-  it — that the profiles' Required and Permitted Skills resolve at the pin,
-  that Skill reference routing resolves, and that the Skill-authored label vocabulary
-  matches what this repository provisions — each of which otherwise skips rather
-  than fails when the catalog is not acquired or its HEAD differs from the pin.
-  A stale-acquisition skip names both revisions and the re-acquire command;
-  an unprovable revision, dirty working tree at the pin, or invalid pinned
-  content still fails. These guards never refresh the acquisition themselves.
-  It inherits the same network
-  exclusion as `python -m git_loopy.skill_source` above for the same reason: an
-  unreachable `bradcstevens/git-loopy-skills` would make Integration red for a
-  reason no change here caused. CI supplies this as a required job precisely
-  because Integration cannot, the same way it supplies the native Windows
-  timezone proof above; the three checks stay offline-safe skips everywhere
-  else, and the job's own shape is covered by
-  `tests/test_cross_repo_skills_proof_workflow.py` inside the Python suite row.
+- **The full Skill authoring gate (`scripts/validate-skills.sh`)** runs Ruby
+  with Psych (`scripts/lint-skills.rb`), Node (`scripts/build-readme.mjs`),
+  prepared runtime and Copilot CLI readers (`scripts/test-model-acceptance.py`),
+  and the `npx skills` standalone installer across all 49 selectable Skills.
+  Making it an `AGENTS.md` gate row would add Node, `npx`, and Ruby with Psych
+  as prerequisites for every Integration host even on unrelated changes
+  (ADR-0109). Instead, offline snapshot, profile, reference, and label checks
+  run inside the Python suite row, while Skill contributors run
+  `bash scripts/validate-skills.sh` and CI enforces `skills-authoring-gate.yml`
+  (covered by `tests/test_skills_authoring_gate_workflow.py`, replacing the
+  retired `cross-repo-skills-proof.yml` and sibling-clone paired-change flow).
 - **`python -m git_loopy.release_rehearsal`** (prove a promoted stable snapshot
   before any public tag exists, ADR-0059) *runs this table* over its candidate,
   so declaring it as a row would make Integration gate itself recursively. It is

@@ -1,112 +1,141 @@
 # The Skill catalog's source of record
 
-> Where git-loopy's workflow **Skill catalog** comes from, how it gets onto your
-> machine, and how a maintainer proves the exact revision git-loopy stands
-> behind.
+> Where git-loopy's **Skills project** lives, how **Standalone installations**
+> and the Python Runner's **Catalog snapshot** get onto your machine, what
+> changed at cutover under ADR-0023, ADR-0025, and ADR-0064, and how maintainers
+> validate and upgrade installations.
 
-Read this when you are refreshing the catalog, auditing what an installation
-obtains, or answering "which Skills did that Run actually use?". The decisions
-behind it are [ADR-0023](adr/0023-pinned-external-skill-catalog.md) (the pin and
-its validation), [ADR-0025](adr/0025-installed-skill-catalog.md) (installing
-instead of shipping), and
+Read this when you are editing Skills or Agent profiles, auditing what an
+installation obtains, or answering "which Skills did that Run actually use?".
+The architecture decisions behind it are
+[ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md) (git-loopy owns the
+Skills project, standalone installations, and the Catalog snapshot), amending
+[ADR-0023](adr/0023-pinned-external-skill-catalog.md),
+[ADR-0025](adr/0025-installed-skill-catalog.md), and
 [ADR-0064](adr/0064-a-paired-skill-change-is-published-proved-then-pinned.md)
-(a paired change is published, proved, then pinned). Which Skills a Run may
-*load* is a separate question, answered by [`docs/skill-policy.md`](skill-policy.md).
+while retaining [ADR-0086](adr/0086-agent-profiles-are-markdown-beside-the-skills-proved-and-installed-with-the-catalog.md)
+(profile validation) and [ADR-0087](adr/0087-the-planner-is-generated-from-the-pin-and-launched-into-the-loop-engineers-harness.md)
+(the human-led Planner). Which Skills a Run may *load* is a separate question,
+answered by [`docs/skill-policy.md`](skill-policy.md).
 
 ---
 
-## One catalog, installed
+## One authoring home, two installation paths
 
-**git-loopy ships no Skills.** A distribution carries the *pin*; the Skills
-themselves are installed from the pinned external repository into git-loopy's own
-config scope.
+`bradcstevens/git-loopy` is the sole authoring home of the **Skills project**
+(`skills/`, `profiles/`, `scripts/`, `docs/skills/`, opt-in `agents/`, and dual-MIT
+`LICENSE`). Two independent cadences serve standalone clients and autonomous Runs:
 
 ```
-bradcstevens/git-loopy-skills @ the pinned revision   source of record
-    │  installed at `git-loopy init`, refreshed at the start of every Run
-    ▼
-<config-home>/git-loopy/skills/                       the installed catalog
+bradcstevens/git-loopy (published main)                authoring source of record
     │
-    ▼
-the one Skill source git-loopy provides for itself
+    ├──► npx skills add bradcstevens/git-loopy         Standalone installation (direct client)
+    │
+    └──► Python Runner build (git_loopy/_catalog_snapshot/)
+             │  verified at build time; staged locally at init / update / doctor --apply / plan / Run
+             ▼
+         <config-home>/git-loopy/{skills,profiles,LICENSE}   the installed catalog
 ```
 
-| Layer | Lives in | Reached |
-| --- | --- | --- |
-| **External catalog** — the source of record | [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills) at the pinned revision | at setup, and at the start of every Run |
-| **Installed catalog** | `<config-home>/git-loopy/skills/` on your machine | from disk, every Iteration |
+| Path | Source | Lives in | Reached |
+| --- | --- | --- | --- |
+| **Standalone installation** | `bradcstevens/git-loopy` on published `main` | your agent client's Skill directory (for example `~/.copilot/skills/` or `.agents/skills/`) | when you run `npx skills add` or `npx skills update` |
+| **Catalog snapshot** | `git_loopy/_catalog_snapshot/` inside the built Python Runner (`<release-version>+sha256:<digest>`) | inside the Python Runner distribution | offline during `init`, `update`, `doctor --apply`, `plan`, and Run preflight |
+| **Installed catalog** | staged and verified from the Runner's **Catalog snapshot** | `<config-home>/git-loopy/skills/` (beside `profiles/`, `LICENSE`, and `skill-catalog.json`) | from disk, every Iteration |
 
 `<config-home>` is `$XDG_CONFIG_HOME` if set, else `~/.config` — the same rule
 the rest of git-loopy's global scope follows, so the catalog sits beside the
-`config.toml` that governs it. Two siblings support it and are deliberately
-*not* inside it, so nothing bookkeeping-shaped can be mistaken for a Skill:
+`config.toml` that governs it. Its managed siblings stay *outside* `skills/`, so
+nothing bookkeeping-shaped can be mistaken for a Skill:
 
 | Path | What it is |
 | --- | --- |
-| `<config-home>/git-loopy/skills/` | the Skill root: Skills, and nothing else |
-| `<config-home>/git-loopy/skill-catalog/` | the private checkout the install is cut from |
-| `<config-home>/git-loopy/profiles/` | the seven Agent profiles, installed beside the Skills |
-| `<config-home>/git-loopy/skill-catalog.json` | the schema-2 install record: repository, revision, Skill names, and a digest for each root |
+| `<config-home>/git-loopy/skills/` | the Skill root: the 45 top-level public Skills (49 selectable), and nothing else |
+| `<config-home>/git-loopy/profiles/` | the seven Task-type Agent profiles, installed beside the Skills |
+| `<config-home>/git-loopy/LICENSE` | the dual-MIT notice (`Brad Stevens` and `Matt Pocock` / `mattpocock/skills`) |
+| `<config-home>/git-loopy/skill-catalog.json` | the schema-2 install record: `packaged-snapshot`, `<release-version>+sha256:<digest>`, Skill names, and per-root + notice digests |
+| `<config-home>/git-loopy/skill-catalog/` | legacy pre-cutover private Git checkout (preserved untouched on upgrade; never fetched or read by current Runners) |
 
-Your project's `.copilot/skills/` is **not** read. Neither is `~/.copilot/skills/`.
-A Run's Skills are the pinned catalog, so "which Skills ran" is answerable from
-the pin alone — and setup never writes a Skill into your repository.
+Your project's `.copilot/skills/` is **not** read by git-loopy, nor is a
+repository checkout's `skills/` or `~/.copilot/skills/`. A Run's Skills and
+profiles come solely from the verified **installed catalog**, so editing a
+working copy or installing a newer Skill interactively never changes a released
+Runner's behavior until that Runner is rebuilt.
 
 ---
 
-## When it installs, and what happens offline
+## When it installs, and how upgrade and recovery work
 
 | Moment | Behaviour |
 | --- | --- |
-| `git-loopy init` | installs the catalog **before** collecting anything, because the Skill policy you are about to choose is a choice among the installed catalog |
-| the start of every Run | refreshes it from the pin, before the Skill preflight |
-| already at the pinned revision, tree intact | no-op; **no connection is opened** |
-| pin moved | the new revision replaces the old one **wholesale** — a Skill retired upstream is gone |
-| a Skill was hand-edited | detected by digest and **repaired**; the installed catalog is git-loopy's to own, so change the pin, not the files |
-| upstream unreachable, catalog installed at an older pin | the intact install is preserved with a **warning**, but Run preflight refuses profiles that do not match the active pin |
-| upstream unreachable, nothing installed | the Run **fails at preflight** — it has no Skills to expose, and discovering that one Iteration later is worse |
-| the acquired revision fails validation | nothing is replaced; the previous install stays exactly as it was |
-
-An install is staged beside the Skill root and swapped into place, so an
-interrupted install never leaves half a catalog.
+| `git-loopy init` | stages and verifies the local **Catalog snapshot** **before** collecting anything, because the Skill policy you choose is a choice among the installed catalog |
+| `git-loopy plan`, `git-loopy update`, `git-loopy doctor --apply`, and every Run | verify `skills/`, `profiles/`, executable helper bits, and `LICENSE` against the Runner's expected snapshot; **no network connection is opened** |
+| already matching (`matching`) | no-op; zero files rewritten |
+| upgrading from a pre-cutover Release (`legacy_migratable`) or older snapshot (`stale_snapshot`) | recognized managed `skill-catalog.json` (including schema-1/schema-2 `bradcstevens/git-loopy-skills` records) stages `skills/`, `profiles/`, and `LICENSE` together, replaces stale/retired managed contents wholesale, commits the new record last, and preserves saved Config, `PROMPT.md`, personal `~/.copilot` installs, and any legacy `skill-catalog/` cache |
+| managed file edited or deleted (`drifted_managed`) | detected by digest, notice, or executable-mode check (`doctor` reports `drifted` read-only); repaired locally from the snapshot by `doctor --apply`, `update`, `plan`, or Run refresh |
+| interrupted replacement (`interrupted_replacement`) | `.skill-catalog.json.incoming` or staging residue refuses Runs so mixed versions never execute; `doctor --apply` or `update` completes replacement cleanly |
+| developer links or unrecorded files (`symlinked_path`, `ambiguous_ownership`, `unsafe_path`) | both read-only `doctor` and mutating refresh/repair refuse without following symlinks or overwriting unowned files, printing the exact path to unlink or move first |
+| missing or tampered packaged snapshot | refuses closed (`could not verify` in `doctor`), never falling back to a Git fetch, live checkout, or unverified local directory |
 
 ---
 
-## The pin
+## What changed at cutover, and what stays true
 
-`git-loopy/python/git_loopy/skill_source.json` is the whole record:
+At the [ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md) cutover (#1068):
 
-```json
-{
-  "schema_version": 2,
-  "repository": "bradcstevens/git-loopy-skills",
-  "url": "https://github.com/bradcstevens/git-loopy-skills.git",
-  "revision": "<full 40-character commit SHA>",
-  "skills_directory": "skills",
-  "profiles_directory": "profiles",
-  "license": {
-    "spdx_id": "MIT",
-    "path": "LICENSE",
-    "sha256": "<digest of the exact notice the catalog carries>",
-    "required_text": ["..."]
-  },
-  "provenance_paths": ["README.md"]
-}
-```
+- **Replaced from [ADR-0023](adr/0023-pinned-external-skill-catalog.md):** the
+  external `bradcstevens/git-loopy-skills` source of record, `git_loopy/skill_source.json`,
+  and `python -m git_loopy.skill_source` network acquisition are retired.
+  `bradcstevens/git-loopy` is the sole authoring home, and `bradcstevens/git-loopy-skills`
+  remains read-only at its existing address for pre-cutover Releases and
+  historical links (its issues were not moved or duplicated).
+- **Reversed in part from [ADR-0025](adr/0025-installed-skill-catalog.md):** a
+  Python Runner distribution now ships one build-time **Catalog snapshot**
+  (`git_loopy/_catalog_snapshot/snapshot.json`, `skills/`, `profiles/`, `LICENSE`)
+  generated from the reviewed tree — including from a Git-free source archive —
+  instead of fetching Skills over the network. ADR-0025's **managed installation
+  boundary** stays intact: a Run still reads only `<config-home>/git-loopy/skills/`
+  and `<config-home>/git-loopy/profiles/`, never a working copy or personal
+  client directory, and `git_loopy/` in the editable checkout carries no unbuilt
+  `_catalog_snapshot/`.
+- **Replaced from [ADR-0064](adr/0064-a-paired-skill-change-is-published-proved-then-pinned.md):**
+  contributors and unattended Iterations no longer publish to a sibling
+  `../git-loopy-skills` clone and bump a pin last. Skill, profile, and Runner
+  edits land together in one pull request here ([`docs/agents/skills-repository.md`](agents/skills-repository.md)).
+- **Preserved unchanged:**
+  - **Existing Releases** (`v0.11.3` and earlier) keep their published behavior
+    and continue resolving their immutable commits from `bradcstevens/git-loopy-skills`.
+  - **Personal installs and developer links** in `~/.copilot/` (or `.agents/`)
+    are never rewritten by git-loopy, and `scripts/link-skills.sh` targets only
+    the selected interactive client home.
+  - **Skill precedence and closed-world policy** ([Wrapper contract §17.1](wrapper-contract.md#171-vocabulary)):
+    canonical-name identity, `installed catalog` (`packaged`) precedence over
+    client sources, the three-Skill **Minimal Skill policy** (`code-review`,
+    `diagnosing-bugs`, `tdd`), and per-profile exposure (`Required ∪ (Permitted ∩ Effective Skill policy)`).
+  - **Profile validation and read-only Reviewer** ([ADR-0086](adr/0086-agent-profiles-are-markdown-beside-the-skills-proved-and-installed-with-the-catalog.md),
+    [Wrapper contract §18.4](wrapper-contract.md#184-profile-activation-python-contract-245)):
+    all seven `<task-type>.md` profiles, Required/Permitted resolution, retired
+    `PROMPT.md` `required-skills` refusal, session memory/history isolation, and
+    read-only `review` enforcement.
+  - **Planner** separation and approval ([ADR-0071](adr/0071-the-planner-stays-outside-the-run.md),
+    [ADR-0087](adr/0087-the-planner-is-generated-from-the-pin-and-launched-into-the-loop-engineers-harness.md)):
+    `git-loopy plan` generates `git-loopy-planner.agent.md` from the verified
+    installed `planning` profile into `<config-home>/git-loopy/planner/<pid>/`,
+    refuses shadowed same-name agents, runs interactively outside every Run, and
+    leaves the ticket graph a proposal until the Loop engineer approves it.
+  - **Dormant Runner members** (`shell` and `PowerShell`) keep their 0.11.2
+    runtime behavior unchanged; their direct `copilot` sessions install public
+    Skills from `bradcstevens/git-loopy` via `npx skills add`.
 
-- The revision is **always a full 40-character commit SHA**. A branch, a tag, or
-  an abbreviated SHA is refused when the pin is read, so no maintenance or
-  Release path can rest on a floating ref.
-- The licence is pinned by **digest as well as by marker text**. The markers make
-  a failure readable; the digest is what decides, so a truncated or materially
-  altered notice cannot pass by keeping a few familiar lines.
-- The pin **ships inside the wheel**, beside `THIRD_PARTY_LICENSES.txt`. A
-  released artifact can always say which upstream revision it installs, with no
-  source checkout and no network.
-- Schema 2 requires `profiles_directory`, a relative directory inside the
-  checkout. The installed profiles are the Run's only profile source and the
-  authority for its Required Skills. Schema-1 pins remain readable for
-  installation migration; they cannot satisfy an activated Run's preflight.
+---
+
+## Pre-cutover pin history (archived reference)
+
+Before ADR-0109 imported `bradcstevens/git-loopy-skills` (457 commits through
+`606fafc93ccef5e63493972ac7f3633e08d28dcd`, recorded in
+[`docs/skills/import-provenance.json`](skills/import-provenance.json)), Python
+Releases pinned external commits in `skill_source.json`. The milestones below
+remain historical provenance for pre-cutover Releases and policy migrations.
 
 ### Release-assessment and bounded-load Skills (#767, #819)
 
@@ -189,7 +218,7 @@ Skills at that revision. These historical links document the previous
 All seven profiles and the setup label vocabulary are unchanged. Older
 installations keep ledger completion without re-entering the retired router;
 see [completion hooks](agents/chain-hooks.md). The exact published revision
-passed the [candidate proof](#judging-a-candidate-before-the-pin-moves) before
+passed the [candidate proof](#judging-snapshot-inputs-and-candidate-edits-offline) before
 the pin moved.
 
 ### SDK runtime and model inventory
@@ -213,15 +242,17 @@ Planner launch readiness. Missing public results become coverage gaps, not a
 browser prerequisite. The [recommended Static recipe](../git-loopy/python/README.md#recommended-static-recipe)
 has its own context tier, separate from the Runner's `default` fallback.
 
-The clean published revision passed the [candidate proof](#judging-a-candidate-before-the-pin-moves)
+The clean published revision passed the [candidate proof](#judging-snapshot-inputs-and-candidate-edits-offline)
 before the pin moved. It carries 45 top-level Skills, including the new
 interactive `/sync-branch`. The seven profiles and setup label vocabulary
 are unchanged. No new Skill is enabled automatically.
 
-### Run-wide model selection
+### Run-wide model selection (final pre-cutover pin)
 
-The current pin is
-[`a6a260d4e5f0f5d986301e496971844d3dcc6851`](https://github.com/bradcstevens/git-loopy-skills/commit/a6a260d4e5f0f5d986301e496971844d3dcc6851).
+The final external pin before the ADR-0109 cutover was
+[`a6a260d4e5f0f5d986301e496971844d3dcc6851`](https://github.com/bradcstevens/git-loopy-skills/commit/a6a260d4e5f0f5d986301e496971844d3dcc6851)
+(followed in the import merge by `50cca9c8` and `606fafc9`, recorded in
+[`docs/skills/import-provenance.json`](skills/import-provenance.json)).
 `/model-scorecard` recommends the SDK-supported model and effort with the
 highest measured Artificial Analysis Intelligence Index for each context
 tier. `/model-routing` and `/model-routing refresh` apply the shared tier's
@@ -229,81 +260,35 @@ winner to the top-level `model` and `reasoning_effort` in global Config and
 the source checkout's `git-loopy/config.toml`. This pair can use `max`
 independently of the seven Task routes. Replaying a v1 decision preserves it.
 
-The clean published revision passed the [candidate proof](#judging-a-candidate-before-the-pin-moves)
-before the pin moved. All 45 top-level Skills, seven profiles and setup
-labels remain available. Moving the pin alone changes no model settings.
+All 45 top-level Skills (49 selectable), seven profiles and setup labels
+continue in `bradcstevens/git-loopy` without changing model settings on catalog
+refresh.
 
 ---
 
-## Acquiring it by hand
+## Judging snapshot inputs and candidate edits offline
 
-Every install runs the validation below. This command runs it on demand, into a
-scratch directory, so you can review a revision before pinning it:
-
-```bash
-uv run --project git-loopy/python python -m git_loopy.skill_source
-```
-
-It fetches the pinned commit SHA itself — not a ref that points at it today — into
-`.git-loopy/skill-source/` (gitignored; override with `--into`), then refuses it
-unless it proves out. On success:
-
-```
-acquired bradcstevens/git-loopy-skills @ a6a260d4e5f0f5d986301e496971844d3dcc6851 into .git-loopy/skill-source
-45 Skills, licence MIT (LICENSE), provenance README.md
-```
-
-| Flag | Use |
-| --- | --- |
-| `--into <dir>` | check the revision out somewhere else (re-running is idempotent) |
-| `--offline` | re-validate an existing acquisition without contacting the remote |
-| `--pin <file>` | enforce a pin other than the packaged one |
-
-### What it refuses, and why each is its own failure
-
-| Failure | Means |
-| --- | --- |
-| **Wrong revision** | the checkout is at some other commit, or is at the pinned one while holding content that revision does not — including files the upstream `.gitignore` hides — so what would be validated is not the pinned content |
-| **Unprovable revision** | the directory is not a git checkout at all, so it cannot prove anything. "We could not check" never reads as "it checked out" |
-| **Invalid Skill layout** | a loose file in `skills/`, a directory without `SKILL.md`, unreadable metadata, or a canonical name that disagrees with its directory |
-| **Missing licence/provenance** | the licence or a declared provenance file is absent, empty, or is not byte-for-byte the notice the pin's digest names |
-| **A symlink out of the checkout** | `skills/`, a `SKILL.md`, the licence, or a provenance file points somewhere on the validating host. A symlink is ordinary committable content, so a checkout can be clean, at the pinned revision, and still be describing someone else's directory |
-
-Acquisition itself refuses to write anywhere it does not own: the destination
-must be empty or a previous acquisition of this command (marked inside its own
-`.git`). It force-checks-out the pinned revision, so pointing it at a repository
-you were working in would otherwise discard your work.
-
----
-
-## Judging a candidate before the pin moves
-
-CI proves the *pinned* revision. A Skill edit authored in a clone of
-[`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills)
-is invisible to that proof until someone bumps the pin — and the pin bump is
-what every installation refreshes from on the next Run. Judge the candidate
-first, without publishing anything and without moving the pin:
+Every Python Runner build and the Python Integration suite validate the root
+snapshot inputs (`skills/`, `profiles/`, `LICENSE`) and compatibility contracts
+(`README.md` Skill references and `skills/setup-git-loopy-skills/triage-labels.md`).
+Run the same check directly from the repository root (or pass an explicit
+candidate directory):
 
 ```bash
-uv run --project git-loopy/python python -m git_loopy.skill_candidate /path/to/git-loopy-skills
+uv run --project git-loopy/python python -m git_loopy.skill_candidate
 ```
 
-The path is a checkout of the Skills repository. A working clone is judged as
-it stands on disk, **uncommitted** edits included; nothing has to be committed,
-pushed, or published, and a clone that has never been pushed is fine. The check
-reads that directory. It reaches no network, and it does not edit the pin or
-any tracked file.
-
-A pass means the profile, Skill-reference and Label-vocabulary proofs pass
-against this checkout. The profiles supply the Required-Skill contract;
-`PROMPT.md` supplies none. It is not a promise about the pin. The pin still moves
-only as a reviewed edit to `skill_source.json`.
+The check reads the directory as it stands on disk, **uncommitted** edits
+included, without Git metadata, Node, Ruby, an installed catalog, or network
+access. It mutates no files, Config, or installation.
 
 | Proof | A failure names |
 | --- | --- |
-| **Skill references** | the front-door reference that no longer resolves (`Skill reference does not resolve: grill-me`) |
-| **Label vocabulary** | the provisioned label the candidate's `setup-git-loopy-skills/triage-labels.md` stopped providing (`Label vocabulary stopped providing: ready-for-agent`) |
-| **Agent profiles, including Required and Permitted Skills** | each profile and broken rule, including an absent Skill, for example `Agent profile: review.md [review]: must be read-only and require code-review` |
+| *Skill layout* | symlinks, loose files, missing `SKILL.md`, canonical-name mismatches, missing per-Skill `LICENSE`, or stale/missing generated private resources (`Skill layout: ...`) |
+| *License notices* | missing or altered dual-MIT / `mattpocock/skills` attribution markers (`License notice: ...`) |
+| *Skill references* | the front-door reference that no longer resolves (`Skill reference does not resolve: grill-me`) |
+| *Label vocabulary* | the provisioned label the candidate's `setup-git-loopy-skills/triage-labels.md` stopped providing (`Label vocabulary stopped providing: ready-for-agent`) |
+| *Agent profiles, including Required and Permitted Skills* | each profile and broken rule, including an absent Skill or forbidden outside-Run Skill, for example `Agent profile: review.md [review]: must be read-only and require code-review` |
 
 The profile validator requires exactly one `<task-type>.md` for each of the
 seven Task types and refuses symlinks, unknown or repeated frontmatter keys,
@@ -316,73 +301,51 @@ sequences or explicit `[]`; omitted lists are empty. Every profile declares
 `access: read-only` or `access: full`. The Reviewer must be read-only and
 require `code-review`, not merely permit it.
 
-The candidate command reads `profiles_directory` from the pin, using `profiles/`
-when proving the transition from a schema-1 pin. A missing directory, file, or
-dangling symlink is a refusal. This check neither installs profiles nor changes
-the pin; every success includes the profile proof.
-
 A dropped triage-label row is a failure even when the canonical default would
 have filled that label back in. The template is what a consumer repository
 receives; the fallback is not the candidate providing the label.
 
 | Failure | Means |
 | --- | --- |
-| **path does not exist** | name a directory. Nothing is fetched to fill it in |
-| **not a Skills checkout** | the directory has no `skills/` catalog of Skill directories |
-
-This is not acquisition. `python -m git_loopy.skill_source` still proves that a
-checkout *is* the pinned revision, with its licence and layout. The candidate
-check does not, and must not: a candidate is allowed to be a different
-revision, and allowed to be dirty.
+| **path does not exist** | name an existing directory; nothing is fetched to fill it in |
+| **not a Skills checkout** | the directory is missing `skills/`, `profiles/`, or `LICENSE` |
 
 ---
 
-## Refreshing the catalog
+## Authoring, validating and rebuilding in one repository
 
-The order is a requirement ([ADR-0064](adr/0064-a-paired-skill-change-is-published-proved-then-pinned.md)).
-A Skill prompt is authored in
-[`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills)
-and mirrored nowhere. A working clone is expected as a sibling of this
-checkout, `../git-loopy-skills`. The pin moves last. A pin that moves before
-the proof is the failure this sequence exists to prevent.
+Under [ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md), there is no
+external pin to bump last. Instead:
 
-1. **Publish** the Skill change upstream. Commit it in the sibling clone and
-   push it, so the change is a full 40-character SHA. An uncommitted tree is
-   not a published revision. There is no catalog in this checkout to edit.
-2. **Preview, if you want, without moving the pin.** `uv run --project
-   git-loopy/python python -m git_loopy.skill_candidate <clone>` reads the
-   clone as it stands, including uncommitted edits, and is not a promise
-   about the pin. That preview does not authorize the pin move.
-3. **Prove the published revision.** Run the same command against a checkout
-   of the SHA you published, clean of later edits. A pass still does not move
-   the pin. `python -m git_loopy.skill_source` cannot stand in for this step:
-   it fetches the pin, so it cannot judge a revision the pin does not yet name.
-   If a retired Skill breaks the proof, reconcile the consumers before
-   rerunning it; a failed preview never authorizes moving the pin.
-   Reconcile the pin's consumers in that same change: the
-   offline revision and Skill-name snapshot in `tests/test_prompt.py`, the
-   README's catalog table, this document's revision, counts and upgrade notes,
-   and both `PROMPT.md` copies when a Skill is added, renamed, or retired.
-   Decide explicitly whether new Skills belong in an
-   autonomous Iteration; user-invoked operations must not become implicit
-   follow-up work. Keep the Required Skills unchanged unless the Run contract
-   itself is changing.
-4. **Pin last.** Only after that proof passes and the consumers are ready,
-   edit `skill_source.json` to that SHA as the last file edit. The git-loopy
-   commit names the upstream revision and the Skill edits it carries.
-   Then run the Python feedback loop from `AGENTS.md`.
-   Acquiring the new pin so the live-catalog guards run rather than skip is
-   confirmation after the pin move, not a substitute for the proof above.
+1. **Edit in place.** Update `skills/`, `profiles/`, `docs/skills/`, and any
+   paired Runner consumers (`README.md`, `git-loopy/PROMPT.md`,
+   `git-loopy/python/git_loopy/PROMPT.md`, `tests/test_prompt.py`) in one
+   branch of `bradcstevens/git-loopy`.
+2. **Regenerate derived files when inputs change.** Run
+   `python3 scripts/sync-shared-skill-resources.py --write`,
+   `python3 scripts/sync-model-inventory.py --write`,
+   `python3 skills/model-scorecard/scripts/sync_skill_headers.py --skills-repo . --write`,
+   or `node scripts/build-readme.mjs` as needed (see
+   [`docs/agents/skills-repository.md`](agents/skills-repository.md)).
+3. **Validate live edits.** Run
+   `uv run --project git-loopy/python python -m git_loopy.skill_candidate`,
+   `bash scripts/validate-skills.sh` (full authoring and 49-Skill standalone
+   isolation suite), and the Python suite from `AGENTS.md`.
+4. **Rebuild to update an installed Runner.** Live checkout edits do not alter
+   an already-built Runner's **Catalog snapshot**. Build/reinstall the Python
+   Runner (`uv build --project git-loopy/python` / `uv tool install ...`), then
+   run `git-loopy update` or `git-loopy doctor --apply` to stage and verify the
+   new snapshot into `<config-home>/git-loopy/`. Standalone client users pick
+   up published `main` changes independently with `npx skills update`.
 
-Every operator picks the new catalog up on their next Run. There is no vendored
-catalog to regenerate: the claim in
 [`THIRD_PARTY_LICENSES.txt`](../git-loopy/python/git_loopy/THIRD_PARTY_LICENSES.txt)
-names this pin rather than repeating a revision that could drift away from it.
+describes the built **Catalog snapshot**, both MIT notices, and the preserved
+historical `bradcstevens/git-loopy-skills` provenance.
 
 ### Upgrading existing policies
 
-See [run-wide model selection](#run-wide-model-selection) for the current
-pin and the [model inventory](#sdk-runtime-and-model-inventory) for the renamed Skills. The seven Agent profiles and
+See [What changed at cutover](#what-changed-at-cutover-and-what-stays-true) for
+automatic migration of pre-cutover managed installations and the [model inventory](#sdk-runtime-and-model-inventory) for renamed Skills. The seven Agent profiles and
 their Required and Permitted Skills are unchanged.
 
 Remove `required-skills` from custom Run instructions. Required Skills now come
@@ -420,7 +383,7 @@ and custom prompts. Retiring the release skills does not change
 
 Replace `sync-model-roster` with `model-roster` and `set-task-models` with
 `model-routing` in saved policies and custom prompts. For older `model-fit`
-workflows, review the [scope and cost differences](https://github.com/bradcstevens/git-loopy-skills/blob/a6a260d4e5f0f5d986301e496971844d3dcc6851/skills/model-routing/references/modes.md#migration)
+workflows, review the [scope and cost differences](../skills/model-routing/references/modes.md#migration)
 before selecting a replacement.
 
 Remove `batch-grill-me` and `resolving-merge-conflicts` from saved policies and

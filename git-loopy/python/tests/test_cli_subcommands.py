@@ -463,16 +463,11 @@ def test_doctor_help_says_environment_preconditions_are_report_only(
     assert "A clean host exits 0; any failing precondition exits non-zero" in help_text
 
 
-def test_doctor_help_says_apply_refreshes_the_pinned_skill_catalog(
+def test_doctor_help_says_apply_refreshes_from_the_local_catalog_snapshot(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """#518: the report reaches the network under `--apply`, so the help says so.
-
-    The default invocation still compares the installed catalog with the pinned
-    revision offline. Only `--apply` refreshes it, and it re-resolves afterwards
-    so a stale install can never be read as a policy name worth pruning.
-    """
+    """#518/#1083: `--apply` refreshes from the local Catalog snapshot before re-resolving."""
     monkeypatch.setenv("COLUMNS", "200")
 
     with pytest.raises(SystemExit):
@@ -480,9 +475,10 @@ def test_doctor_help_says_apply_refreshes_the_pinned_skill_catalog(
 
     help_text = " ".join(capsys.readouterr().out.split())
     assert (
-        "`--apply` first refreshes the installed Skill catalog to the pinned "
-        "revision and re-resolves" in help_text
+        "`--apply` first refreshes a recognized managed installation from the "
+        "local Catalog snapshot and re-resolves" in help_text
     )
+    assert "pinned Skill catalog" not in help_text
     assert "refreshes the installed Skill catalog." not in help_text
 
 

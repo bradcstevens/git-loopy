@@ -20,7 +20,7 @@ stages and newer edits. Never restart the whole sequence to recover one stage.
    `reasoning_effort` in both git-loopy Config files. Inspect existing edits and overrides.
    A runtime-only request by itself does **not** authorize refresh.
 2. Verify the prepared source SDK, cached pinned CLI, installed CLI, `uv`
-   and model readers. For profile access use [pinned role evidence](roles.md#pinned-role-evidence),
+   and model readers. For profile access use [verified role evidence](roles.md#verified-role-evidence),
    not a Planner or Run launch check. Keep configured feeds; install or download no tools.
    Only with explicit `--blind`, disclose one billable request per distinct
    profile and check `scripts/reviewer.py status` before collecting evidence.

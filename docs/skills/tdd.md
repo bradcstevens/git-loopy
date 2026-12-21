@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=tdd
+npx skills add bradcstevens/git-loopy --skill=tdd
 ```
 
 ```bash
 npx skills update tdd
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/tdd)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/tdd)
 
 ## What it does
 
@@ -103,4 +103,4 @@ No. Run against one ticket, it can propose work that belongs to a sibling ticket
 grill-with-docs → to-spec → to-tickets → implement → code-review
 ```
 
-[to-spec](./to-spec.md) agrees the test seams up front, [implement](./implement.md) drives `tdd` per ticket, and [code-review](./code-review.md) checks afterwards that only the agreed seams were used, and owns the refactoring `tdd` no longer does. `implement` validates and commits the candidate before recording and reviewing it. Only after a clean review does it call [push](./push.md) for authorized publication. `tdd` runs inside that transition and records nothing of its own. Its other neighbour is [codebase-design](./codebase-design.md), the shared source of the seam and deep-module vocabulary that `tdd` uses. You can also reach for it on its own, whenever there is a concrete behaviour to build and no full spec in play. When you are unsure which skill fits your situation, [/ask](../skills/ask/SKILL.md) can help.
+[to-spec](./to-spec.md) agrees the test seams up front, [implement](./implement.md) drives `tdd` per ticket, and [code-review](./code-review.md) checks afterwards that only the agreed seams were used, and owns the refactoring `tdd` no longer does. `implement` validates and commits the candidate before recording and reviewing it. Only after a clean review does it call [push](./push.md) for authorized publication. `tdd` runs inside that transition and records nothing of its own. Its other neighbour is [codebase-design](./codebase-design.md), the shared source of the seam and deep-module vocabulary that `tdd` uses. You can also reach for it on its own, whenever there is a concrete behaviour to build and no full spec in play. When you are unsure which skill fits your situation, [/ask](../../skills/ask/SKILL.md) can help.

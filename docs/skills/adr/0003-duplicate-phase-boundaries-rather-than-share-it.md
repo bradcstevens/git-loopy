@@ -1,3 +1,5 @@
+> **Archived historical record from [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills) (Skills ADR-0003).** Bare `#N` references in this file name issues or pull requests in `bradcstevens/git-loopy-skills`; new decisions live in [`docs/adr/`](../../adr/).
+
 # `PHASE-BOUNDARIES.md` is duplicated into `/next`, not shared with `/skill-router`
 
 **Superseded:** `/skill-router` is merged into `/next`. The sole authoritative

@@ -2,6 +2,8 @@
 status: proposed
 ---
 
+> **Archived historical record from [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills) (Skills ADR-0006).** Bare `#N` references in this file name issues or pull requests in `bradcstevens/git-loopy-skills`; new decisions live in [`docs/adr/`](../../adr/).
+
 # The chain may merge, on this workflow's own evidence
 
 `/merge` integrates a reviewed head into the default branch, and this decision allowlists it: the

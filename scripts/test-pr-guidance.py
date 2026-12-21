@@ -53,8 +53,9 @@ class PrGuidanceTests(unittest.TestCase):
         self.assertIn(f"| [pr]({expected_link}) | automatic | Use when writing a PR body. |", readme)
         docs_dir = ROOT / "docs/skills" if (ROOT / "docs/skills/pr.md").is_file() else ROOT / "docs"
         docs = (docs_dir / "pr.md").read_text(encoding="utf-8")
+        expected_source = "[Skill source](../../skills/pr/SKILL.md)" if combined else "[Skill source](../skills/pr/SKILL.md)"
         for required in (
-            "[Skill source](../skills/pr/SKILL.md)",
+            expected_source,
             "## What it does",
             "## The template",
             "## Common questions",

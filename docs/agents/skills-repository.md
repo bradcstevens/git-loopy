@@ -1,48 +1,95 @@
-# Skills repository
+# Skills project authoring
 
-[`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills)
-is a working surface this project changes, not merely consumes. A Skill prompt is
-authored there and mirrored nowhere: there is no prompt tree in this checkout
-to edit, and the installed catalog is repaired back to the pin rather than
-kept as an edit surface (ADR-0025, ADR-0064).
+This repository (`bradcstevens/git-loopy`) is the sole authoring home of the
+**Skills project** ([ADR-0109](../adr/0109-git-loopy-owns-the-skills-project.md)).
+Public Skills live under `skills/<name>/SKILL.md` (with nested selectable Skills
+inside their parent), the seven **Agent profiles** live under `profiles/*.md`,
+maintainer generators and suites live under `scripts/`, Skill guides live under
+`docs/skills/`, opt-in interactive custom agents live under `agents/*.agent.md`,
+and `LICENSE` retains both MIT notices (including the attribution to
+`mattpocock/skills`).
 
-A working clone is expected as a sibling of this checkout, at
-`../git-loopy-skills` relative to the repository root. Acquire one with:
+Do not edit `<config-home>/git-loopy/skills/`,
+`<config-home>/git-loopy/profiles/`, or the legacy
+`<config-home>/git-loopy/skill-catalog/` cache — the Runner verifies and repairs
+its managed installation from its local **Catalog snapshot**, so hand-edits
+there are overwritten on refresh (ADR-0025, ADR-0109). Do not clone, push to, or
+file issues in the historical `bradcstevens/git-loopy-skills` repository: it is
+strictly read-only for pre-cutover Releases and historical links, and ADR-0064's
+former publish-prove-pin sequence across two repositories is retired.
 
-```bash
-git clone https://github.com/bradcstevens/git-loopy-skills.git ../git-loopy-skills
-```
+## Authoring, generators and Skill headers
 
-That clone is the only place to author. Do not edit
-`<config-home>/git-loopy/skills/`, `<config-home>/git-loopy/skill-catalog/`, or
-`.git-loopy/skill-source/` — the first two are the install a Run refreshes, and
-the third is a force-checkout of the pin. Pointing any of them at work in
-progress discards it.
+- **One pull request.** Change a Skill (`skills/`), an Agent profile
+  (`profiles/`), and the Runner (`git-loopy/`) together in this checkout so
+  reviewers and CI judge the complete change before landing.
+- **Shared private resources.** Required shared procedures, templates, helpers,
+  and per-Skill `LICENSE` notices have one editable source and deterministic
+  projections inside each consuming Skill so direct Git installs work standalone.
+  After editing a shared source, regenerate and check with:
+  ```bash
+  python3 scripts/sync-shared-skill-resources.py --write
+  python3 scripts/sync-shared-skill-resources.py --check
+  ```
+- **Model family bundles and headers.** Every `SKILL.md` carries generated
+  `model`, `effort` (nullable for uncontrolled models), and `context` headers
+  derived from `skills/model-scorecard/profiles.json` and
+  `skills/model-scorecard/references/skill-headers.json`, projected into
+  `skills/**/SKILL.md` and opt-in `agents/<skill>.agent.md` (`to-tickets` keeps
+  its Skill and model mapping for the Planner and fallback without an
+  interactive persona). Do not hand-tune generated headers; preserve handwritten
+  agent prose outside the `model-scorecard` markers:
+  ```bash
+  python3 scripts/sync-model-inventory.py --write
+  python3 skills/model-scorecard/scripts/sync_skill_headers.py --skills-repo . --write
+  ```
+- **Positional parameters in `SKILL.md`.** Before an agent reads a `SKILL.md`,
+  the skill loader substitutes unbraced `$0`, `$1`, ... with invocation words
+  (or empty when omitted). Always brace shell positional parameters as `"${1}"`
+  or move shell code into a bundled script.
+- **Generated Skill index.** `docs/skills/README.md` owns the generated
+  `<!-- skills:start -->` / `<!-- skills:end -->` table (`node scripts/build-readme.mjs`);
+  root `README.md` keeps its curated Skill overview tables.
 
-The order a paired change lands is a requirement, not a convention, and the
-pin is last. Publish the Skill change upstream, prove the resulting revision
-against git-loopy, and only then move the pin. A pin that moves before the
-proof is the failure this sequence exists to prevent: the pin is what every
-installation refreshes from.
+## Validating live edits and rebuilding the Runner
 
-1. **Publish.** Commit the Skill edit in the sibling clone and push it, so the
-   change is a full 40-character SHA on
-   `bradcstevens/git-loopy-skills`. An uncommitted tree is not a published
-   revision.
-2. **Prove.** Run
-   `uv run --project git-loopy/python python -m git_loopy.skill_candidate ../git-loopy-skills`
-   against a checkout of that published revision, clean of later edits. A pass
-   says the cross-repo proofs hold. It does not move the pin. A dirty tree is
-   a preview, not this proof.
-3. **Pin last.** Only after that proof passes, edit
-   `git-loopy/python/git_loopy/skill_source.json` to that SHA.
+Live edits in `skills/` and `profiles/` are validated directly from this
+checkout, without becoming an implicit runtime override for an already-installed
+Runner:
 
-The git-loopy half of a paired change names the upstream revision the pin
-moves to and the Skill edit it carries, so the two halves are reviewable
-together. A pin bump that leaves a reader inferring which Skill edit it
-carries is not that change.
+1. **Offline compatibility proof (no Node or Ruby required):**
+   ```bash
+   uv run --project git-loopy/python python -m git_loopy.skill_candidate
+   ```
+   Reads `skills/`, `profiles/`, `LICENSE`, and `README.md` in this checkout,
+   reaches no network, and mutates no installation or Config. This same check
+   runs inside the Python suite row of `AGENTS.md`.
+2. **Full Skill authoring gate (Skill contributors and CI):**
+   ```bash
+   bash scripts/validate-skills.sh
+   ```
+   Requires `git`, `ruby` (with bundled `psych`), `node`, `npm`, `npx`,
+   `python3`, `jq`, a prepared runtime Python (`MODEL_ROUTING_RUNTIME_PYTHON`,
+   defaulting to `git-loopy/python/.venv/bin/python`) that imports both
+   `git_loopy` and `copilot`, and an offline-capable Copilot CLI reader
+   (`MODEL_ROUTING_COPILOT`, `copilot >= 1.0.125`). Missing or incompatible
+   readers fail closed instead of skipping acceptance checks. Hook suites run in
+   disposable fixture repositories so the primary checkout's
+   `.git-loopy/hook-invocations.jsonl` is never polluted.
+3. **Developer interactive links (opt-in client testing only):**
+   ```bash
+   scripts/link-skills.sh --copilot-home "$COPILOT_HOME"
+   ```
+   Links `skills/` and opt-in `agents/*.agent.md` into the selected interactive
+   Copilot client home only (`~/.copilot` by default). It refuses non-symlink
+   collisions and refuses any path that aliases `<config-home>/git-loopy/`.
+4. **Rebuild to update a Python Runner's Catalog snapshot:**
+   Editing `skills/` or `profiles/` does not change an installed Runner until
+   you rebuild and reinstall the Python package (for example `uv build --project
+   git-loopy/python` / reinstalling the tool, then `git-loopy update` or
+   `git-loopy doctor --apply`).
 
-This working surface is not a feedback-loop row. The Integration gate reaches
-no network, and the declared feedback loops still run from this repository
-alone. An unreachable upstream must not make Integration red. Proving a
-candidate is the Iteration's own step (ADR-0064).
+The Integration gate in `AGENTS.md` still reaches no network and runs from this
+repository alone, without requiring Node or Ruby with Psych on every Integration
+host (`skills-authoring-gate.yml` runs `scripts/validate-skills.sh` and the
+Python 3.9 chain check in CI).

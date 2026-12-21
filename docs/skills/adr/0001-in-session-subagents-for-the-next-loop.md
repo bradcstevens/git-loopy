@@ -1,3 +1,5 @@
+> **Archived historical record from [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills) (Skills ADR-0001).** Bare `#N` references in this file name issues or pull requests in `bradcstevens/git-loopy-skills`; new decisions live in [`docs/adr/`](../../adr/).
+
 # In-session subagents carry the `/next` loop, not detached processes
 
 `/next` auto-spawns its allowlisted routes as **in-session subagents** (the `task` tool), even

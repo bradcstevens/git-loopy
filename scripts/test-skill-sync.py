@@ -22,8 +22,8 @@ class SkillSyncTests(unittest.TestCase):
                     self.assertNotIn("\u2014", path.read_text(encoding="utf-8"))
             text = doc.read_text(encoding="utf-8")
             self.assertTrue(text.startswith("Quickstart:\n"))
-            self.assertIn(f"npx skills add bradcstevens/git-loopy-skills --skill={skill}", text)
-            self.assertIn(f"https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/{skill}", text)
+            self.assertIn(f"npx skills add bradcstevens/git-loopy --skill={skill}", text)
+            self.assertIn(f"https://github.com/bradcstevens/git-loopy/tree/main/skills/{skill}", text)
             self.assertNotIn("https://aihero.dev/skills-", text)
 
     def test_research_and_prototype_distinguish_nested_and_owned_transitions(self):

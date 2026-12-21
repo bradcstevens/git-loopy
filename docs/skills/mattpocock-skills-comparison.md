@@ -1,3 +1,9 @@
+> **Historical comparison snapshot (imported from `bradcstevens/git-loopy-skills`).**
+> Snapshot dates, short SHAs, retired `/next` references, and notes below record
+> the point-in-time comparison before [ADR-0109](../adr/0109-git-loopy-owns-the-skills-project.md)
+> moved the **Skills project** into `bradcstevens/git-loopy`. For current Skill
+> guidance, see [`README.md`](./README.md) and [`skill-connections.md`](./skill-connections.md).
+
 # git-loopy-skills vs mattpocock/skills
 
 How each skill in [mattpocock/skills](https://github.com/mattpocock/skills), read through the fork
@@ -114,7 +120,7 @@ way: a [`prototype`](#prototype) reference file overwritten by its sibling, and 
 
 ### `ask-matt`
 
-**Here:** [`next`](../skills/next/SKILL.md) · **Significant differences** ·
+**Here:** `next` *(retired; see [`next.md`](./next.md))* · **Significant differences** ·
 [upstream](https://github.com/bradcstevens/mattpocock-skills/tree/main/skills/engineering/ask-matt)
 
 - Upstream's router is a static map of the skill set — main flow, on-ramps, codebase health,
@@ -130,7 +136,7 @@ way: a [`prototype`](#prototype) reference file overwritten by its sibling, and 
 
 ### `code-review`
 
-**Here:** [`code-review`](../skills/code-review/SKILL.md) · **Several differences** · forked from
+**Here:** [`code-review`](../../skills/code-review/SKILL.md) · **Several differences** · forked from
 `c0d6901` (2026-08-06)
 
 - **Same core:** two parallel sub-agent reviews, Standards and Spec, of the diff since a fixed
@@ -147,7 +153,7 @@ way: a [`prototype`](#prototype) reference file overwritten by its sibling, and 
 
 ### `codebase-design`
 
-**Here:** [`codebase-design`](../skills/codebase-design/SKILL.md) · **Semi-identical** · exact
+**Here:** [`codebase-design`](../../skills/codebase-design/SKILL.md) · **Semi-identical** · exact
 copies: `SKILL.md` at `ee8bae4` (2026-06-17), `DEEPENING.md` at `221ffca`, `DESIGN-IT-TWICE.md` at
 `c0d6901`
 
@@ -156,7 +162,7 @@ copies: `SKILL.md` at `ee8bae4` (2026-06-17), `DEEPENING.md` at `221ffca`, `DESI
 
 ### `diagnosing-bugs`
 
-**Here:** [`diagnosing-bugs`](../skills/diagnosing-bugs/SKILL.md) · **Minor differences** · exact
+**Here:** [`diagnosing-bugs`](../../skills/diagnosing-bugs/SKILL.md) · **Minor differences** · exact
 copy of `bda79a3` (2026-08-06)
 
 - Never edited here. **Upstream since:**
@@ -167,7 +173,7 @@ copy of `bda79a3` (2026-08-06)
 
 ### `domain-modeling`
 
-**Here:** [`domain-modeling`](../skills/domain-modeling/SKILL.md) · **Semi-identical** · exact
+**Here:** [`domain-modeling`](../../skills/domain-modeling/SKILL.md) · **Semi-identical** · exact
 copies: `SKILL.md` at `ee8bae4` (2026-06-17), `ADR-FORMAT.md` and `CONTEXT-FORMAT.md` at `221ffca`
 
 - Never edited here. Upstream has since renamed `CONTEXT-FORMAT.md` to `GLOSSARY-FORMAT.md`, and
@@ -177,7 +183,7 @@ copies: `SKILL.md` at `ee8bae4` (2026-06-17), `ADR-FORMAT.md` and `CONTEXT-FORMA
 
 ### `grill-with-docs`
 
-**Here:** [`grill-with-docs`](../skills/grill-with-docs/SKILL.md) · **Several differences** · forked
+**Here:** [`grill-with-docs`](../../skills/grill-with-docs/SKILL.md) · **Several differences** · forked
 from `658d53e` (2026-05-31)
 
 - **Same core:** a `grilling` session using `domain-modeling`.
@@ -188,7 +194,7 @@ from `658d53e` (2026-05-31)
 
 ### `implement`
 
-**Here:** [`implement`](../skills/implement/SKILL.md) · **Significant differences** · forked from
+**Here:** [`implement`](../../skills/implement/SKILL.md) · **Significant differences** · forked from
 `386d4ff` (2026-07-02)
 
 - **Same core:** build the spec or tickets with `tdd` at agreed seams, typecheck and run single
@@ -202,7 +208,7 @@ from `658d53e` (2026-05-31)
 
 ### `implement-spec`
 
-**Here:** [`implement-spec`](../skills/implement-spec/SKILL.md) · **Semi-identical** · copy of
+**Here:** [`implement-spec`](../../skills/implement-spec/SKILL.md) · **Semi-identical** · copy of
 `e484a80` (2026-09-24)
 
 - One word differs: it tells the user to run `/setup-git-loopy-skills` rather than
@@ -211,7 +217,7 @@ from `658d53e` (2026-05-31)
 
 ### `improve-codebase-architecture`
 
-**Here:** [`improve-codebase-architecture`](../skills/improve-codebase-architecture/SKILL.md) ·
+**Here:** [`improve-codebase-architecture`](../../skills/improve-codebase-architecture/SKILL.md) ·
 **Minor differences** · forked from `45afd80` (2026-07-13)
 
 - **Added here:** one line running `/next` after the grilling. `HTML-REPORT.md` is re-themed to
@@ -221,7 +227,7 @@ from `658d53e` (2026-05-31)
 
 ### `pr`
 
-**Here:** [`pr`](../skills/pr/SKILL.md) · **Semi-identical** · copy of `e484a80` (2026-09-24),
+**Here:** [`pr`](../../skills/pr/SKILL.md) · **Semi-identical** · copy of `e484a80` (2026-09-24),
 `CREDITS.md` included
 
 - The shape of a pull request body: **Summary**, the smallest visual that makes the change clear;
@@ -232,7 +238,7 @@ from `658d53e` (2026-05-31)
 
 ### `prototype`
 
-**Here:** [`prototype`](../skills/prototype/SKILL.md) · **Several differences** · forked from
+**Here:** [`prototype`](../../skills/prototype/SKILL.md) · **Several differences** · forked from
 `6bcbcb0` (2026-07-17)
 
 - **Added here:** *Owning the transition, or not* — a prototype nested inside another skill records
@@ -247,7 +253,7 @@ from `658d53e` (2026-05-31)
 
 ### `research`
 
-**Here:** [`research`](../skills/research/SKILL.md) · **Several differences** · forked from
+**Here:** [`research`](../../skills/research/SKILL.md) · **Several differences** · forked from
 `0d74d01` (2026-07-01)
 
 - **Same core:** read high-trust primary sources and write one Markdown file, citing each claim,
@@ -260,14 +266,14 @@ from `658d53e` (2026-05-31)
 
 ### `retro`
 
-**Here:** [`retro`](../skills/retro/SKILL.md) · **Semi-identical** · copy of `e484a80` (2026-09-24)
+**Here:** [`retro`](../../skills/retro/SKILL.md) · **Semi-identical** · copy of `e484a80` (2026-09-24)
 
 - One line differs: the **Files** reference names only `AGENTS.md` where upstream names
   `CLAUDE.md`/`AGENTS.md`.
 
 ### `setup-matt-pocock-skills`
 
-**Here:** [`setup-git-loopy-skills`](../skills/setup-git-loopy-skills/SKILL.md) · **Significant
+**Here:** [`setup-git-loopy-skills`](../../skills/setup-git-loopy-skills/SKILL.md) · **Significant
 differences** · forked from `c66bdee` (2026-08-05)
 
 - **Same core:** explore, then configure the issue tracker, triage labels and domain-doc layout one
@@ -284,7 +290,7 @@ differences** · forked from `c66bdee` (2026-08-05)
 
 ### `tdd`
 
-**Here:** [`tdd`](../skills/tdd/SKILL.md) · **Minor differences** · exact copy of `8a475c4`
+**Here:** [`tdd`](../../skills/tdd/SKILL.md) · **Minor differences** · exact copy of `8a475c4`
 (2026-08-05)
 
 - Never edited here; `mocking.md` and `tests.md` are identical to upstream today.
@@ -293,7 +299,7 @@ differences** · forked from `c66bdee` (2026-08-05)
 
 ### `to-spec`
 
-**Here:** [`to-spec`](../skills/to-spec/SKILL.md) · **Several differences** · forked from `a2f9333`
+**Here:** [`to-spec`](../../skills/to-spec/SKILL.md) · **Several differences** · forked from `a2f9333`
 (2026-08-03)
 
 - **Changed here:** model-invoked. The spec is a **planning document**, labelled `ready-for-human`
@@ -303,7 +309,7 @@ differences** · forked from `c66bdee` (2026-08-05)
 
 ### `to-tickets`
 
-**Here:** [`to-tickets`](../skills/to-tickets/SKILL.md) · **Several differences** · forked from
+**Here:** [`to-tickets`](../../skills/to-tickets/SKILL.md) · **Several differences** · forked from
 `44eed54` (2026-07-10)
 
 - **Changed here:** model-invoked. *Label each published ticket*: the AFK-ready label, exactly one
@@ -316,7 +322,7 @@ differences** · forked from `c66bdee` (2026-08-05)
 
 ### `triage`
 
-**Here:** [`triage`](../skills/triage/SKILL.md) · **Several differences** · forked from `bfdaef8`
+**Here:** [`triage`](../../skills/triage/SKILL.md) · **Several differences** · forked from `bfdaef8`
 (2026-07-29)
 
 - **Added here:** *Planning documents are never agent-ready* — an issue titled `PRD:` or `Spec:`
@@ -328,7 +334,7 @@ differences** · forked from `c66bdee` (2026-08-05)
 
 ### `wayfinder`
 
-**Here:** [`wayfinder`](../skills/wayfinder/SKILL.md) · **Several differences** · forked from
+**Here:** [`wayfinder`](../../skills/wayfinder/SKILL.md) · **Several differences** · forked from
 `38d62e7` (2026-07-29)
 
 - **Added here:** a charting step that publishes the transition; *Record progress on the map*; and
@@ -342,7 +348,7 @@ differences** · forked from `c66bdee` (2026-08-05)
 
 ### `wizard`
 
-**Here:** [`wizard`](../skills/wizard/SKILL.md) · **Minor differences** · exact copies of `cb7db0e`
+**Here:** [`wizard`](../../skills/wizard/SKILL.md) · **Minor differences** · exact copies of `cb7db0e`
 (2026-08-06)
 
 - Never edited here. `SKILL.md` differs only by em-dashes, but upstream's `template.sh` has had two
@@ -369,7 +375,7 @@ added clause moves the number a long way.
 
 ### `grill-me`
 
-**Here:** [`grill-me`](../skills/grill-me/SKILL.md) · **Semi-identical** · exact copy of `cbf6db4`
+**Here:** [`grill-me`](../../skills/grill-me/SKILL.md) · **Semi-identical** · exact copy of `cbf6db4`
 (2026-05-31)
 
 - One line each: "Run a `/grilling` session." here, *Call the Skill tool with "grilling".*
@@ -377,7 +383,7 @@ added clause moves the number a long way.
 
 ### `grilling`
 
-**Here:** [`grilling`](../skills/grilling/SKILL.md) · **Several differences** · forked from
+**Here:** [`grilling`](../../skills/grilling/SKILL.md) · **Several differences** · forked from
 `a4b2009` (2026-07-16)
 
 Upstream interviews in **rounds**. It asks the whole frontier — every question whose prerequisites
@@ -395,7 +401,7 @@ recommendation.
 
 ### `handoff`
 
-**Here:** [`handoff`](../skills/handoff/SKILL.md), which does a different job · **Partial overlap**
+**Here:** [`handoff`](../../skills/handoff/SKILL.md), which does a different job · **Partial overlap**
 
 - Upstream writes a handoff **document** to the OS temp directory for a fresh agent to read —
   suggested skills, references instead of duplicated content, secrets redacted, tailored to the
@@ -407,7 +413,7 @@ recommendation.
 
 ### `teach`
 
-**Here:** [`teach`](../skills/teach/SKILL.md) · **Minor differences** · exact copies: `SKILL.md` at
+**Here:** [`teach`](../../skills/teach/SKILL.md) · **Minor differences** · exact copies: `SKILL.md` at
 `aa024cb` (2026-06-17), the four `*-FORMAT.md` files at `2bf7005`
 
 - Never edited here. **Upstream since:** mattpocock/skills#1183 — workspace paths resolve from the
@@ -415,14 +421,14 @@ recommendation.
 
 ### `to-questionnaire`
 
-**Here:** [`to-questionnaire`](../skills/to-questionnaire/SKILL.md) · **Semi-identical** · `0f2bdbd`
+**Here:** [`to-questionnaire`](../../skills/to-questionnaire/SKILL.md) · **Semi-identical** · `0f2bdbd`
 (2026-07-28) with one whitespace change
 
 - Upstream has since only removed em-dashes.
 
 ### `wait-what`
 
-**Here:** [`wait-what`](../skills/wait-what/SKILL.md) · **Minor differences** · forked from
+**Here:** [`wait-what`](../../skills/wait-what/SKILL.md) · **Minor differences** · forked from
 `50777fc` (2026-08-05)
 
 - Description punctuation reworded here. **Upstream since:** "follow `GLOSSARY-MAP.md` to the right
@@ -431,7 +437,7 @@ recommendation.
 
 ### `writing-for-agents`
 
-**Here:** [`writing-for-agents`](../skills/writing-for-agents/SKILL.md) · **Minor differences** ·
+**Here:** [`writing-for-agents`](../../skills/writing-for-agents/SKILL.md) · **Minor differences** ·
 forked from `f054def` (2026-07-28)
 
 - **Changed here:** user-invoked, where upstream lets the model reach for it "when creating or
@@ -471,7 +477,7 @@ What each one does is in [Missing here](#missing-here).
 
 ### `claude-handoff`
 
-**Here:** [`handoff`](../skills/handoff/SKILL.md) · **Significant differences**
+**Here:** [`handoff`](../../skills/handoff/SKILL.md) · **Significant differences**
 
 - **Same idea:** write a summary of the conversation to a temp file and launch a fresh **background**
   agent seeded with it (`claude --bg --name …`).
@@ -481,7 +487,7 @@ What each one does is in [Missing here](#missing-here).
 
 ### `loop-me`
 
-**Here:** [`loop-me`](../skills/loop-me/SKILL.md) · **Semi-identical** · exact copy of `bfdaef8`
+**Here:** [`loop-me`](../../skills/loop-me/SKILL.md) · **Semi-identical** · exact copy of `bfdaef8`
 (2026-07-29)
 
 - Upstream has since only removed em-dashes. Still beta upstream, but a regular skill with a docs

@@ -1,14 +1,14 @@
 Quickstart:
 
 ```bash
-npx skills add bradcstevens/git-loopy-skills --skill=improve-codebase-architecture
+npx skills add bradcstevens/git-loopy --skill=improve-codebase-architecture
 ```
 
 ```bash
 npx skills update improve-codebase-architecture
 ```
 
-[Source](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/improve-codebase-architecture)
+[Source](https://github.com/bradcstevens/git-loopy/tree/main/skills/improve-codebase-architecture)
 
 ## What it does
 

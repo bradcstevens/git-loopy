@@ -69,9 +69,9 @@ the migration does not recapture evidence or rename historical observations.
 Use exactly one of:
 
 ```sh
-npx skills add bradcstevens/git-loopy-skills --skill=model-roster
-npx skills add bradcstevens/git-loopy-skills --skill=model-scorecard
-npx skills add bradcstevens/git-loopy-skills --skill=model-routing
+npx skills add bradcstevens/git-loopy --skill=model-roster
+npx skills add bradcstevens/git-loopy --skill=model-scorecard
+npx skills add bradcstevens/git-loopy --skill=model-routing
 ```
 
 Keep the machine's configured corporate package feed. These are installation
@@ -81,7 +81,8 @@ Each skill's `SKILL.md` identifies its bundled public command entry points.
 
 Roster requires an explicitly identified git-loopy source checkout and prepared
 SDK environment. Scorecard and routing also require an explicitly identified
-skills catalog checkout for its current role policy; full writes require that
+skills catalog checkout (the combined `git-loopy` checkout by default) for its
+current role policy; full writes require that
 catalog's authorization. A standalone installed copy is not the target catalog.
 Missing required checkouts stop with a recovery action before expensive work.
 

@@ -1,20 +1,27 @@
+> **Archived.** The scheduled upstream-sync loop for the former
+> `bradcstevens/git-loopy-skills` repository is inactive under
+> [ADR-0109](../adr/0109-git-loopy-owns-the-skills-project.md); its prompts,
+> memory, configuration, and workflows are archived under
+> [`scripts/upstream-sync/`](../../scripts/upstream-sync/), and `SKILL.md` is
+> archived as `SKILL.archived.md` outside public discovery.
+
 # The upstream-sync loop
 
-A scheduled control loop that keeps this repository's skills synced with
-[mattpocock/skills](https://github.com/mattpocock/skills) releases, then moves
+A scheduled control loop that kept the former `bradcstevens/git-loopy-skills` repository's skills synced with
+[mattpocock/skills](https://github.com/mattpocock/skills) releases, then moved
 [git-loopy](https://github.com/bradcstevens/git-loopy)'s skill pin behind each completed sync. It
-works one small, reviewed pull request at a time, and a maintainer steers it from the issue
+worked one small, reviewed pull request at a time, and a maintainer steered it from the issue
 tracker, a memory file and `/iterate`.
 
 ## Set point
 
 - **Here:** every in-scope change up to the latest upstream *release* is carried, and the only
   remaining differences from upstream are the overlays
-  [`sync-rules.md`](../.github/skills/upstream-sync/references/sync-rules.md) names.
-- **In git-loopy:** `skill_source.json` pins a proved revision of this repository that contains
-  the last completed sync, moved in git-loopy's order: publish, prove, pin last (its ADR-0064).
+  [`sync-rules.md`](../../scripts/upstream-sync/skills/upstream-sync/references/sync-rules.md) names.
+- **In git-loopy (pre-cutover):** `skill_source.json` pinned a proved revision of the former repository that contained
+  the last completed sync, moved in git-loopy's pre-cutover order (ADR-0064, superseded at cutover by ADR-0109).
 - **Scope:** upstream's `engineering/` and `productivity/` buckets, plus the upstream skills
-  [`.github/upstream-sync.json`](../.github/upstream-sync.json) maps or lists. The rest of `misc/`
+  [`upstream-sync.json`](../../scripts/upstream-sync/upstream-sync.json) maps or lists. The rest of `misc/`
   and `in-progress/` is reported, never ticketed.
 
 ## The loop
@@ -92,8 +99,8 @@ At most one loop pull request is open at a time, across both repositories.
 ### Actuator
 
 The [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli), run headless with
-the model, effort and context pinned in the workflow's `COPILOT_FLAGS`, and the
-[`upstream-sync` skill](../.github/skills/upstream-sync/SKILL.md). Selected work
+the model, effort and context pinned in the workflow's `COPILOT_FLAGS`, and the archived
+[`upstream-sync` skill](../../scripts/upstream-sync/skills/upstream-sync/SKILL.archived.md). Selected work
 authorizes each action; the actuator loads `/code-review` for merge evidence.
 
 - **`implement`:** build and validate the selected ticket, open the pull request, then `/code-review`, which records the
@@ -115,11 +122,10 @@ every check is green. Making a pull request a draft pauses it.
 
 ### Dampener
 
-[`upstream-sync-compat.yml`](../.github/workflows/upstream-sync-compat.yml) runs git-loopy's
-`python -m git_loopy.skill_candidate` against every pull request here, judged by git-loopy's
+[`upstream-sync-compat.yml`](../../scripts/upstream-sync/workflows/upstream-sync-compat.yml) ran git-loopy's
+`python -m git_loopy.skill_candidate` against every pull request in the former repository, judged by git-loopy's
 `main`. When a change would break git-loopy's contract (a Required Skill, a documented Skill
-reference, the label vocabulary), it warns and leaves a sticky comment. It never fails, because
-git-loopy adapts in the per-sync pin move rather than in the pull request that broke it.
+reference, the label vocabulary), it warned and left a sticky comment.
 
 ## Run it locally
 
@@ -127,15 +133,15 @@ Each piece runs on its own, with your signed-in `gh` and `copilot`. Nothing belo
 until `start`, `apply` or `finish`.
 
 ```bash
-python3 scripts/upstream-sync.py sense --out /tmp/sensor.json        # measure
-python3 scripts/upstream-sync.py control /tmp/sensor.json            # decide
-python3 scripts/upstream-sync.py shepherd --dry-run                  # both, plus what apply would do
-python3 scripts/test-upstream-sync.py                                # the controller's tests
+python3 scripts/upstream-sync.py sense --out ./sensor.json        # measure
+python3 scripts/upstream-sync.py control ./sensor.json            # decide
+python3 scripts/upstream-sync.py shepherd --dry-run               # both, plus what apply would do
+python3 scripts/test-upstream-sync.py                             # the controller's tests
 ```
 
 To run the actuator on the controller's choice, in a scratch directory (the `copilot` flags below
 mirror `COPILOT_FLAGS` in
-[`agent-upstream-sync.yml`](../.github/workflows/agent-upstream-sync.yml); keep them in step):
+[`agent-upstream-sync.yml`](../../scripts/upstream-sync/workflows/agent-upstream-sync.yml); keep them in step):
 
 ```bash
 python3 scripts/upstream-sync.py control /tmp/sensor.json --out /tmp/decision.json
@@ -175,10 +181,10 @@ Copilot usage bills to the token owner's seat.
 
 ## Steering
 
-- **Memory:** [`.github/agent-memory/upstream-sync.md`](../.github/agent-memory/upstream-sync.md)
+- **Memory:** [`agent-memory/upstream-sync.md`](../../scripts/upstream-sync/agent-memory/upstream-sync.md)
   is loaded into every run after the controller. Put durable guidance there: scope exclusions,
   false positives, reviewer preferences.
-- **Scope and limits:** [`.github/upstream-sync.json`](../.github/upstream-sync.json): the in-scope
+- **Scope and limits:** [`upstream-sync.json`](../../scripts/upstream-sync/upstream-sync.json): the in-scope
   buckets, renames, labels, merge methods and attempt limits.
 - **Selection:** the loop takes only `ready-for-agent` tickets. Add `priority` to go first, assign
   yourself to reserve a ticket, or swap in `ready-for-human` to keep it from the loop. A ticket the
@@ -210,4 +216,4 @@ Start from the outputs: the run summary (every decision and why), the `agent-out
 prompt, the decision, the transcript), and the pull requests themselves. Tighten the controller in
 `scripts/upstream-sync.py` and its tests, the judgement in the skill, and the steering in memory.
 Once runs are consistently clean, raise the cadence (`17 */6 * * *` in
-[`agent-upstream-sync.yml`](../.github/workflows/agent-upstream-sync.yml)).
+[`agent-upstream-sync.yml`](../../scripts/upstream-sync/workflows/agent-upstream-sync.yml)).

@@ -1,3 +1,9 @@
+> **Archived.** Historical contributor instructions imported from
+> `bradcstevens/git-loopy-skills` ([`import-provenance.json`](../import-provenance.json)).
+> For active contributor guidance in the combined repository, see root
+> [`AGENTS.md`](../../../AGENTS.md) and
+> [`docs/agents/skills-repository.md`](../../agents/skills-repository.md).
+
 # AGENTS.md
 
 Guidance for coding agents working in this repository.
