@@ -1968,6 +1968,7 @@ class UvToolInstaller:
         install_env["XDG_CONFIG_HOME"] = str(uv_xdg)
         install_env["UV_TOOL_DIR"] = str(tool_dir)
         install_env["UV_TOOL_BIN_DIR"] = str(bin_dir)
+        install_env["UV_LINK_MODE"] = "copy"
         install_env.setdefault("UV_PYTHON", sys.executable)
 
         constraints_args: list[str] = []

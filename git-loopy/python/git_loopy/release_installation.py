@@ -20,6 +20,8 @@ import signal
 import stat
 import subprocess
 import sys
+import tarfile
+import tempfile
 import threading
 import tomllib
 from pathlib import Path
@@ -33,7 +35,9 @@ from git_loopy.catalog_snapshot import (
     SNAPSHOT_DIRNAME,
     SNAPSHOT_SOURCE_ID,
     CatalogSnapshot,
+    CatalogSnapshotError,
     format_snapshot_identity,
+    load_packaged_snapshot,
     stage_catalog_snapshot,
 )
 from git_loopy.labels import read_run_required_vocabulary
@@ -92,6 +96,56 @@ def _digest(evidence: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode("utf-8")).hexdigest()
 
 
+def _expected_snapshot_identity_from_archive(archive_path: Path, expected_version: str) -> dict[str, str]:
+    """Recompute the expected `CatalogSnapshot` identity from the bound archive."""
+    root_name = f"git-loopy-{expected_version}"
+    try:
+        with tempfile.TemporaryDirectory(prefix="git-loopy-confirm-snapshot-") as scratch:
+            scratch_dir = Path(scratch)
+            extracted = scratch_dir / "extracted"
+            extracted.mkdir()
+            with tarfile.open(archive_path, mode="r:*") as archive:
+                for member in archive.getmembers():
+                    parts = Path(member.name).parts
+                    if (
+                        not parts
+                        or parts[0] != root_name
+                        or ".." in parts
+                        or Path(member.name).is_absolute()
+                        or member.issym()
+                        or member.islnk()
+                        or member.isdev()
+                    ):
+                        raise InstallationEvidenceError(
+                            f"bound archive carries unsafe member {member.name!r}"
+                        )
+                if hasattr(tarfile, "data_filter"):
+                    archive.extractall(extracted, filter="data")
+                else:  # pragma: no cover
+                    archive.extractall(extracted)  # noqa: S202
+            source_root = extracted / root_name
+            snapshot = stage_catalog_snapshot(
+                source_root,
+                scratch_dir / "snapshot",
+                python_project_dir=source_root / "git-loopy" / "python",
+            )
+    except InstallationEvidenceError:
+        raise
+    except (CatalogSnapshotError, tarfile.TarError, OSError) as exc:
+        raise InstallationEvidenceError(
+            f"cannot verify bound archive Catalog snapshot: {exc}"
+        ) from exc
+    return {
+        "source": SNAPSHOT_SOURCE_ID,
+        "revision": snapshot.revision,
+        "release_version": snapshot.release_version,
+        "snapshot_sha256": snapshot.snapshot_sha256,
+        "skills_sha256": snapshot.skills_sha256,
+        "profiles_sha256": snapshot.profiles_sha256,
+        "license_sha256": snapshot.license_sha256,
+    }
+
+
 def confirm_installation_evidence(
     evidence: Mapping[str, Any], publication_input: Mapping[str, Any],
 ) -> None:
@@ -108,11 +162,56 @@ def confirm_installation_evidence(
     proof = publication_input.get("proof")
     if not proof or not isinstance(candidate, Mapping) or candidate.get("proof") != proof:
         raise InstallationEvidenceError("the Installation proof proves a different candidate")
+    for field in ("version", "tag", "commit", "tree", "tag_object", "archive_digest"):
+        if field in publication_input and candidate.get(field) != publication_input.get(field):
+            raise InstallationEvidenceError(
+                f"the Installation proof candidate {field!r} does not match publication input"
+            )
+    snap = evidence.get("catalog_snapshot")
+    if not isinstance(snap, Mapping):
+        raise InstallationEvidenceError("the Installation proof lacks catalog_snapshot identity")
+    expected_version = str(publication_input.get("version") or candidate.get("version") or "")
+    for sha_field in ("snapshot_sha256", "skills_sha256", "profiles_sha256", "license_sha256"):
+        val = snap.get(sha_field)
+        if not isinstance(val, str) or len(val) != 64:
+            raise InstallationEvidenceError(
+                f"the Installation proof has invalid catalog_snapshot.{sha_field}"
+            )
+    if (
+        snap.get("source") != SNAPSHOT_SOURCE_ID
+        or snap.get("release_version") != expected_version
+        or snap.get("revision")
+        != format_snapshot_identity(expected_version, str(snap["snapshot_sha256"]))
+    ):
+        raise InstallationEvidenceError(
+            "the Installation proof catalog_snapshot identity is mismatched"
+        )
+    archive_raw = publication_input.get("archive_path")
+    if isinstance(archive_raw, str) and archive_raw:
+        archive_path = Path(archive_raw)
+        if archive_path.is_file():
+            expected_snap = _expected_snapshot_identity_from_archive(archive_path, expected_version)
+            if dict(snap) != expected_snap:
+                raise InstallationEvidenceError(
+                    "the Installation proof catalog_snapshot does not match the proved archive"
+                )
     observations = evidence.get("observations")
-    if not isinstance(observations, list) or {
-        item.get("name"): item.get("status")
-        for item in observations if isinstance(item, Mapping)
-    } != dict.fromkeys(REQUIRED_OBSERVATIONS, OBSERVED):
+    if not isinstance(observations, list) or len(observations) != len(REQUIRED_OBSERVATIONS):
+        raise InstallationEvidenceError("the Installation proof lacks required observations")
+    seen_names: list[str] = []
+    for item in observations:
+        if (
+            not isinstance(item, Mapping)
+            or set(item.keys()) - {"name", "status", "detail", "host"}
+            or item.get("host") is not None
+            or not isinstance(item.get("name"), str)
+            or item.get("status") != OBSERVED
+            or not isinstance(item.get("detail"), str)
+            or not item.get("detail")
+        ):
+            raise InstallationEvidenceError("the Installation proof lacks required observations")
+        seen_names.append(str(item["name"]))
+    if tuple(seen_names) != REQUIRED_OBSERVATIONS:
         raise InstallationEvidenceError("the Installation proof lacks required observations")
     if evidence.get("residue") != []:
         raise InstallationEvidenceError("the Installation proof left residue")
@@ -177,39 +276,40 @@ def _require(condition: bool, detail: str) -> None:
 
 
 def _installed_python_executable(installed: InstalledCandidate) -> Path:
-    """Resolve the installed tool's backing Python interpreter."""
-    tool_python = installed.bin_dir.parent / "tools" / "git-loopy" / (
+    """Resolve the installed tool's own Python interpreter inside its private root.
+
+    Never falls back to `sys.executable`: the proof must run against the
+    installed distribution, not the ambient runner environment.
+    """
+    install_root = installed.bin_dir.parent.resolve()
+    tool_python = install_root / "tools" / "git-loopy" / (
         "Scripts/python.exe" if os.name == "nt" else "bin/python"
     )
     if tool_python.is_file():
         return tool_python
-    launcher = installed.executable
-    if launcher.is_file():
-        try:
-            first_line = launcher.open("rb").readline().decode("utf-8", errors="replace").strip()
-        except OSError:
-            first_line = ""
-        if first_line.startswith("#!"):
-            shebang = first_line[2:].strip()
-            parts = shebang.split()
-            for part in reversed(parts):
-                cand = Path(part)
-                if cand.is_file() and "python" in cand.name.lower():
-                    return cand
-    return Path(sys.executable)
+    raise CandidateInstallationError(
+        f"installed tool interpreter missing at {tool_python}"
+    )
 
 
-def _installed_snapshot_dir(installed: InstalledCandidate) -> Path | None:
-    install_root = installed.bin_dir.parent
+def _installed_snapshot_dir(installed: InstalledCandidate) -> Path:
+    """Require exactly one packaged `_catalog_snapshot` inside the private install."""
+    install_root = installed.bin_dir.parent.resolve()
     matches = sorted(install_root.rglob(SNAPSHOT_DIRNAME))
-    return matches[0] if matches else None
+    if len(matches) != 1 or not matches[0].is_dir():
+        raise CandidateInstallationError(
+            f"expected exactly one installed {SNAPSHOT_DIRNAME!r} under {install_root}, found {matches!r}"
+        )
+    return matches[0]
 
 
 def _prepare_post_build_environment(
     installed: InstalledCandidate,
     workspace: Path,
+    *,
+    expected_version: str,
 ) -> tuple[InstalledCandidate, CatalogSnapshot, Path]:
-    """Stage expected snapshot, remove the extracted build tree, and install substitutes.
+    """Verify installed snapshot, remove the extracted build tree, and re-probe `--version`.
 
     Places a guarded `git` wrapper on PATH that refuses `clone`, `fetch`,
     `ls-remote` and `pull` so any catalog fetch fails loudly while local
@@ -217,14 +317,49 @@ def _prepare_post_build_environment(
     `copilot` and `gh` executables so zero live models or external tracker APIs
     are touched.
     """
-    expected_snapshot = stage_catalog_snapshot(
-        installed.source_root,
-        workspace / "expected-snapshot",
-        python_project_dir=installed.source_root / "git-loopy" / "python",
-    )
+    try:
+        expected_snapshot = stage_catalog_snapshot(
+            installed.source_root,
+            workspace / "expected-snapshot",
+            python_project_dir=installed.source_root / "git-loopy" / "python",
+        )
+    except CatalogSnapshotError as exc:
+        raise CandidateInstallationError(
+            f"candidate archive cannot stage a verified Catalog snapshot: {exc}"
+        ) from exc
     _require(not (installed.source_root / ".git").exists(), "archive extracted with .git metadata")
 
-    # Remove the extracted archive / build tree completely before running any command!
+    # Verify the installed package's own interpreter and packaged snapshot BEFORE and AFTER build-tree removal!
+    _installed_python_executable(installed)
+    snap_dir = _installed_snapshot_dir(installed)
+    try:
+        installed_snapshot = load_packaged_snapshot(
+            snap_dir, expected_release_version=expected_version
+        )
+    except CatalogSnapshotError as exc:
+        raise CandidateInstallationError(
+            f"installed distribution lacks a valid packaged Catalog snapshot: {exc}"
+        ) from exc
+    if installed_snapshot.snapshot_sha256 != expected_snapshot.snapshot_sha256:
+        raise CandidateInstallationError(
+            f"installed packaged snapshot {installed_snapshot.snapshot_sha256} "
+            f"does not match archive snapshot {expected_snapshot.snapshot_sha256}"
+        )
+
+    # Confirm no file inside `workspace/install` shares multiple hardlinks (`st_nlink > 1`)
+    # with any external cache (`UV_LINK_MODE=copy` isolation)!
+    install_root = installed.bin_dir.parent.resolve()
+    for dirpath, _dirnames, filenames in os.walk(install_root, followlinks=False):
+        base = Path(dirpath)
+        for fname in filenames:
+            fpath = base / fname
+            if not fpath.is_symlink() and fpath.stat().st_nlink > 1:
+                raise CandidateInstallationError(
+                    f"installed file {fpath} has st_nlink={fpath.stat().st_nlink} > 1; "
+                    "hardlinked cache entries must not be shared with the proof workspace"
+                )
+
+    # Remove the extracted archive / build tree completely before running post-build checks!
     shutil.rmtree(installed.source_root)
     _require(not installed.source_root.exists(), f"build tree survived at {installed.source_root}")
 
@@ -319,6 +454,21 @@ os.execv(real_git, [real_git, *args])
     env["COPILOT_SKIP_CLI_DOWNLOAD"] = "1"
     env["COPILOT_HOME"] = str(Path(env["HOME"]) / ".copilot")
     env["GIT_CONFIG_NOSYSTEM"] = "1"
+
+    # Re-observe `git-loopy --version` AFTER removing `installed.source_root` so an
+    # accidental editable/path link into the removed build tree fails `clean-install`!
+    post_ver = run_installation_command(
+        [str(installed.executable), "--version"],
+        cwd=run_cwd,
+        env=env,
+        timeout=60,
+    )
+    reported = post_ver.stdout.strip().removeprefix("git-loopy").strip()
+    if post_ver.returncode != 0 or reported != expected_version:
+        raise CandidateInstallationError(
+            f"after build tree removal, git-loopy --version reported "
+            f"{reported or post_ver.stderr.strip()!r}, not {expected_version}"
+        )
 
     rebound = InstalledCandidate(
         source_root=run_cwd,
@@ -1759,71 +1909,95 @@ def _refusals_and_recovery(
         _require(mismatch_fix.returncode == 0, f"doctor --apply failed to repair mismatched profiles: {mismatch_fix.stdout}")
         _verify_installed_snapshot(int_env, expected, git_guard_log=git_guard_log)
 
-        # 4. Corrupt/invalid packaged snapshot inside the installed distribution:
-        #    tampered file, wrong manifest Release version, and missing `_catalog_snapshot/` all fail closed
-        #    without overwriting an existing intact installation or falling back to git fetch!
+        # 4. Corrupt/invalid packaged snapshot inside an unlinked copy of the installed distribution:
+        #    never mutate `installed` or any shared/hardlinked file; tamper only inside a fresh copy
+        #    (`shutil.copytree(..., symlinks=True)`) and verify tampered file, wrong manifest Release version,
+        #    and missing `_catalog_snapshot/` all fail closed without overwriting an intact installation
+        #    or falling back to git fetch!
         snap_dir = _installed_snapshot_dir(installed)
-        _require(snap_dir is not None and snap_dir.is_dir(), "installed package has no _catalog_snapshot directory")
-        assert snap_dir is not None
+        mut_install = workspace / "mutable-install-copy"
+        shutil.copytree(installed.bin_dir.parent, mut_install, symlinks=True)
+        # Rewrite the launcher script in `mut_install/bin/` so it runs `mut_install/tools/git-loopy/bin/python`
+        # against `mut_install`'s own site-packages rather than the clean original `installed`!
+        mut_py = mut_install / "tools" / "git-loopy" / (
+            "Scripts/python.exe" if os.name == "nt" else "bin/python"
+        )
+        _require(mut_py.is_file(), f"copied install missing python at {mut_py}")
+        mut_exe = mut_install / "bin" / installed.executable.name
+        write_executable(
+            mut_exe,
+            f"#!{sys.executable}\n"
+            "import os, subprocess, sys\n"
+            f"os.execv({str(mut_py)!r}, [{str(mut_py)!r}, '-c', 'from git_loopy.cli import main; raise SystemExit(main())', *sys.argv[1:]])\n",
+        )
+        mut_snap_matches = sorted(mut_install.rglob(SNAPSHOT_DIRNAME))
+        _require(len(mut_snap_matches) == 1, f"expected 1 copied snapshot, got {mut_snap_matches!r}")
+        mut_snap_dir = mut_snap_matches[0]
+        mut_candidate = InstalledCandidate(
+            source_root=installed.source_root,
+            bin_dir=mut_install / "bin",
+            executable=mut_exe,
+            env={
+                **base_env,
+                "PATH": os.pathsep.join([str(mut_install / "bin"), base_env["PATH"]]),
+            },
+            detail=installed.detail,
+        )
         backup_snap = workspace / "backup-installed-snapshot"
-        shutil.copytree(snap_dir, backup_snap)
+        shutil.copytree(snap_dir, backup_snap, symlinks=True)
         intact_before_corrupt = _snapshot_catalog_assets(int_env, expected.license_filename)
-        try:
-            # 4a. Corrupt a Skill file inside `_catalog_snapshot`
-            tdd_in_pkg = snap_dir / "skills" / "tdd" / "SKILL.md"
-            tdd_in_pkg.write_text("tampered packaged skill\n", encoding="utf-8")
-            corrupt_doc = _run(installed, "doctor", cwd=repo, env=int_env, timeout=60)
-            _require(
-                corrupt_doc.returncode == 1
-                and "Skill catalog | could not verify |" in corrupt_doc.stdout,
-                f"doctor did not report unverified corrupt snapshot: {corrupt_doc.stdout}{corrupt_doc.stderr}",
-            )
-            corrupt_apply = _run(installed, "doctor", "--apply", cwd=repo, env=int_env, timeout=60)
-            _require(corrupt_apply.returncode == 1, "doctor --apply must fail on corrupt snapshot")
-            _require(
-                _snapshot_catalog_assets(int_env, expected.license_filename) == intact_before_corrupt,
-                "corrupt snapshot overwrote prior intact installation",
-            )
-            corrupt_run = _run(installed, "1", cwd=repo, env=int_env, timeout=60)
-            _require(corrupt_run.returncode != 0, "Run preflight must fail on corrupt snapshot")
 
-            # Restore clean snapshot, then test 4b: wrong Release version in snapshot.json
-            shutil.rmtree(snap_dir)
-            shutil.copytree(backup_snap, snap_dir)
-            manifest_path = snap_dir / "snapshot.json"
-            manifest_obj = json.loads(manifest_path.read_text(encoding="utf-8"))
-            manifest_obj["release_version"] = "9.9.9"
-            manifest_path.write_text(json.dumps(manifest_obj), encoding="utf-8")
+        # 4a. Corrupt a Skill file inside `mut_snap_dir`
+        tdd_in_pkg = mut_snap_dir / "skills" / "tdd" / "SKILL.md"
+        tdd_in_pkg.write_text("tampered packaged skill\n", encoding="utf-8")
+        corrupt_doc = _run(mut_candidate, "doctor", cwd=repo, env=int_env, timeout=60)
+        _require(
+            corrupt_doc.returncode == 1
+            and "Skill catalog | could not verify |" in corrupt_doc.stdout,
+            f"doctor did not report unverified corrupt snapshot: {corrupt_doc.stdout}{corrupt_doc.stderr}",
+        )
+        corrupt_apply = _run(mut_candidate, "doctor", "--apply", cwd=repo, env=int_env, timeout=60)
+        _require(corrupt_apply.returncode == 1, "doctor --apply must fail on corrupt snapshot")
+        _require(
+            _snapshot_catalog_assets(int_env, expected.license_filename) == intact_before_corrupt,
+            "corrupt snapshot overwrote prior intact installation",
+        )
+        corrupt_run = _run(mut_candidate, "1", cwd=repo, env=int_env, timeout=60)
+        _require(corrupt_run.returncode != 0, "Run preflight must fail on corrupt snapshot")
 
-            wrong_ver_xdg = workspace / "refusal-wrong-ver-xdg"
-            wrong_ver_res = _run(
-                installed, "init", "--yes", "--global",
-                cwd=repo, env={**base_env, "XDG_CONFIG_HOME": str(wrong_ver_xdg)}, timeout=60,
-            )
-            _require(
-                wrong_ver_res.returncode != 0
-                and "does not match runtime Release version" in (wrong_ver_res.stdout + wrong_ver_res.stderr)
-                and not (wrong_ver_xdg / "git-loopy" / "skills").exists(),
-                f"wrong snapshot Release version was not refused: {wrong_ver_res.stdout}{wrong_ver_res.stderr}",
-            )
+        # 4b: Wrong Release version in `snapshot.json`
+        shutil.rmtree(mut_snap_dir)
+        shutil.copytree(backup_snap, mut_snap_dir, symlinks=True)
+        manifest_path = mut_snap_dir / "snapshot.json"
+        manifest_obj = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest_obj["release_version"] = "9.9.9"
+        manifest_path.write_text(json.dumps(manifest_obj), encoding="utf-8")
 
-            # 4c: Missing `_catalog_snapshot` directory completely -> refuses closed without git fetch!
-            shutil.rmtree(snap_dir)
-            missing_xdg = workspace / "refusal-missing-snap-xdg"
-            missing_res = _run(
-                installed, "init", "--yes", "--global",
-                cwd=repo, env={**base_env, "XDG_CONFIG_HOME": str(missing_xdg)}, timeout=60,
-            )
-            _require(
-                missing_res.returncode != 0
-                and "packaged Catalog snapshot is unavailable" in (missing_res.stdout + missing_res.stderr)
-                and not (missing_xdg / "git-loopy" / "skills").exists(),
-                f"missing _catalog_snapshot was not refused: {missing_res.stdout}{missing_res.stderr}",
-            )
-        finally:
-            if snap_dir.exists():
-                shutil.rmtree(snap_dir)
-            shutil.copytree(backup_snap, snap_dir)
+        wrong_ver_xdg = workspace / "refusal-wrong-ver-xdg"
+        wrong_ver_res = _run(
+            mut_candidate, "init", "--yes", "--global",
+            cwd=repo, env={**base_env, "XDG_CONFIG_HOME": str(wrong_ver_xdg)}, timeout=60,
+        )
+        _require(
+            wrong_ver_res.returncode != 0
+            and "does not match runtime Release version" in (wrong_ver_res.stdout + wrong_ver_res.stderr)
+            and not (wrong_ver_xdg / "git-loopy" / "skills").exists(),
+            f"wrong snapshot Release version was not refused: {wrong_ver_res.stdout}{wrong_ver_res.stderr}",
+        )
+
+        # 4c: Missing `_catalog_snapshot` directory completely -> refuses closed without git fetch!
+        shutil.rmtree(mut_snap_dir)
+        missing_xdg = workspace / "refusal-missing-snap-xdg"
+        missing_res = _run(
+            mut_candidate, "init", "--yes", "--global",
+            cwd=repo, env={**base_env, "XDG_CONFIG_HOME": str(missing_xdg)}, timeout=60,
+        )
+        _require(
+            missing_res.returncode != 0
+            and "packaged Catalog snapshot is unavailable" in (missing_res.stdout + missing_res.stderr)
+            and not (missing_xdg / "git-loopy" / "skills").exists(),
+            f"missing _catalog_snapshot was not refused: {missing_res.stdout}{missing_res.stderr}",
+        )
 
         _require(not git_guard_log.exists(), "refusal/recovery scenarios attempted git fetch")
     except _ObservationFailed as exc:
@@ -1862,7 +2036,9 @@ def _reclaim_workspace(workspace: Path) -> None:
             if entry.is_symlink():
                 continue
             with contextlib.suppress(OSError):
-                entry.chmod(entry.stat().st_mode | stat.S_IWUSR | stat.S_IRUSR)
+                st = entry.stat()
+                if st.st_nlink == 1 and not (st.st_mode & stat.S_IWUSR):
+                    entry.chmod(st.st_mode | stat.S_IWUSR | stat.S_IRUSR)
     shutil.rmtree(workspace)
 
 
@@ -1903,7 +2079,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 candidate, workspace=workspace, installer=UvToolInstaller(), ambient=os.environ,
             )
             installed, expected_snapshot, git_guard_log = _prepare_post_build_environment(
-                installed, workspace
+                installed, workspace, expected_version=candidate.version
             )
             snapshot_identity = {
                 "source": SNAPSHOT_SOURCE_ID,
@@ -1918,7 +2094,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 Observation(
                     current,
                     OBSERVED,
-                    f"{installed.detail}; build tree removed; catalog fetches denied",
+                    f"{installed.detail}; build tree removed; post-removal --version verified; catalog fetches denied",
                 )
             )
             steps = (
@@ -1953,9 +2129,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except subprocess.TimeoutExpired as exc:
         status = FAILED if current == "clean-install" else BLOCKED
         observations.append(Observation(current, status, f"command timed out: {exc}"))
-    except (OSError, subprocess.SubprocessError) as exc:
+    except Exception as exc:
         status = FAILED
-        observations.append(Observation(current, FAILED, str(exc)))
+        observations.append(Observation(current, FAILED, f"{type(exc).__name__}: {exc}"))
     finally:
         if owned:
             try:

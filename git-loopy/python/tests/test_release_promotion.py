@@ -20,6 +20,7 @@ from git_loopy.gate import AgentsMdGateRunner
 from git_loopy.release_installation import (
     EVIDENCE_SCHEMA as INSTALLATION_SCHEMA,
     REQUIRED_OBSERVATIONS,
+    _expected_snapshot_identity_from_archive,
 )
 from git_loopy.release_publication import release_title
 from git_loopy.release_promotion import (
@@ -176,14 +177,28 @@ class RecordingInstallation(RecordingSmoke):
 
     def prove(self, publication_input, *, evidence_output: Path) -> int:
         self.proofs.append(publication_input.proof)
+        payload = publication_input.payload()
         evidence = {
             "schema": INSTALLATION_SCHEMA,
             "verdict": self.verdict,
-            "candidate": {"proof": self.proof_override or publication_input.proof},
+            "candidate": {
+                "version": payload["version"],
+                "tag": payload["tag"],
+                "commit": payload["commit"],
+                "tree": payload["tree"],
+                "tag_object": payload["tag_object"],
+                "archive_digest": payload["archive_digest"],
+                "proof": self.proof_override or publication_input.proof,
+            },
+            "catalog_snapshot": _expected_snapshot_identity_from_archive(
+                publication_input.archive_path, publication_input.version
+            ),
             "observations": [
-                {"name": name, "status": "observed"} for name in REQUIRED_OBSERVATIONS
+                {"name": name, "status": "observed", "detail": name, "host": None}
+                for name in REQUIRED_OBSERVATIONS
             ],
             "residue": [],
+            "diagnostics": [],
         }
         evidence["evidence_digest"] = hashlib.sha256(
             json.dumps(evidence, sort_keys=True).encode("utf-8")
@@ -745,7 +760,13 @@ def test_missing_smoke_credentials_refuse_before_any_tag_exists(
     def installation_main(argv):
         publication = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         return RecordingInstallation().prove(
-            SimpleNamespace(proof=publication["proof"]), evidence_output=Path(argv[5]),
+            SimpleNamespace(
+                proof=publication["proof"],
+                version=publication["version"],
+                archive_path=Path(publication["archive_path"]),
+                payload=lambda: publication,
+            ),
+            evidence_output=Path(argv[5]),
         )
 
     monkeypatch.setattr("git_loopy.release_installation.main", installation_main)

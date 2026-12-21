@@ -132,9 +132,11 @@ class Installer:
         tool_py = tool_bin / "python"
         tool_py.write_text(
             f"#!{sys.executable}\n"
-            f"import os, sys\n"
-            f"os.environ['PYTHONPATH'] = {str(site_dir)!r} + (os.pathsep + os.environ['PYTHONPATH'] if os.environ.get('PYTHONPATH') else '')\n"
-            f"sys.path.insert(0, {str(site_dir)!r})\n"
+            "import os, sys\n"
+            "from pathlib import Path\n"
+            "_site = str((Path(__file__).resolve().parents[1] / 'site'))\n"
+            "os.environ['PYTHONPATH'] = _site + (os.pathsep + os.environ['PYTHONPATH'] if os.environ.get('PYTHONPATH') else '')\n"
+            "sys.path.insert(0, _site)\n"
             "import runpy\n"
             "args = sys.argv[1:]\n"
             "if args[:1] == ['-m']:\n"
@@ -639,8 +641,171 @@ def test_real_uv_tool_installer_proves_repository_archive_after_build_tree_remov
     assert {item["name"]: item["status"] for item in evidence["observations"]} == dict.fromkeys(
         release_installation.REQUIRED_OBSERVATIONS, "observed"
     )
-    assert "build tree removed; catalog fetches denied" in evidence["observations"][0]["detail"]
+    assert "build tree removed; post-removal --version verified; catalog fetches denied" in evidence["observations"][0]["detail"]
     release_installation.confirm_installation_evidence(evidence, proved.payload())
+
+
+def _redigest(evidence: dict[str, Any]) -> dict[str, Any]:
+    material = {k: v for k, v in evidence.items() if k != "evidence_digest"}
+    return {
+        **material,
+        "evidence_digest": hashlib.sha256(
+            json.dumps(material, sort_keys=True).encode("utf-8")
+        ).hexdigest(),
+    }
+
+
+def test_confirm_installation_evidence_rejects_duplicate_reordered_borrowed_or_mismatched_snapshot(
+    publication_input: Path, tmp_path: Path, installer: Installer,
+) -> None:
+    code, base_evidence = prove(publication_input, tmp_path)
+    assert code == 0
+    payload = json.loads(publication_input.read_text(encoding="utf-8"))
+    release_installation.confirm_installation_evidence(base_evidence, payload)
+
+    # Duplicate observation name (even with observed status) is rejected
+    dup_obs = [*base_evidence["observations"], dict(base_evidence["observations"][0])]
+    with pytest.raises(release_installation.InstallationEvidenceError, match="lacks required"):
+        release_installation.confirm_installation_evidence(
+            _redigest({**base_evidence, "observations": dup_obs}), payload
+        )
+
+    # Reordered observation list is rejected
+    reordered = list(reversed(base_evidence["observations"]))
+    with pytest.raises(release_installation.InstallationEvidenceError, match="lacks required"):
+        release_installation.confirm_installation_evidence(
+            _redigest({**base_evidence, "observations": reordered}), payload
+        )
+
+    # Host-scoped observation borrowed from smoke shape (`host != None`) or blank detail is rejected
+    borrowed_obs = [dict(item) for item in base_evidence["observations"]]
+    borrowed_obs[0]["host"] = "macos"
+    with pytest.raises(release_installation.InstallationEvidenceError, match="lacks required"):
+        release_installation.confirm_installation_evidence(
+            _redigest({**base_evidence, "observations": borrowed_obs}), payload
+        )
+
+    blank_detail = [dict(item) for item in base_evidence["observations"]]
+    blank_detail[0]["detail"] = ""
+    with pytest.raises(release_installation.InstallationEvidenceError, match="lacks required"):
+        release_installation.confirm_installation_evidence(
+            _redigest({**base_evidence, "observations": blank_detail}), payload
+        )
+
+    # Missing or mismatched `catalog_snapshot` identity is rejected
+    with pytest.raises(release_installation.InstallationEvidenceError, match="lacks catalog_snapshot"):
+        release_installation.confirm_installation_evidence(
+            _redigest({**base_evidence, "catalog_snapshot": None}), payload
+        )
+
+    wrong_snap = {
+        **base_evidence["catalog_snapshot"],
+        "snapshot_sha256": "0" * 64,
+        "revision": f"{payload['version']}+sha256:{'0' * 64}",
+    }
+    with pytest.raises(release_installation.InstallationEvidenceError, match="catalog_snapshot"):
+        release_installation.confirm_installation_evidence(
+            _redigest({**base_evidence, "catalog_snapshot": wrong_snap}), payload
+        )
+
+    # Mismatched candidate field despite copied proof string is rejected
+    wrong_cand = {**base_evidence["candidate"], "commit": "f" * 40}
+    with pytest.raises(release_installation.InstallationEvidenceError, match="candidate 'commit'"):
+        release_installation.confirm_installation_evidence(
+            _redigest({**base_evidence, "candidate": wrong_cand}), payload
+        )
+
+
+def test_clean_install_fails_when_installed_interpreter_snapshot_or_post_removal_version_breaks(
+    publication_input: Path, tmp_path: Path, installer: Installer, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 1. Missing installed tool interpreter (`tools/git-loopy/bin/python`) -> fails closed, no sys.executable fallback!
+    orig_install = installer.install
+
+    def no_tool_python(source: Path, *, destination: Path, env: dict[str, str]) -> Path:
+        bin_dir = orig_install(source, destination=destination, env=env)
+        (destination / "tools" / "git-loopy" / "bin" / "python").unlink()
+        return bin_dir
+
+    monkeypatch.setattr(installer, "install", no_tool_python)
+    code1, ev1 = prove(publication_input, tmp_path / "case1")
+    assert code1 == 1
+    assert ev1["verdict"] == "failed"
+    assert ev1["observations"][0]["name"] == "clean-install"
+    assert "installed tool interpreter missing" in ev1["observations"][0]["detail"]
+
+    # 2. Missing `_catalog_snapshot` in installed package -> fails closed at `clean-install`!
+    def no_snapshot(source: Path, *, destination: Path, env: dict[str, str]) -> Path:
+        bin_dir = orig_install(source, destination=destination, env=env)
+        for p in sorted(destination.rglob(SNAPSHOT_DIRNAME)):
+            shutil.rmtree(p)
+        return bin_dir
+
+    monkeypatch.setattr(installer, "install", no_snapshot)
+    code2, ev2 = prove(publication_input, tmp_path / "case2")
+    assert code2 == 1
+    assert ev2["verdict"] == "failed"
+    assert ev2["observations"][0]["name"] == "clean-install"
+    assert SNAPSHOT_DIRNAME in ev2["observations"][0]["detail"]
+
+    # 3. Hardlinked file (`st_nlink > 1`) inside `install` -> fails closed at `clean-install`!
+    external_shared = tmp_path / "shared-cache-file.txt"
+    external_shared.write_text("shared cache content\n", encoding="utf-8")
+
+    def with_hardlink(source: Path, *, destination: Path, env: dict[str, str]) -> Path:
+        bin_dir = orig_install(source, destination=destination, env=env)
+        os.link(external_shared, destination / "tools" / "hardlinked.txt")
+        return bin_dir
+
+    monkeypatch.setattr(installer, "install", with_hardlink)
+    code3, ev3 = prove(publication_input, tmp_path / "case3")
+    assert code3 == 1
+    assert ev3["verdict"] == "failed"
+    assert ev3["observations"][0]["name"] == "clean-install"
+    assert "st_nlink" in ev3["observations"][0]["detail"]
+    # External shared file must keep its original permissions and contents untouched!
+    assert external_shared.read_text(encoding="utf-8") == "shared cache content\n"
+
+    # 4. Editable-style candidate whose `--version` depends on `installed.source_root` -> fails after build-tree removal!
+    def build_tree_dependent(source: Path, *, destination: Path, env: dict[str, str]) -> Path:
+        repo_root = source.parents[1]
+        bin_dir = orig_install(source, destination=destination, env=env)
+        exe = bin_dir / "git-loopy"
+        exe.write_text(
+            f"#!{sys.executable}\n"
+            f"from pathlib import Path\n"
+            f"ver = (Path({str(repo_root)!r}) / 'VERSION').read_text(encoding='utf-8').strip()\n"
+            "print(f'git-loopy {ver}')\n",
+            encoding="utf-8",
+        )
+        exe.chmod(0o755)
+        return bin_dir
+
+    monkeypatch.setattr(installer, "install", build_tree_dependent)
+    code4, ev4 = prove(publication_input, tmp_path / "case4")
+    assert code4 == 1
+    assert ev4["verdict"] == "failed"
+    assert ev4["observations"][0]["name"] == "clean-install"
+    assert "after build tree removal" in ev4["observations"][0]["detail"]
+
+
+def test_unexpected_verification_exception_still_writes_fail_closed_evidence_and_reclaims_workspace(
+    publication_input: Path, tmp_path: Path, installer: Installer, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def boom(*_args: Any, **_kwargs: Any) -> release_smoke.Observation:
+        raise ValueError("unexpected verification crash")
+
+    monkeypatch.setattr(release_installation, "_inventory", boom)
+    code, evidence = prove(publication_input, tmp_path)
+    assert code == 1
+    assert evidence["verdict"] == "failed"
+    assert evidence["residue"] == []
+    assert any(
+        item["name"] == "command-inventory"
+        and item["status"] == "failed"
+        and "ValueError: unexpected verification crash" in item["detail"]
+        for item in evidence["observations"]
+    )
 
 
 @pytest.mark.parametrize(
