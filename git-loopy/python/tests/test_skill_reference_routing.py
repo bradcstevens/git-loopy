@@ -40,7 +40,6 @@ import pytest
 from tests.pinned_catalog import (
     documented_skill_links,
     live_checkout_snapshot,
-    retired_skill_links_at_pin,
 )
 
 #: The external catalog: the one source of record for git-loopy's Skills.
@@ -176,23 +175,17 @@ def test_every_documented_skill_exists_in_the_pinned_catalog(
     Runs offline in every Python Integration run without acquiring an external
     repository or consulting an installed catalog.
     """
-    from git_loopy.skill_source import read_skill_source_pin
-
     snapshot = live_checkout_snapshot(repo_root)
     catalog = set(snapshot.top_level_skills)
     assert catalog, "the live root catalog carries no Skills"
 
-    routes = documented_skill_links(repo_root / "README.md").keys()
-    pin = read_skill_source_pin()
-    retired = retired_skill_links_at_pin(repo_root, pin)
-    assert not routes & retired, "retired entries must not be front-door routes"
-    documented = routes | retired
-    unknown = sorted(documented - catalog)
+    routes = set(documented_skill_links(repo_root / "README.md").keys())
+    unknown = sorted(routes - catalog)
     assert not unknown, (
         f"documented in README.md but absent from root skills/: {unknown}"
     )
 
-    undocumented = sorted(catalog - documented)
+    undocumented = sorted(catalog - routes)
     assert not undocumented, (
         f"carried by root skills/ but missing from the front door's table: {undocumented}"
     )

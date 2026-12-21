@@ -102,27 +102,22 @@ _AGENT_PROFILES = json.loads(
 
 
 @pytest.fixture
-def reviewer_exposure(tmp_path: Path) -> SkillExposure:
-    root = installed_profiles_dir(os.environ)
-    root.mkdir(parents=True, exist_ok=True)
-    (root / "review.md").write_text(
-        "---\nrequired-skills:\n  - code-review\npermitted-skills: []\n"
-        "access: read-only\n---\nReview the exact head.\n",
-        encoding="utf-8",
+def reviewer_exposure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SkillExposure:
+    from tests.profile_fixtures import seed_snapshot_install
+
+    _snapshot, catalog_record = seed_snapshot_install(
+        os.environ,
+        ("code-review",),
+        role_overrides={
+            "review": (("code-review",), (), "read-only", "Review the exact head."),
+            **{
+                key: ((), (), "full", f"{key} role.")
+                for key in ("implementation", "bugfix", "test", "docs", "chore")
+            },
+        },
+        monkeypatch=monkeypatch,
     )
-    for key in ("implementation", "bugfix", "test", "docs", "chore"):
-        (root / f"{key}.md").write_text(
-            "---\nrequired-skills: []\npermitted-skills: []\n"
-            f"access: full\n---\n{key} role.\n",
-            encoding="utf-8",
-        )
-    catalog_root = installed_catalog_dir(os.environ)
-    skill = catalog_root / "code-review"
-    skill.mkdir(parents=True, exist_ok=True)
-    (skill / "SKILL.md").write_text(
-        "---\nname: code-review\ndescription: Review.\n---\nReview.\n",
-        encoding="utf-8",
-    )
+    catalog_root = catalog_record.root
     catalog = build_skill_catalog((), repo_root=tmp_path, installed_skills_dir=catalog_root)
     return SkillExposure(
         EffectiveSkillPolicy(
@@ -327,25 +322,29 @@ async def test_reviewer_reports_unreadable_feedback_loop_source(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", _AGENT_PROFILES["exposure_cases"], ids=lambda c: c["id"])
 async def test_execution_profile_registers_delta_preload_and_exact_exposure(
-    tmp_path: Path, case: dict[str, Any],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: dict[str, Any],
 ) -> None:
-    root = installed_profiles_dir(os.environ)
-    root.mkdir(parents=True, exist_ok=True)
-    required = "\n" + "".join(f"  - {n}\n" for n in case["required"]) if case["required"] else " []\n"
-    permitted = "\n" + "".join(f"  - {n}\n" for n in case["permitted"]) if case["permitted"] else " []\n"
+    from tests.profile_fixtures import seed_snapshot_install
+
     access = "read-only" if case["profile"] == "review" else "full"
-    (root / f"{case['profile']}.md").write_text(
-        f"---\nrequired-skills:{required}permitted-skills:{permitted}"
-        f"access: {access}\n---\nRole delta.\n"
+    _snapshot, catalog_record = seed_snapshot_install(
+        os.environ,
+        extra_skills=("tdd", "prototype", "other", "code-review", "codebase-design", "diagnosing-bugs"),
+        role_overrides={
+            case["profile"]: (
+                tuple(case["required"]),
+                tuple(case["permitted"]),
+                access,
+                "Role delta.",
+            ),
+        },
+        monkeypatch=monkeypatch,
     )
-    catalog_root = installed_catalog_dir(os.environ)
-    winners = {}
-    for name in ("tdd", "prototype", "other", "code-review", "codebase-design", "diagnosing-bugs"):
-        skill = catalog_root / name
-        skill.mkdir(parents=True, exist_ok=True)
-        path = skill / "SKILL.md"
-        path.write_text(f"---\nname: {name}\ndescription: Test.\n---\n{name}\n")
-        winners[name] = SkillCatalogWinner(name, "packaged", path=path)
+    catalog_root = catalog_record.root
+    winners = {
+        name: SkillCatalogWinner(name, "packaged", path=catalog_root / name / "SKILL.md")
+        for name in ("tdd", "prototype", "other", "code-review", "codebase-design", "diagnosing-bugs")
+    }
     policy = EffectiveSkillPolicy(
         enabled=tuple(case["enabled"]), required=tuple(case["required"]),
         legacy_denied=(), source_kinds={}, base_scope=SkillPolicyScope.PROJECT,

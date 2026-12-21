@@ -37,10 +37,15 @@ from git_loopy.run_environment_preflight import (
 from git_loopy.skill_policy import SkillCatalog, SkillCatalogWinner
 from git_loopy.skill_run_preflight import resolve_run_skill_policy_preflight
 from git_loopy.skill_install import refresh_installed_catalog
-from git_loopy.skill_source import LicensePin, SkillSourcePin, read_skill_source_pin
 from git_loopy.static_route import RoutePolicy
 from tests.fakes import FakeGitClient
-from tests.profile_fixtures import seed_profile_install
+from tests.profile_fixtures import (
+    _PRODUCTION_READ_EXPECTED_CATALOG_TARGET,
+    bind_expected_snapshot,
+    build_synthetic_snapshot,
+    seed_profile_install,
+    seed_snapshot_install,
+)
 
 
 class _CatalogClient:
@@ -74,6 +79,8 @@ def _isolate_environment_preflight(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Keep Skill-policy tests independent of the host's Run environment."""
+    global _ACTIVE_DOCTOR_MONKEYPATCH
+    _ACTIVE_DOCTOR_MONKEYPATCH = monkeypatch
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "operator-home")
     monkeypatch.setenv("COPILOT_HOME", str(tmp_path / "operator-copilot"))
     monkeypatch.setattr(
@@ -81,6 +88,9 @@ def _isolate_environment_preflight(
         "resolve_run_environment_preflight",
         lambda **_kwargs: RunEnvironmentPreflight(()),
     )
+
+
+_ACTIVE_DOCTOR_MONKEYPATCH: pytest.MonkeyPatch | None = None
 
 
 def _config(*names: str) -> RunConfig:
@@ -94,26 +104,23 @@ def _config(*names: str) -> RunConfig:
 def _seed_pinned_catalog(
     env: dict[str, str], required: tuple[str, ...] = (),
 ) -> dict[str, str]:
-    """Install a catalog the pin accepts into this scope, and return the scope.
-
-    Doctor derives both the Skill root and the verdict it passes on that root
-    from one environment (#518), so a test whose subject is the *policy* has to
-    put a matching install under it. Without one every such test would be
-    reading a stale-install report instead of the policy report it is about.
-    """
-    installed = skill_install.installed_catalog_dir(env)
-    (installed / "pinned").mkdir(parents=True, exist_ok=True)
-    (installed / "pinned" / "SKILL.md").write_text(
-        "---\nname: pinned\ndescription: A Skill.\n---\n", encoding="utf-8"
+    """Install a verified snapshot into this scope and bind expected target to it."""
+    seed_snapshot_install(
+        env,
+        required,
+        extra_skills=("pinned",),
+        monkeypatch=_ACTIVE_DOCTOR_MONKEYPATCH,
     )
-    seed_profile_install(env, required)
+    if _ACTIVE_DOCTOR_MONKEYPATCH is None:
+        snap = build_synthetic_snapshot(required=required, extra_skills=("pinned",))
+        bind_expected_snapshot(type("_DirectPatch", (), {"setattr": setattr})(), snap)
     return env
 
 
 def _pinned_scope(
     tmp_path: Path, *, required: tuple[str, ...] = (), **extra: str,
 ) -> dict[str, str]:
-    """An isolated global config scope already holding the pinned catalog."""
+    """An isolated global config scope already holding the verified snapshot."""
     return _seed_pinned_catalog(
         {
             "XDG_CONFIG_HOME": str(tmp_path / "xdg"),
@@ -126,11 +133,11 @@ def _pinned_scope(
 
 def _matching_rows(tmp_path: Path) -> tuple[str, str]:
     """The install verdict doctor prints before it judges any Skill name."""
+    expected_rev = skill_install.read_expected_catalog_target().revision
     return (
-        "Skill catalog | matching | installed revision "
-        f"{read_skill_source_pin().revision} matches the pinned revision.",
+        f"Skill catalog | matching | installed snapshot {expected_rev} matches expected {expected_rev}.",
         f"Agent profiles | matching | {tmp_path / 'xdg/git-loopy/profiles'} | "
-        f"pinned revision {read_skill_source_pin().revision}",
+        f"installed snapshot {expected_rev} matches expected {expected_rev}",
     )
 
 
@@ -196,7 +203,7 @@ def _run(
     output: list[str] = []
     environment = _pinned_scope(tmp_path, required=required) if env is None else env
     if required and env is not None:
-        seed_profile_install(environment, required)
+        seed_profile_install(environment, required, monkeypatch=_ACTIVE_DOCTOR_MONKEYPATCH)
 
     async def catalog_discoverer(_client: object, **_kwargs: object) -> SkillCatalog:
         return catalog
@@ -464,13 +471,10 @@ def test_doctor_probes_the_same_home_as_the_operator_settings(
 def test_doctor_apply_leaves_untrusted_ca_to_the_operator(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repair_policy: bool,
 ) -> None:
-    from tests.test_skill_install import _profile_pin
-
-    pin = _profile_pin(tmp_path / "upstream")
-    monkeypatch.setattr(doctorcmd, "read_expected_catalog_target", lambda *_a, **_kw: pin)
-    monkeypatch.setattr(skill_install, "read_expected_catalog_target", lambda *_a, **_kw: pin)
+    snap = build_synthetic_snapshot(required=("tdd",))
+    bind_expected_snapshot(monkeypatch, snap)
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg"), "COPILOT_HOME": str(tmp_path / "copilot")}
-    refresh_installed_catalog(pin, env=env)
+    refresh_installed_catalog(snap, env=env)
     home = Path(env["COPILOT_HOME"])
     home.mkdir()
     settings_path = home / "settings.json"
@@ -1480,22 +1484,9 @@ def test_doctor_attributes_a_missing_skill_to_a_drifted_installed_catalog(
 ) -> None:
     """A valid policy name is refreshed, never pruned, when its catalog is stale."""
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
-    installed = skill_install.installed_catalog_dir(env)
-    (installed / "other").mkdir(parents=True)
-    (installed / "other" / "SKILL.md").write_text(
-        "---\nname: other\ndescription: A Skill.\n---\n", encoding="utf-8"
-    )
-    skill_install.install_record_path(env).write_text(
-        json.dumps(
-            {
-                "repository": "example/stale-skills",
-                "revision": "b" * 40,
-                "sha256": skill_install.catalog_digest(installed),
-            }
-        ),
-        encoding="utf-8",
-    )
-    pin = read_skill_source_pin()
+    old_snap = build_synthetic_snapshot(release_version="0.11.2", extra_skills=("other",))
+    refresh_installed_catalog(old_snap, env=env)
+    expected = skill_install.read_expected_catalog_target()
 
     code, output = _run(
         tmp_path,
@@ -1507,8 +1498,8 @@ def test_doctor_attributes_a_missing_skill_to_a_drifted_installed_catalog(
     assert code == 1
     assert output[0] == (
         "Skill catalog | stale | stale_snapshot: "
-        f"installed revision {'b' * 40} does not match pinned {pin.revision}; "
-        "refresh with `git-loopy doctor --apply`."
+        f"installed snapshot {old_snap.revision} does not match expected {expected.revision}; "
+        "refresh with `git-loopy doctor --apply` or `git-loopy update`."
     )
     assert "Agent profiles" in output[2] and "not matching" in output[2]
     assert "doctor --apply" in output[2]
@@ -1519,32 +1510,18 @@ def test_doctor_attributes_a_missing_skill_to_a_drifted_installed_catalog(
     ("installed_revision", "state"),
     [
         (None, "absent"),
-        ("pin", "matching"),
+        ("matching", "matching"),
     ],
 )
 def test_doctor_reports_the_installed_catalog_state(
-    tmp_path: Path, installed_revision: str | None, state: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, installed_revision: str | None, state: str
 ) -> None:
-    """The catalog report identifies whether this machine proves the pin."""
+    """The catalog report identifies whether this machine proves the expected snapshot."""
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
-    pin = read_skill_source_pin()
+    expected = build_synthetic_snapshot(required=(), extra_skills=("known",))
+    bind_expected_snapshot(monkeypatch, expected)
     if installed_revision is not None:
-        installed = skill_install.installed_catalog_dir(env)
-        (installed / "known").mkdir(parents=True)
-        (installed / "known" / "SKILL.md").write_text(
-            "---\nname: known\ndescription: A Skill.\n---\n", encoding="utf-8"
-        )
-        skill_install.install_record_path(env).write_text(
-            json.dumps(
-                {
-                    "repository": pin.repository,
-                    "revision": pin.revision,
-                    "sha256": skill_install.catalog_digest(installed),
-                }
-            ),
-            encoding="utf-8",
-        )
-        seed_profile_install(env, ())
+        refresh_installed_catalog(expected, env=env)
 
     code, output = _run(
         tmp_path,
@@ -1555,31 +1532,18 @@ def test_doctor_reports_the_installed_catalog_state(
 
     assert code == (1 if state == "absent" else 0)
     assert output[0].startswith(f"Skill catalog | {state} |")
-    assert pin.revision in output[0]
+    assert expected.revision in output[0]
 
 
 def test_doctor_reports_when_the_pinned_catalog_contents_have_drifted(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An edited catalog names its changed contents, not a false revision mismatch."""
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
-    pin = read_skill_source_pin()
-    installed = skill_install.installed_catalog_dir(env)
-    (installed / "known").mkdir(parents=True)
-    skill = installed / "known" / "SKILL.md"
-    skill.write_text(
-        "---\nname: known\ndescription: Original Skill.\n---\n", encoding="utf-8"
-    )
-    skill_install.install_record_path(env).write_text(
-        json.dumps(
-            {
-                "repository": pin.repository,
-                "revision": pin.revision,
-                "sha256": skill_install.catalog_digest(installed),
-            }
-        ),
-        encoding="utf-8",
-    )
+    expected = build_synthetic_snapshot(required=(), extra_skills=("known",))
+    bind_expected_snapshot(monkeypatch, expected)
+    refresh_installed_catalog(expected, env=env)
+    skill = skill_install.installed_catalog_dir(env) / "known" / "SKILL.md"
     skill.write_text(
         "---\nname: known\ndescription: Edited Skill.\n---\n", encoding="utf-8"
     )
@@ -1593,42 +1557,9 @@ def test_doctor_reports_when_the_pinned_catalog_contents_have_drifted(
 
     assert code == 1
     assert output[0] == (
-        "Skill catalog | drifted | "
-        f"installed contents no longer match the record for pinned revision "
-        f"{pin.revision}; refresh with `git-loopy doctor --apply`."
-    )
-
-
-def _git(root: Path, *args: str) -> str:
-    completed = subprocess.run(
-        ["git", *args], cwd=root, capture_output=True, text=True, check=True
-    )
-    return completed.stdout.strip()
-
-
-def _write_upstream_skill(root: Path, name: str) -> None:
-    (root / "skills" / name).mkdir(parents=True, exist_ok=True)
-    (root / "skills" / name / "SKILL.md").write_text(
-        f"---\nname: {name}\ndescription: A Skill.\n---\n",
-        encoding="utf-8",
-    )
-
-
-def _doctor_pin(upstream: Path, revision: str) -> SkillSourcePin:
-    license_text = "MIT License\n"
-    return SkillSourcePin(
-        schema_version=1,
-        repository="example/doctor-skills",
-        url=f"file://{upstream}",
-        revision=revision,
-        skills_directory="skills",
-        license=LicensePin(
-            spdx_id="MIT",
-            path="LICENSE",
-            sha256=hashlib.sha256(license_text.encode("utf-8")).hexdigest(),
-            required_text=("MIT License",),
-        ),
-        provenance_paths=("README.md",),
+        "Skill catalog | drifted | drifted_managed: installed Skills drifted from "
+        f"recorded snapshot {expected.revision} (expected {expected.revision}); "
+        "refresh with `git-loopy doctor --apply` or `git-loopy update`."
     )
 
 
@@ -1636,13 +1567,10 @@ def _doctor_pin(upstream: Path, revision: str) -> SkillSourcePin:
 def test_doctor_reports_each_root_and_repairs_profile_pins(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, drifted_root: str
 ) -> None:
-    from tests.test_skill_install import _profile_pin
-
-    pin = _profile_pin(tmp_path / "profile-upstream")
-    monkeypatch.setattr(doctorcmd, "read_expected_catalog_target", lambda *_a, **_kw: pin)
-    monkeypatch.setattr(skill_install, "read_expected_catalog_target", lambda *_a, **_kw: pin)
+    expected = build_synthetic_snapshot(required=("tdd",))
+    bind_expected_snapshot(monkeypatch, expected)
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
-    refresh_installed_catalog(pin, env=env)
+    refresh_installed_catalog(expected, env=env)
     scope = settings.global_dir(env)
     target = scope / drifted_root / ("review.md" if drifted_root == "profiles" else "tdd/SKILL.md")
     target.write_text("a local edit\n")
@@ -1664,40 +1592,19 @@ def test_doctor_reports_each_root_and_repairs_profile_pins(
     assert code == 0
     assert any(row.startswith("Agent profiles | matching |") for row in output)
     assert any(row.startswith("Skill catalog | matching |") for row in output)
-    assert skill_install.inspect_installed_catalog(pin, env).state == "matching"
+    assert skill_install.inspect_installed_catalog(expected, env).state == "matching"
 
 
 def test_doctor_apply_refreshes_before_pruning_a_name_restored_by_the_pin(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A stale catalog cannot turn a pinned Skill back into a policy deletion."""
-    upstream = tmp_path / "upstream"
-    upstream.mkdir()
-    _git(upstream, "init", "--quiet", "-b", "main")
-    _git(upstream, "config", "user.name", "Doctor Test")
-    _git(upstream, "config", "user.email", "doctor-test@example.invalid")
-    (upstream / "LICENSE").write_text("MIT License\n", encoding="utf-8")
-    (upstream / "README.md").write_text("# Skills\n", encoding="utf-8")
-    _write_upstream_skill(upstream, "other")
-    _git(upstream, "add", "-A")
-    _git(upstream, "commit", "--quiet", "-m", "publish old catalog")
-    old_pin = _doctor_pin(upstream, _git(upstream, "rev-parse", "HEAD"))
+    """A stale catalog cannot turn a snapshot Skill back into a policy deletion."""
+    old_snap = build_synthetic_snapshot(required=(), release_version="0.11.2", extra_skills=("other",))
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
-    refresh_installed_catalog(old_pin, env=env)
+    refresh_installed_catalog(old_snap, env=env)
 
-    _write_upstream_skill(upstream, "restored")
-    seeded = seed_profile_install({"XDG_CONFIG_HOME": str(tmp_path / "seed")}, ())
-    shutil.copytree(seeded.root, upstream / "skills", dirs_exist_ok=True)
-    assert seeded.profile_root is not None
-    shutil.copytree(seeded.profile_root, upstream / "profiles")
-    _git(upstream, "add", "-A")
-    _git(upstream, "commit", "--quiet", "-m", "restore Skill")
-    pin = replace(
-        _doctor_pin(upstream, _git(upstream, "rev-parse", "HEAD")),
-        schema_version=2, profiles_directory="profiles",
-    )
-    monkeypatch.setattr(doctorcmd, "read_expected_catalog_target", lambda *_a, **_kw: pin)
-    monkeypatch.setattr(skill_install, "read_expected_catalog_target", lambda *_a, **_kw: pin)
+    new_snap = build_synthetic_snapshot(required=(), extra_skills=("other", "restored"))
+    bind_expected_snapshot(monkeypatch, new_snap)
     repo = tmp_path / "repo"
     repo.mkdir()
     config_path = repo / "git-loopy" / "config.toml"
@@ -1727,21 +1634,21 @@ def test_doctor_apply_does_not_judge_or_repair_a_policy_when_refresh_is_unverifi
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A failed refresh must not convert stale catalog absence into a deletion."""
-    upstream = tmp_path / "upstream"
-    upstream.mkdir()
-    _git(upstream, "init", "--quiet", "-b", "main")
-    _git(upstream, "config", "user.name", "Doctor Test")
-    _git(upstream, "config", "user.email", "doctor-test@example.invalid")
-    (upstream / "LICENSE").write_text("MIT License\n", encoding="utf-8")
-    (upstream / "README.md").write_text("# Skills\n", encoding="utf-8")
-    _write_upstream_skill(upstream, "other")
-    _git(upstream, "add", "-A")
-    _git(upstream, "commit", "--quiet", "-m", "publish old catalog")
-    old_pin = _doctor_pin(upstream, _git(upstream, "rev-parse", "HEAD"))
+    old_snap = build_synthetic_snapshot(required=(), release_version="0.11.2", extra_skills=("other",))
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
-    refresh_installed_catalog(old_pin, env=env)
-    unreachable = _doctor_pin(tmp_path / "unreachable", "f" * 40)
-    monkeypatch.setattr(doctorcmd, "read_expected_catalog_target", lambda *_a, **_kw: unreachable)
+    refresh_installed_catalog(old_snap, env=env)
+
+    new_snap = build_synthetic_snapshot(required=(), extra_skills=("other", "ghost"))
+    corrupt_root = tmp_path / "corrupt-snap"
+    shutil.copytree(new_snap.root, corrupt_root)
+    (corrupt_root / "skills" / "ghost" / "SKILL.md").write_text("corrupt\n", encoding="utf-8")
+    monkeypatch.setattr(
+        doctorcmd,
+        "read_expected_catalog_target",
+        lambda *_a, **_kw: _PRODUCTION_READ_EXPECTED_CATALOG_TARGET(
+            corrupt_root, expected_release_version=new_snap.release_version
+        ),
+    )
     repo = tmp_path / "repo"
     repo.mkdir()
     config_path = repo / "git-loopy" / "config.toml"
@@ -1756,24 +1663,21 @@ def test_doctor_apply_does_not_judge_or_repair_a_policy_when_refresh_is_unverifi
     )
 
     assert code == 1
-    assert output[0].startswith("Skill catalog | stale |")
-    assert output[2].startswith("Skill catalog | could not verify | Warning:")
-    assert len(output) == 3
+    assert output[0].startswith("Skill catalog | could not verify | Warning:")
+    assert output[1].startswith("Agent profiles | could not verify |")
+    assert len(output) == 2
     assert settings.load_config_table(config_path)["enabled_skills"] == ["ghost"]
 
 
 def test_doctor_apply_reports_unverified_when_nothing_is_installed_to_fall_back_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An unreachable upstream is never evidence that a policy name is a ghost.
-
-    The machine with nothing installed is the state where every enabled name
-    looks missing, so it is the one where a failed refresh most tempts doctor
-    into a deletion. The refresh raises here rather than warning, and that
-    failure has to land on the same unverified row as the warning does.
-    """
-    unreachable = _doctor_pin(tmp_path / "unreachable", "f" * 40)
-    monkeypatch.setattr(doctorcmd, "read_expected_catalog_target", lambda *_a, **_kw: unreachable)
+    """An unverified snapshot is never evidence that a policy name is a ghost."""
+    monkeypatch.setattr(
+        doctorcmd,
+        "read_expected_catalog_target",
+        lambda *_a, **_kw: _PRODUCTION_READ_EXPECTED_CATALOG_TARGET(tmp_path / "missing-snap"),
+    )
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -1789,36 +1693,30 @@ def test_doctor_apply_reports_unverified_when_nothing_is_installed_to_fall_back_
     )
 
     assert code == 1
-    assert output[0].startswith("Skill catalog | absent |")
-    assert output[2].startswith("Skill catalog | could not verify | Warning:")
-    assert len(output) == 3
+    assert output[0].startswith("Skill catalog | could not verify | Warning:")
+    assert output[1].startswith("Agent profiles | could not verify |")
+    assert len(output) == 2
     assert settings.load_config_table(config_path)["enabled_skills"] == ["ghost"]
 
 
 def test_doctor_apply_never_writes_a_policy_judged_against_a_stale_install(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The refusal to prune belongs to the verdict, not to the refresh's word.
-
-    A refresh that reports success but leaves the install non-matching would
-    otherwise walk straight past the "do not prune this policy name" row it had
-    just printed and delete the name anyway. The verdict doctor judged the name
-    against is what gates the write, so the report and the write can never
-    disagree.
-    """
+    """The refusal to prune belongs to the verdict, not to the refresh's word."""
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
     repo = tmp_path / "repo"
     repo.mkdir()
     config_path = repo / "git-loopy" / "config.toml"
     settings.write_config(config_path, {"enabled_skills": ["stale-name"]})
+    expected = skill_install.read_expected_catalog_target()
     monkeypatch.setattr(
         doctorcmd,
         "refresh_installed_catalog",
         lambda _pin, **_kwargs: skill_install.RefreshOutcome(
             catalog=skill_install.InstalledCatalog(
                 root=skill_install.installed_catalog_dir(env),
-                repository="example/pinned-skills",
-                revision=read_skill_source_pin().revision,
+                repository=expected.repository,
+                revision=expected.revision,
                 skills=(),
                 sha256="",
             ),
@@ -2305,11 +2203,6 @@ def test_doctor_diagnoses_all_snapshot_conditions_read_only_and_repairs_without_
     snap_v1 = _minimal_candidate_snapshot(tmp_path, name="doc-v1", release_version="0.11.4")
     snap_v2 = _minimal_candidate_snapshot(
         tmp_path, name="doc-v2", release_version="0.11.5", extra_skill="prototype"
-    )
-    monkeypatch.setattr(
-        skill_install,
-        "acquire_skill_source",
-        lambda *_a, **_kw: pytest.fail("doctor must never fetch an external catalog"),
     )
 
     def _set_expected(target_fn: Callable[..., object]) -> None:

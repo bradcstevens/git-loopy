@@ -56,7 +56,6 @@ from .skill_policy import (
     UntrackedProjectSkills,
     attribute_subtracted_skill,
 )
-from .skill_source import SkillSourceError
 from .skill_run_preflight import (
     CatalogDiscoverer,
     RunSkillPolicyPreflight,
@@ -154,25 +153,23 @@ def _render_catalog_install_status(
     _render_skill_install_status(status, output_fn=output_fn)
     if status.is_unsafe:
         body = _join_detail_and_recovery(status.profiles_detail, status.recovery_step)
-        output_fn(f"Agent profiles | unsafe | {status.profile_root} | {body}")
+        output_fn(f"Agent profiles | unsafe | {status.roots.profiles} | {body}")
     elif status.is_interrupted:
         body = _join_detail_and_recovery(status.profiles_detail, status.recovery_step)
-        output_fn(f"Agent profiles | interrupted | {status.profile_root} | {body}")
-    elif status.profiles_state == "not pinned":
-        output_fn("Agent profiles | not pinned | current pin names no profile directory.")
+        output_fn(f"Agent profiles | interrupted | {status.roots.profiles} | {body}")
     elif status.condition == CONDITION_ABSENT:
         body = _join_detail_and_recovery(status.profiles_detail, status.recovery_step)
-        output_fn(f"Agent profiles | absent | {status.profile_root} | {body}")
+        output_fn(f"Agent profiles | absent | {status.roots.profiles} | {body}")
     elif status.profiles_state == "matching":
         output_fn(
-            f"Agent profiles | matching | {status.profile_root} | {status.profiles_detail}"
+            f"Agent profiles | matching | {status.roots.profiles} | {status.profiles_detail}"
         )
     elif status.condition in {CONDITION_LEGACY_MIGRATABLE, CONDITION_STALE_SNAPSHOT}:
         body = _join_detail_and_recovery(status.profiles_detail, status.recovery_step)
-        output_fn(f"Agent profiles | stale | {status.profile_root} | {body}")
+        output_fn(f"Agent profiles | stale | {status.roots.profiles} | {body}")
     else:
         body = _join_detail_and_recovery(status.profiles_detail, status.recovery_step)
-        output_fn(f"Agent profiles | drifted | {status.profile_root} | {body}")
+        output_fn(f"Agent profiles | drifted | {status.roots.profiles} | {body}")
 
 
 def _render_skill_install_status(
@@ -191,10 +188,7 @@ def _render_skill_install_status(
     elif status.condition in {CONDITION_LEGACY_MIGRATABLE, CONDITION_STALE_SNAPSHOT}:
         verdict = "stale"
         needs_remedy = True
-    elif (
-        status.skills_state == "matching"
-        and status.license_state in {"matching", "not pinned"}
-    ):
+    elif status.skills_state == "matching" and status.license_state == "matching":
         verdict = "matching"
         needs_remedy = False
     else:
@@ -386,7 +380,6 @@ def run_doctor(
         RuntimeError,
         SdkSkillSurfaceError,
         SkillCatalogError,
-        SkillSourceError,
         SkillInstallError,
         TimeoutError,
     ) as exc:

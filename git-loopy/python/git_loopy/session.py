@@ -163,7 +163,11 @@ from git_loopy.persist import EventLogWriter
 from git_loopy.sinks import SinkFanout
 from git_loopy.skill_exposure import SessionSkillExposure
 from git_loopy.agent_profiles import AgentProfileError, load_session_profile
-from git_loopy.skill_install import installed_catalog_dir, installed_profiles_dir
+from git_loopy.skill_install import (
+    SkillInstallError,
+    installed_catalog_dir,
+    require_matching_installed_catalog,
+)
 from git_loopy.skill_policy import (
     EffectiveSkillPolicy,
     SkillCatalog,
@@ -926,13 +930,18 @@ class IterationSession:
         are delivered.
         """
         self._owner_task = asyncio.current_task()
-        profile = (
-            load_session_profile(
-                installed_profiles_dir(os.environ), self._profile_key,
-                skills=installed_catalog_dir(os.environ),
+        profile = None
+        if self._profile_key is not None:
+            try:
+                verified_roots = require_matching_installed_catalog(os.environ)
+            except SkillInstallError as exc:
+                raise AgentProfileError(
+                    f"Installed profile {self._profile_key!r} is unavailable: {exc}"
+                ) from exc
+            profile = load_session_profile(
+                verified_roots.profiles, self._profile_key,
+                skills=verified_roots.skills,
             )
-            if self._profile_key is not None else None
-        )
         profile_skills = None
         if profile is not None:
             if (

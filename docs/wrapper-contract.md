@@ -7,7 +7,7 @@
 > [ADR-0013](adr/0013-multi-language-runner-family.md) for why the family exists and how it stays
 > in lockstep.
 
-**Contract version:** 2.44 (tracks the Python reference implementation in `git-loopy/python/`).
+**Contract version:** 2.45 (tracks the Python reference implementation in `git-loopy/python/`).
 
 Terminology in **bold** (Run, Iteration, Pool, Strike, Checkpoint, Active issue, ...) is defined
 in [`GLOSSARY.md`](../GLOSSARY.md). Where this spec and the Python code disagree, the code is the
@@ -3098,13 +3098,15 @@ A Skill is identified by **canonical name** — never by absolute path or conten
 project policy stays portable. Canonical names match `[a-z][a-z0-9]*(-[a-z0-9]+)*`. The
 `source_kind` vocabulary is exactly `project`, `inherited`, `personal`, `plugin`, `custom`,
 `builtin`, and `packaged`. Source precedence when resolving a catalog winner is: the
-Orchestrator's **installed catalog** — the pinned external Skill catalog it installs into its own
-config home at setup and refreshes at the start of every Run, reported as `packaged` — then the
-Copilot CLI's own project/personal/plugin/built-in/custom precedence. The consuming repository's
-`<repo>/.copilot/skills` is **not** an Orchestrator Skill source, so no winner an Orchestrator
-resolves carries `source_kind` `project`; the value remains in the vocabulary for older Event
-streams (ADR-0025). Enabling a plugin-provided Skill MUST NOT activate the rest of its owning
-plugin.
+Orchestrator's **installed catalog** — for Python from contract 2.45, the verified catalog
+snapshot built with its Release and installed into its own config home at setup and refreshed
+from that local snapshot at the start of every Run (dormant paths retain their pre-snapshot
+baseline, ADR-0091), reported as `packaged` — then the Copilot CLI's own
+project/personal/plugin/built-in/custom precedence. Neither a repository checkout's `skills/`
+nor the consuming repository's `<repo>/.copilot/skills` is an Orchestrator Skill source, so no
+winner an Orchestrator resolves carries `source_kind` `project`; the value remains in the
+vocabulary for older Event streams (ADR-0025). Enabling a plugin-provided Skill MUST NOT
+activate the rest of its owning plugin.
 
 ### 17.2 Source precedence and scope replacement
 
@@ -3310,20 +3312,30 @@ replace the Orchestrator's obligation to publish only the exact reviewed head
 registered production permission handler; dormant adapter obligations do not
 change (ADR-0091).
 
-### 18.4 Profile activation (Python, contract 2.33)
+### 18.4 Profile activation (Python, contract 2.45)
 
-The catalog pin MUST use schema 2 and name `profiles_directory`. Its published
-revision MUST pass `skill_candidate` before the pin moves (ADR-0064). That proof
-MUST require the complete profile set and validate its Required and Permitted
-Skill references; `PROMPT.md` is no longer the Required-Skill authority.
+From contract 2.45, the Python Runner packages one verified catalog snapshot of
+the public Skills, all seven Agent profiles, and dual-MIT notices from the
+reviewed build tree, identified by its **Release version** and deterministic
+content digest (retiring the external catalog pin of contract 2.33). The
+offline `skill_candidate` and snapshot verifiers MUST require the complete
+profile set, validate its Required and Permitted Skill references, and verify
+notices and digests before setup, refresh, repair, Planner launch preparation,
+local Runs, or remote execution accept the installation; `PROMPT.md` is not a
+Required-Skill authority.
 
-Run preflight and `doctor` MUST derive Required Skills from the installed in-Run
-profiles: the five execution profiles plus `review`, excluding `planning`.
-Their union is the Minimal Skill policy; at the activating pin it is
-`code-review`, `diagnosing-bugs`, and `tdd`. A policy omitting any member MUST
-be refused, as MUST an absent or non-matching profile root, including a previous
-intact install left behind after an unsuccessful refresh. `doctor --apply`
-may repair the install before resolving the policy.
+Planner launch preparation, `doctor`, local Run preflight, and local and remote
+session entry MUST verify that the **installed catalog**, sibling profile root,
+and notice match the Runner's expected snapshot. Run preflight and `doctor`
+MUST derive Required Skills from the installed in-Run profiles: the five
+execution profiles plus `review`, excluding `planning`. Their union is the
+Minimal Skill policy (`code-review`, `diagnosing-bugs`, and `tdd`). A policy
+omitting any member MUST be refused, as MUST an absent, legacy, stale, drifted,
+interrupted, linked, or unproven Skill or profile root, or a corrupt packaged
+snapshot; there is no fallback to a live checkout, stale profile pair, or
+personal replacement for a managed name. Authorized setup, refresh,
+`doctor --apply`, or `update` may stage and replace a recognized managed
+installation from the local snapshot before resolving the policy.
 
 Custom Run instructions declaring `required-skills` MUST be refused by both
 preflight and `doctor`, naming that key to remove, even when its value is empty
@@ -3335,8 +3347,10 @@ and the brief settle, keep both sides' intent, rerun the feedback loops, and
 otherwise comment the blocker and end the turn. No conflict-resolution Skill
 is required or permitted by an execution profile.
 
-`agent-profiles.json` revision 2 pins the union and each missing-Required-Skill
-refusal through Python preflight. Its dormant-path waivers remain unchanged.
+`agent-profiles.json` revision 3 pins the union, missing-Required-Skill
+refusals, and verified snapshot binding across Planner preparation, local Run
+preflight/session entry, and remote execution through Python's production
+boundaries. Its dormant-path waivers remain unchanged.
 
 ## 19. Sandbox (contract 2.35, MUST)
 

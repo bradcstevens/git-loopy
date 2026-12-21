@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Mapping
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Mapping
 
 from .config import RunConfig, SkillPolicyInputs
 from .prompt import resolve_required_skills
@@ -25,6 +25,9 @@ from .skill_policy import (
     resolve_skill_policy,
     select_skill_policy_surface,
 )
+
+if TYPE_CHECKING:
+    from .catalog_snapshot import CatalogSnapshot
 
 CatalogDiscoverer = Callable[..., Awaitable[SkillCatalog]]
 
@@ -106,6 +109,7 @@ async def resolve_run_skill_preflight(
     workspace: Path,
     discoverer: CatalogDiscoverer = discover_skill_catalog,
     env: Mapping[str, str] | None = None,
+    expected_target: CatalogSnapshot | None = None,
 ) -> RunSkillPreflight:
     """Resolve the shared policy preflight, then materialize one Run exposure."""
     resolution = await resolve_run_skill_policy_preflight(
@@ -118,6 +122,7 @@ async def resolve_run_skill_preflight(
         workspace=workspace,
         discoverer=discoverer,
         env=env,
+        expected_target=expected_target,
     )
     if resolution.blockers:
         raise resolution.blockers[0]
@@ -144,7 +149,7 @@ async def resolve_run_skill_policy_preflight(
     workspace: Path,
     discoverer: CatalogDiscoverer = discover_skill_catalog,
     env: Mapping[str, str] | None = None,
-    expected_target: object = None,
+    expected_target: CatalogSnapshot | None = None,
 ) -> RunSkillPolicyPreflight:
     """Resolve all Skill-policy blockers without materializing a Run exposure."""
     required = resolve_required_skills(

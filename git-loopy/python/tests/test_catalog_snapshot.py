@@ -996,8 +996,9 @@ def test_corrupt_snapshot_unrecognized_state_and_skill_policy_boundaries_fail_cl
         patch.setattr(
             skill_install,
             "read_expected_catalog_target",
-            lambda snapshot_root=None: _PRODUCTION_READ_EXPECTED_CATALOG_TARGET(
-                snapshot_root or valid_snap_dir
+            lambda snapshot_root=None, *, expected_release_version=None: _PRODUCTION_READ_EXPECTED_CATALOG_TARGET(
+                snapshot_root or valid_snap_dir,
+                expected_release_version=expected_release_version,
             ),
         )
         # Minimal Skill policy includes only in-Run Required Skills (tdd + code-review, NOT Planner's to-tickets).

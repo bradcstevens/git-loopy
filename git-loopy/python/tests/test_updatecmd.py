@@ -1462,13 +1462,6 @@ def test_update_repairs_drifted_snapshot_removes_retired_content_noops_when_inta
     monkeypatch.setattr(
         skill_install, "read_expected_catalog_target", lambda *_a, **_kw: snap
     )
-    monkeypatch.setattr(
-        skill_install,
-        "acquire_skill_source",
-        lambda *_a, **_kw: (_ for _ in ()).throw(
-            AssertionError("update must not fetch external catalog")
-        ),
-    )
 
     op_home = tmp_path / "op-home"
     config_home = tmp_path / "op-xdg"
@@ -1615,13 +1608,6 @@ def test_update_refuses_corrupt_snapshot_or_unsafe_ownership_without_touching_po
     snap_v1 = _minimal_candidate_snapshot(tmp_path, name="v1", release_version="0.11.4")
     snap_v2 = _minimal_candidate_snapshot(
         tmp_path, name="v2", release_version="0.11.5", extra_skill="prototype"
-    )
-    monkeypatch.setattr(
-        skill_install,
-        "acquire_skill_source",
-        lambda *_a, **_kw: (_ for _ in ()).throw(
-            AssertionError("update must not retry over network")
-        ),
     )
 
     # 1. Corrupt snapshot refuses without overwriting existing valid install or pruning policy.

@@ -2610,27 +2610,50 @@ def _write_project_skill(skills_root: Path, name: str) -> Path:
     return skill
 
 
-def _persisted_policy_repo(tmp_path: Path) -> tuple[Path, Path]:
+def _persisted_policy_repo(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    include_team_review: bool = True,
+) -> tuple[Path, Path]:
     """Lay out a repo whose Config enables one of two installed Skills.
 
     Both live in the installed catalog, because that is the only Skill root a
     Run reads (ADR-0025). What is under test is the persisted ``enabled_skills``
     key, not where a Skill came from.
     """
-    skills_root = skill_install.installed_catalog_dir(os.environ)
-    enabled = _write_project_skill(skills_root, "team-review")
-    withheld = _write_project_skill(skills_root, "team-deploy")
-    profile = skill_install.installed_profiles_dir(os.environ) / "implementation.md"
-    profile.write_text(
-        profile.read_text().replace(
-            "permitted-skills: []", "permitted-skills:\n  - team-review",
+    from tests.profile_fixtures import seed_snapshot_install
+
+    extra = ("team-review", "team-deploy") if include_team_review else ("team-deploy",)
+    perm = ("team-review",) if include_team_review else ()
+    snapshot, catalog = seed_snapshot_install(
+        os.environ,
+        extra_skills=extra,
+        role_overrides={
+            "implementation": (("tdd",), perm, "full", "implementation role delta."),
+        },
+        skill_bodies=(
+            {
+                "team-review": (
+                    "---\nname: team-review\ndescription: team-review description\n---\n"
+                    "# team-review\n"
+                )
+            }
+            if include_team_review
+            else {}
         ),
-        encoding="utf-8",
+        monkeypatch=monkeypatch,
     )
-    record = skill_install.install_record_path(os.environ)
-    installed = json.loads(record.read_text())
-    installed["profiles_sha256"] = skill_install.catalog_digest(profile.parent)
-    record.write_text(json.dumps(installed), encoding="utf-8")
+    monkeypatch.setattr(
+        loop_module,
+        "refresh_installed_catalog",
+        lambda **_kw: skill_install.RefreshOutcome(
+            catalog=catalog, action=skill_install.ACTION_CURRENT
+        ),
+    )
+    assert snapshot is not None
+    enabled = catalog.root / "team-review"
+    withheld = catalog.root / "team-deploy"
     (tmp_path / "git-loopy").mkdir()
     (tmp_path / "git-loopy" / "prompt.md").write_text(
         "You are the agent.\n",
@@ -2717,7 +2740,7 @@ def test_persisted_skill_policy_reaches_exposure_and_permission_enforcement(
     the catalog *offers* and the Config withholds, so this fails if any hop
     widens the boundary back to the open world.
     """
-    enabled, withheld = _persisted_policy_repo(tmp_path)
+    enabled, withheld = _persisted_policy_repo(tmp_path, monkeypatch)
     fake_client = _wire_persisted_policy_run(
         tmp_path, monkeypatch, tracked=(enabled, withheld)
     )
@@ -2767,15 +2790,15 @@ def test_frozen_skill_policy_survives_a_catalog_change_mid_run(
     enabled project Skill from the working tree mid-session: the Run must keep
     serving the exposure it froze at preflight rather than re-reading the tree.
     """
-    enabled, withheld = _persisted_policy_repo(tmp_path)
+    enabled, withheld = _persisted_policy_repo(tmp_path, monkeypatch)
     fake_client = _wire_persisted_policy_run(
         tmp_path, monkeypatch, tracked=(enabled, withheld)
     )
     observed_after_change: list[tuple[list[str], str]] = []
 
     def delete_the_enabled_skill_then_observe() -> None:
-        shutil.rmtree(enabled)
         exposure = fake_client.exposure_dirs[0]
+        shutil.rmtree(enabled)
         observed_after_change.append(
             (
                 sorted(path.name for path in exposure.iterdir()),
@@ -2813,10 +2836,9 @@ def test_persisted_policy_enabling_an_absent_skill_fails_preflight(
     to cover, is gone. This is the branch that depends on the catalog seam
     reaching preflight, so it regresses silently if that wiring is dropped.
     """
-    enabled, _withheld = _persisted_policy_repo(tmp_path)
-    # Enabled by the persisted Config, then absent from the installed catalog:
-    # a refresh that drops a Skill must not silently narrow the boundary.
-    shutil.rmtree(enabled)
+    _enabled, _withheld = _persisted_policy_repo(
+        tmp_path, monkeypatch, include_team_review=False
+    )
     fake_client = _wire_persisted_policy_run(tmp_path, monkeypatch, tracked=())
 
     exit_code, _config = _run_from_persisted_config(tmp_path)
@@ -2840,7 +2862,7 @@ def test_persisted_skill_policy_bounds_the_replay_output(
     if the durable artifacts let a reader check the consultation against the
     boundary that permitted it, with no access to the Run.
     """
-    enabled, withheld = _persisted_policy_repo(tmp_path)
+    enabled, withheld = _persisted_policy_repo(tmp_path, monkeypatch)
     fake_client = _wire_persisted_policy_run(
         tmp_path, monkeypatch, tracked=(enabled, withheld)
     )
@@ -7985,7 +8007,7 @@ def test_first_setup_readiness_recovers_into_the_actual_routed_session(
     )
     assert table == {
         **expected_values, "route_policy": policy,
-        "enabled_skills": sorted(("setup-agent-skills", *required)),
+        "enabled_skills": sorted(("setup-agent-skills", "to-tickets", *required)),
     }
     assert not other_path.exists()
     assert "routing" not in table and "escalation" not in table

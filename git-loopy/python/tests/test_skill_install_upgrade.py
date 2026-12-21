@@ -416,7 +416,7 @@ def test_legacy_external_pin_install_migrates_offline_removes_retired_content_an
     assert pre_status.installed.revision == LEGACY_V0_11_3_PIN
 
     # First refresh migrates offline
-    first = refresh_installed_catalog(full_repo_snapshot, env=env, acquire=_forbid_acquire)
+    first = refresh_installed_catalog(full_repo_snapshot, env=env)
     assert first.action == ACTION_UPDATED
     assert first.changed is True
     assert first.warning is None
@@ -462,7 +462,7 @@ def test_legacy_external_pin_install_migrates_offline_removes_retired_content_an
     profiles_after_first = _snapshot_tree(profiles_root)
     record_stat_after_first = install_record_path(env).stat()
 
-    second = refresh_installed_catalog(full_repo_snapshot, env=env, acquire=_forbid_acquire)
+    second = refresh_installed_catalog(full_repo_snapshot, env=env)
     assert second.action == ACTION_CURRENT
     assert second.changed is False
     assert _snapshot_tree(skills_root) == skills_after_first

@@ -25,10 +25,9 @@ and installs each Skill with its `LICENSE` under
    from `mattpocock/skills` (`https://github.com/mattpocock/skills`,
    `Copyright (c) 2026 Matt Pocock`)
 
-Historical external revisions used by prior Releases remain recorded in
-`git_loopy/skill_source.json` (`bradcstevens/git-loopy-skills`,
-`https://github.com/bradcstevens/git-loopy-skills`), which may still be proven
-on demand with `uv run --project git-loopy/python python -m git_loopy.skill_source`.
+Historical external revisions used by pre-cutover Releases (`bradcstevens/git-loopy-skills`,
+`https://github.com/bradcstevens/git-loopy-skills`) remain preserved at their
+original published commits in that repository and in `docs/skills/import-provenance.json`.
 
 Runtime dependencies
 --------------------

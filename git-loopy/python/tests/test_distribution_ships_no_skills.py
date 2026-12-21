@@ -34,7 +34,6 @@ from git_loopy import catalog_snapshot
 from git_loopy import session as session_module
 from git_loopy import skill_install
 from git_loopy.skill_candidate import REQUIRED_NOTICE_MARKERS, validate_snapshot_inputs
-from git_loopy.skill_source import read_skill_source_pin
 
 _THIRD_PARTY_LICENSES_FILENAME = "THIRD_PARTY_LICENSES.txt"
 
@@ -69,15 +68,9 @@ def test_no_vendoring_script_survives() -> None:
     assert not (scripts / "sync_skills.py").exists()
 
 
-def test_the_historical_pin_remains_readable_until_cutover() -> None:
-    pin_path = _package_root() / "skill_source.json"
-    assert pin_path.is_file()
-
-    pin = read_skill_source_pin(pin_path)
-
-    assert pin.repository
-    assert pin.url.startswith("https://")
-    assert len(pin.revision) == 40
+def test_the_retired_external_pin_files_are_absent_from_the_package() -> None:
+    assert not (_package_root() / "skill_source.json").exists()
+    assert not (_package_root() / "skill_source.py").exists()
 
 
 # ---------------------------------------------------------------------------

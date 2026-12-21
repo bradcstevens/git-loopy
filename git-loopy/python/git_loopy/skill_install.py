@@ -1,32 +1,30 @@
-"""git-loopy's Skill catalog: installed into the config directory, not shipped.
+"""git-loopy's Skill catalog: installed from the packaged Catalog snapshot.
 
-git-loopy's authoring workflow is written in Skills, but the Skills are not
-git-loopy's to redistribute — they are an external catalog with its own
-repository, its own history, and its own licence (ADR-0023). So a distribution
-of git-loopy carries **no** Skills at all. A machine gets them by installing the
-catalog into git-loopy's own global config scope::
+Each built Python Runner distribution packages one verified **Catalog snapshot**
+of the public Skills, seven Agent profiles, and dual-MIT notices from the
+reviewed build tree (ADR-0109). Setup, refresh, repair, Planner preparation, and
+local/remote Run entry install and verify that snapshot in git-loopy's own
+global config scope::
 
     <config-home>/git-loopy/skills/          the installed catalog, the Skill root
-    <config-home>/git-loopy/skill-catalog/   the private checkout it was cut from
+    <config-home>/git-loopy/profiles/        the seven Agent profiles, beside it
+    <config-home>/git-loopy/LICENSE          the dual-MIT notice
     <config-home>/git-loopy/skill-catalog.json   what is installed, and from where
 
 ``git-loopy init`` installs it, and every Run re-checks it before starting, so
-a machine cannot drift from the revision this repository stands behind.
+a machine cannot drift from the snapshot this Runner build stands behind.
 
 Three properties make that re-check something a Run can afford to do every time:
 
-* **The pin decides, not the network.** The recorded revision is compared with
-  the pinned one first; an unchanged pin never opens a connection.
-* **An install is a replacement.** A bumped pin, or a catalog someone edited in
-  place, is re-cut wholesale — so a Skill withdrawn upstream stops resolving,
-  and the installed directory is never a place work can accumulate.
-* **A failed refresh preserves an intact install.** The operator is told once.
-  Preservation is not Run authorization: preflight still requires profiles
-  matching the active pin.
-
-Installation goes through :mod:`git_loopy.skill_source`, so the revision, the
-layout, the licence, and the provenance are all proven before anything reaches
-the directory a Run reads.
+* **The local snapshot decides, never the network.** The installed record and
+  roots are verified against the packaged ``CatalogSnapshot``; an intact match
+  rewrites nothing and opens no connection.
+* **An install is a wholesale replacement.** A new Runner snapshot, a legacy
+  managed external-pin record, or drifted managed content stages and validates
+  both roots and the notice before replacing them and committing the record last.
+* **No stale or checkout fallback.** A corrupt snapshot, interrupted
+  replacement, developer symlink, or unproven directory refuses closed before
+  work rather than running on stale, mixed, or live-checkout content.
 """
 
 from __future__ import annotations
@@ -37,9 +35,9 @@ import os
 import re
 import shutil
 import stat
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Literal, Mapping
+from typing import Any, Literal, Mapping
 
 from .agent_profiles import AgentProfileError, required_profile_skills, validate_profiles
 from .catalog_snapshot import (
@@ -51,12 +49,6 @@ from .catalog_snapshot import (
 )
 from .skill_candidate import LICENSE_FILENAME
 from .settings import global_dir
-from .skill_source import (
-    SkillSourceError,
-    SkillSourcePin,
-    acquire_skill_source,
-    validate_skill_source,
-)
 
 #: The installed catalog: the Skill root a session is handed, holding Skills and
 #: nothing else, so no arithmetic stands between the config scope and a lookup.
@@ -114,8 +106,6 @@ ACTION_REPAIRED = "repaired"
 ACTION_CURRENT = "current"
 ACTION_KEPT = "kept"
 
-AcquireFn = Callable[..., Path]
-
 
 class SkillInstallError(RuntimeError):
     """No usable Skill catalog is installed, and this refresh could not install one."""
@@ -123,7 +113,7 @@ class SkillInstallError(RuntimeError):
 
 @dataclass(frozen=True)
 class InstalledCatalog:
-    """A catalog on disk, and the snapshot or pinned revision it was cut from."""
+    """A catalog on disk, and the snapshot or legacy managed record it was cut from."""
 
     root: Path
     repository: str
@@ -155,32 +145,52 @@ class InstalledCatalog:
         return self.revision[:12]
 
 
-CatalogTarget = SkillSourcePin | CatalogSnapshot
+CatalogTarget = CatalogSnapshot
+
+
+@dataclass(frozen=True)
+class CatalogRoots:
+    """Strongly typed verified managed installation roots (`skills/`, `profiles/`, `LICENSE`)."""
+
+    skills: Path
+    profiles: Path
+    license_path: Path
 
 
 @dataclass(frozen=True)
 class CatalogInstallStatus:
-    """Whether the installed catalog is the intact catalog named by a snapshot or pin."""
+    """Whether the installed catalog is the intact catalog named by the expected snapshot."""
 
     state: Literal["absent", "drifted", "matching"]
     installed: InstalledCatalog | None
-    pin: CatalogTarget
+    pin: CatalogSnapshot
     skills_state: Literal["absent", "drifted", "matching"]
-    profiles_state: Literal["absent", "drifted", "matching", "not pinned"]
+    profiles_state: Literal["absent", "drifted", "matching"]
     profile_root: Path
+    skills_root: Path | None = None
     condition: CatalogCondition = CONDITION_ABSENT
     unsafe_paths: tuple[Path, ...] = ()
     detail: str | None = None
     recovery_step: str | None = None
     recorded: InstalledCatalog | None = None
     pending: InstalledCatalog | None = None
-    license_state: Literal["absent", "drifted", "matching", "not pinned"] = "not pinned"
+    license_state: Literal["absent", "drifted", "matching"] = "absent"
     skills_detail: str | None = None
     profiles_detail: str | None = None
 
     @property
+    def roots(self) -> CatalogRoots:
+        """Verified or candidate managed installation roots (`skills/`, `profiles/`, `LICENSE`)."""
+        skills = self.skills_root if self.skills_root is not None else self.profile_root.parent / CATALOG_DIRNAME
+        return CatalogRoots(
+            skills=skills,
+            profiles=self.profile_root,
+            license_path=self.profile_root.parent / self.pin.license_filename,
+        )
+
+    @property
     def expected_identity(self) -> str:
-        """Expected snapshot or pin identity."""
+        """Expected snapshot identity."""
         return self.pin.revision
 
     @property
@@ -282,12 +292,12 @@ def read_expected_catalog_target(
     snapshot_root: Path | None = None,
     *,
     expected_release_version: str | None = None,
-) -> CatalogTarget:
+) -> CatalogSnapshot:
     """Resolve and strictly verify the packaged Catalog snapshot for this Runner.
 
     Always loads ``git_loopy/_catalog_snapshot/`` (or an explicit ``snapshot_root``)
     and verifies its Release version against ``git_loopy/VERSION`` plus its
-    complete file/digest manifest. Never falls back to ``read_skill_source_pin()``
+    complete file/digest manifest. Never falls back to an external repository
     or a working tree when the packaged snapshot is absent or invalid.
     """
     try:
@@ -302,12 +312,18 @@ def read_expected_catalog_target(
         ) from exc
 
 
-def installed_required_skills(
+def require_matching_installed_catalog(
     env: Mapping[str, str] | None = None,
     *,
-    expected_target: CatalogTarget | None = None,
-) -> tuple[str, ...]:
-    """Read the in-Run union only from profiles matching the active snapshot or pin."""
+    expected_target: CatalogSnapshot | None = None,
+) -> CatalogRoots:
+    """Verify the installed catalog, Agent profiles, and notice match the expected snapshot.
+
+    Returns the strongly typed ``CatalogRoots`` only when ``status.condition == CONDITION_MATCHING``
+    and both ``skills/`` and ``profiles/`` (plus ``LICENSE``) match the Runner's
+    verified ``CatalogSnapshot``. Refuses absent, legacy, stale, drifted,
+    interrupted, linked, or unproven installations with no fallback.
+    """
     environment = os.environ if env is None else env
     expected = (
         read_expected_catalog_target()
@@ -315,10 +331,7 @@ def installed_required_skills(
         else expected_target
     )
     status = inspect_installed_catalog(expected, environment)
-    needs_strict_both_roots = isinstance(expected, CatalogSnapshot) or status.is_unsafe or status.is_interrupted
-    if status.profiles_state != "matching" or (
-        needs_strict_both_roots and status.state != "matching"
-    ):
+    if status.condition != CONDITION_MATCHING or status.state != "matching" or status.profiles_state != "matching":
         if status.is_unsafe and status.detail:
             raise SkillInstallError(
                 f"refused to read installed catalog or Agent profiles ({status.condition}): "
@@ -326,24 +339,36 @@ def installed_required_skills(
             )
         if status.is_interrupted:
             raise SkillInstallError(
-                f"installed catalog and Agent profiles at {status.profile_root} are not matching "
+                f"installed catalog and Agent profiles at {status.roots.profiles} are not matching "
                 f"expected {status.pin.revision} ({status.condition}); "
                 f"{status.recovery_step or 'repair with `git-loopy doctor --apply` before starting a Run.'}"
             )
         if status.profiles_state != "matching":
             raise SkillInstallError(
-                f"Agent profiles at {status.profile_root} are not matching the pinned "
-                f"revision {status.pin.revision} ({status.profiles_state}); "
+                f"Agent profiles at {status.roots.profiles} are not matching expected snapshot "
+                f"{status.pin.revision} ({status.condition}: {status.profiles_state}); "
                 f"{status.recovery_step or 'repair with `git-loopy doctor --apply` before starting a Run.'}"
             )
         raise SkillInstallError(
-            f"installed Skill catalog at {installed_catalog_dir(environment)} is not matching "
+            f"installed Skill catalog at {status.roots.skills} is not matching "
             f"expected {status.pin.revision} ({status.condition}: {status.detail}); "
             f"{status.recovery_step or 'repair with `git-loopy doctor --apply` before starting a Run.'}"
         )
+    return status.roots
+
+
+def installed_required_skills(
+    env: Mapping[str, str] | None = None,
+    *,
+    expected_target: CatalogSnapshot | None = None,
+) -> tuple[str, ...]:
+    """Read the in-Run union only from profiles matching the active snapshot."""
+    roots = require_matching_installed_catalog(
+        env, expected_target=expected_target
+    )
     try:
         return required_profile_skills(
-            status.profile_root, skills=installed_catalog_dir(environment),
+            roots.profiles, skills=roots.skills,
         )
     except AgentProfileError as exc:
         raise SkillInstallError(
@@ -587,7 +612,7 @@ def _scan_managed_filesystem(
 
 
 def _validate_record_payload(
-    raw: object,
+    raw: Any,
     *,
     strict_snapshot_migration: bool = False,
     allowed_profiles_directories: frozenset[str] = frozenset({PROFILES_DIRNAME}),
@@ -750,30 +775,17 @@ def read_install_record(env: Mapping[str, str]) -> InstalledCatalog | None:
     """What is installed on this machine, or ``None`` if nothing usable is.
 
     Refuses symlinks and unreadable/unsafe paths before reading files.
+    Accepts only snapshot records (`packaged-snapshot`) and recognized legacy
+    managed external-pin records (`bradcstevens/git-loopy-skills` for migration).
     """
     scan = _scan_managed_filesystem(env)
     if scan.symlink_paths or scan.unsafe_paths:
         return None
-    # Allow explicit SkillSourcePin tests that used custom profile directory names in `read_install_record`,
-    # while `inspect_installed_catalog` / `_evaluate_managed_ownership` enforce the target's exact directory.
-    if install_record_path(env).is_file() and not install_record_path(env).is_symlink():
-        try:
-            raw = json.loads(install_record_path(env).read_text(encoding="utf-8"))
-            custom_pdir = raw.get("profiles_directory") if isinstance(raw, dict) else None
-        except (OSError, ValueError):
-            custom_pdir = None
-    else:
-        custom_pdir = None
-    allowed_pdirs = (
-        frozenset({PROFILES_DIRNAME, custom_pdir})
-        if isinstance(custom_pdir, str) and custom_pdir and raw.get("repository") != SNAPSHOT_SOURCE_ID  # type: ignore[union-attr]
-        else frozenset({PROFILES_DIRNAME})
-    )
     return _read_validated_record(
         install_record_path(env),
         env,
-        strict_snapshot_migration=False,
-        allowed_profiles_directories=allowed_pdirs,
+        strict_snapshot_migration=True,
+        allowed_profiles_directories=frozenset({PROFILES_DIRNAME}),
         require_populated_skills=True,
     )
 
@@ -1184,24 +1196,16 @@ def _evaluate_managed_ownership(
 
 
 def inspect_installed_catalog(
-    pin: CatalogTarget, env: Mapping[str, str]
+    pin: CatalogSnapshot, env: Mapping[str, str]
 ) -> CatalogInstallStatus:
-    """Compare the local install to the expected snapshot or pin without reaching upstream."""
-    is_snapshot_target = isinstance(pin, CatalogSnapshot)
-    license_filename = pin.license_filename if is_snapshot_target else LICENSE_FILENAME
-    allowed_pdirs = (
-        frozenset({PROFILES_DIRNAME})
-        if is_snapshot_target
-        else frozenset(
-            {PROFILES_DIRNAME, *([pin.profiles_directory] if pin.profiles_directory else [])}
-        )
-    )
+    """Compare the local install to the expected ``CatalogSnapshot`` offline."""
     assessment = _evaluate_managed_ownership(
         env,
-        strict_snapshot_migration=is_snapshot_target,
-        license_filename=license_filename,
-        allowed_profiles_directories=allowed_pdirs,
+        strict_snapshot_migration=True,
+        license_filename=pin.license_filename,
+        allowed_profiles_directories=frozenset({PROFILES_DIRNAME}),
     )
+    skills_root = installed_catalog_dir(env)
     profile_root = installed_profiles_dir(env)
 
     if assessment.condition in {
@@ -1235,41 +1239,38 @@ def inspect_installed_catalog(
             installed=assessment.installed,
             pin=pin,
             skills_state="drifted",
-            profiles_state="not pinned" if pin.profiles_directory is None else "drifted",
+            profiles_state="drifted",
             profile_root=profile_root,
+            skills_root=skills_root,
             condition=assessment.condition,
             unsafe_paths=assessment.unsafe_paths,
             detail=enriched_detail,
             recovery_step=assessment.recovery_step,
             recorded=assessment.committed_record,
             pending=assessment.pending_record,
-            license_state="drifted" if is_snapshot_target else "not pinned",
+            license_state="drifted",
             skills_detail=f"{assessment.condition}: {enriched_detail}",
             profiles_detail=f"{assessment.condition}: observed {obs_summary}, expected {pin.revision}",
         )
 
     if assessment.condition == CONDITION_ABSENT:
-        if is_snapshot_target:
-            absent_detail = f"no catalog is installed (observed none, expected {pin.revision})"
-            absent_profiles_detail = f"observed none, expected {pin.revision}"
-            absent_recovery = "refresh with `git-loopy doctor --apply` or `git-loopy update`."
-        else:
-            absent_detail = f"no catalog is installed for pinned revision {pin.revision}"
-            absent_profiles_detail = f"pinned revision {pin.revision}"
-            absent_recovery = "refresh with `git-loopy doctor --apply`."
+        absent_detail = f"no catalog is installed (observed none, expected {pin.revision})"
+        absent_profiles_detail = f"observed none, expected {pin.revision}"
+        absent_recovery = "refresh with `git-loopy doctor --apply` or `git-loopy update`."
         return CatalogInstallStatus(
             state="absent",
             installed=None,
             pin=pin,
             skills_state="absent",
-            profiles_state="not pinned" if pin.profiles_directory is None else "absent",
+            profiles_state="absent",
             profile_root=profile_root,
+            skills_root=skills_root,
             condition=CONDITION_ABSENT,
             detail=absent_detail,
             recovery_step=absent_recovery,
             recorded=None,
             pending=None,
-            license_state="absent" if is_snapshot_target else "not pinned",
+            license_state="absent",
             skills_detail=absent_detail,
             profiles_detail=absent_profiles_detail,
         )
@@ -1281,22 +1282,13 @@ def inspect_installed_catalog(
     same_revision = (
         committed_record.revision == pin.revision
         and committed_record.repository == pin.repository
-        and (
-            not is_snapshot_target
-            or (
-                committed_record.sha256 == pin.skills_sha256
-                and committed_record.profiles_sha256 == pin.profiles_sha256
-            )
-        )
+        and committed_record.sha256 == pin.skills_sha256
+        and committed_record.profiles_sha256 == pin.profiles_sha256
     )
-    if is_snapshot_target:
-        license_ok, skills_modes_ok, profiles_modes_ok = (
-            _installed_snapshot_license_and_modes_match(pin, env)
-        )
-        license_record_ok = committed_record.license_sha256 == pin.license_sha256
-    else:
-        license_ok, skills_modes_ok, profiles_modes_ok = True, True, True
-        license_record_ok = True
+    license_ok, skills_modes_ok, profiles_modes_ok = (
+        _installed_snapshot_license_and_modes_match(pin, env)
+    )
+    license_record_ok = committed_record.license_sha256 == pin.license_sha256
 
     skills_digest_ok = (
         installed is not None
@@ -1312,22 +1304,17 @@ def inspect_installed_catalog(
     skills_state: Literal["absent", "drifted", "matching"] = (
         "matching" if same_revision and skills_intact else "drifted"
     )
-    if pin.profiles_directory is None:
-        profiles_state: Literal["absent", "drifted", "matching", "not pinned"] = "not pinned"
-    else:
-        profiles_state = (
-            "matching"
-            if same_revision
-            and committed_record.profiles_directory == pin.profiles_directory
-            and committed_record.profiles_sha256 is not None
-            and _root_matches(profile_root, committed_record.profiles_sha256)
-            and profiles_modes_ok
-            else "drifted"
-        )
-    license_state: Literal["absent", "drifted", "matching", "not pinned"] = (
-        "not pinned"
-        if not is_snapshot_target
-        else "matching"
+    profiles_state: Literal["absent", "drifted", "matching"] = (
+        "matching"
+        if same_revision
+        and committed_record.profiles_directory == pin.profiles_directory
+        and committed_record.profiles_sha256 is not None
+        and _root_matches(profile_root, committed_record.profiles_sha256)
+        and profiles_modes_ok
+        else "drifted"
+    )
+    license_state: Literal["absent", "drifted", "matching"] = (
+        "matching"
         if same_revision and license_ok and license_record_ok
         else "drifted"
     )
@@ -1340,12 +1327,8 @@ def inspect_installed_catalog(
         and license_ok
         and license_record_ok
     ):
-        if is_snapshot_target:
-            match_skills_detail = f"installed snapshot {installed.revision} matches expected {pin.revision}."
-            match_profiles_detail = f"installed snapshot {installed.revision} matches expected {pin.revision}"
-        else:
-            match_skills_detail = f"installed revision {pin.revision} matches the pinned revision."
-            match_profiles_detail = f"pinned revision {pin.revision}"
+        match_skills_detail = f"installed snapshot {installed.revision} matches expected {pin.revision}."
+        match_profiles_detail = f"installed snapshot {installed.revision} matches expected {pin.revision}"
         return CatalogInstallStatus(
             state="matching",
             installed=installed,
@@ -1353,6 +1336,7 @@ def inspect_installed_catalog(
             skills_state="matching",
             profiles_state=profiles_state,
             profile_root=profile_root,
+            skills_root=skills_root,
             condition=CONDITION_MATCHING,
             detail=match_skills_detail,
             recorded=committed_record,
@@ -1361,7 +1345,7 @@ def inspect_installed_catalog(
             profiles_detail=match_profiles_detail,
         )
 
-    if committed_record.repository != pin.repository and is_snapshot_target:
+    if committed_record.repository != pin.repository:
         condition: CatalogCondition = CONDITION_LEGACY_MIGRATABLE
         obs_id = committed_record.identity
         obs_prof = f"none ({obs_id})" if committed_record.profiles_sha256 is None else obs_id
@@ -1369,71 +1353,55 @@ def inspect_installed_catalog(
         skills_detail = f"{condition}: {detail}"
         profiles_detail = f"{condition}: observed {obs_prof}, expected {pin.revision}"
         recovery_step = "refresh with `git-loopy doctor --apply` or `git-loopy update`."
-    elif committed_record.revision != pin.revision or committed_record.repository != pin.repository:
+    elif committed_record.revision != pin.revision:
         condition = CONDITION_STALE_SNAPSHOT
-        if is_snapshot_target:
-            obs_id = committed_record.identity
-            detail = f"installed snapshot {obs_id} does not match expected {pin.revision}"
-            skills_detail = f"{condition}: {detail}"
-            profiles_detail = f"{condition}: observed {obs_id}, expected {pin.revision}"
-            recovery_step = "refresh with `git-loopy doctor --apply` or `git-loopy update`."
-        else:
-            detail = f"installed revision {committed_record.revision} does not match pinned {pin.revision}"
-            skills_detail = f"{condition}: {detail}"
-            profiles_detail = f"pinned revision {pin.revision}"
-            recovery_step = "refresh with `git-loopy doctor --apply`."
+        obs_id = committed_record.identity
+        detail = f"installed snapshot {obs_id} does not match expected {pin.revision}"
+        skills_detail = f"{condition}: {detail}"
+        profiles_detail = f"{condition}: observed {obs_id}, expected {pin.revision}"
+        recovery_step = "refresh with `git-loopy doctor --apply` or `git-loopy update`."
     else:
         condition = CONDITION_DRIFTED_MANAGED
-        if is_snapshot_target:
-            all_parts: list[str] = []
-            skill_parts: list[str] = []
-            if not skills_intact:
-                label = "Skill file modes" if skills_digest_ok and not skills_modes_ok else "Skills"
-                all_parts.append(label)
-                skill_parts.append(label)
-            if profiles_state != "matching":
-                prof_label = (
-                    "Agent profile modes"
-                    if profiles_digest_ok and not profiles_modes_ok
-                    else "Agent profiles"
-                )
-                all_parts.append(prof_label)
-            else:
-                prof_label = "Agent profiles"
-            if license_state != "matching":
-                notice_label = f"notice ({global_dir(env) / pin.license_filename})"
-                all_parts.append(notice_label)
-                skill_parts.append(notice_label)
-            joined_all = ", ".join(all_parts) or "managed contents"
-            detail = (
-                f"installed {joined_all} drifted from recorded snapshot "
+        all_parts: list[str] = []
+        skill_parts: list[str] = []
+        if not skills_intact:
+            label = "Skill file modes" if skills_digest_ok and not skills_modes_ok else "Skills"
+            all_parts.append(label)
+            skill_parts.append(label)
+        if profiles_state != "matching":
+            prof_label = (
+                "Agent profile modes"
+                if profiles_digest_ok and not profiles_modes_ok
+                else "Agent profiles"
+            )
+            all_parts.append(prof_label)
+        else:
+            prof_label = "Agent profiles"
+        if license_state != "matching":
+            notice_label = f"notice ({global_dir(env) / pin.license_filename})"
+            all_parts.append(notice_label)
+            skill_parts.append(notice_label)
+        joined_all = ", ".join(all_parts) or "managed contents"
+        detail = (
+            f"installed {joined_all} drifted from recorded snapshot "
+            f"{committed_record.revision} (expected {pin.revision})"
+        )
+        if skills_state == "matching" and license_state == "matching":
+            skills_detail = f"installed snapshot {committed_record.revision} matches expected {pin.revision}."
+        else:
+            joined_skill = ", ".join(skill_parts) or "Skills"
+            skills_detail = (
+                f"{condition}: installed {joined_skill} drifted from recorded snapshot "
                 f"{committed_record.revision} (expected {pin.revision})"
             )
-            if skills_state == "matching" and license_state == "matching":
-                skills_detail = f"installed snapshot {committed_record.revision} matches expected {pin.revision}."
-            else:
-                joined_skill = ", ".join(skill_parts) or "Skills"
-                skills_detail = (
-                    f"{condition}: installed {joined_skill} drifted from recorded snapshot "
-                    f"{committed_record.revision} (expected {pin.revision})"
-                )
-            if profiles_state == "matching":
-                profiles_detail = f"installed snapshot {committed_record.revision} matches expected {pin.revision}"
-            else:
-                profiles_detail = (
-                    f"{condition}: installed {prof_label} drifted from recorded snapshot "
-                    f"{committed_record.revision} (expected {pin.revision})"
-                )
-            recovery_step = "refresh with `git-loopy doctor --apply` or `git-loopy update`."
+        if profiles_state == "matching":
+            profiles_detail = f"installed snapshot {committed_record.revision} matches expected {pin.revision}"
         else:
-            detail = f"installed contents no longer match the record for pinned revision {pin.revision}"
-            skills_detail = (
-                f"installed revision {pin.revision} matches the pinned revision."
-                if skills_state == "matching"
-                else detail
+            profiles_detail = (
+                f"{condition}: installed {prof_label} drifted from recorded snapshot "
+                f"{committed_record.revision} (expected {pin.revision})"
             )
-            profiles_detail = f"pinned revision {pin.revision}"
-            recovery_step = "refresh with `git-loopy doctor --apply`."
+        recovery_step = "refresh with `git-loopy doctor --apply` or `git-loopy update`."
 
     return CatalogInstallStatus(
         state="drifted",
@@ -1442,6 +1410,7 @@ def inspect_installed_catalog(
         skills_state=skills_state,
         profiles_state=profiles_state,
         profile_root=profile_root,
+        skills_root=skills_root,
         condition=condition,
         detail=detail,
         recovery_step=recovery_step,
@@ -1511,22 +1480,15 @@ def _still_matches_record(record: InstalledCatalog) -> bool:
     )
 
 
-def _matches_pin(record: InstalledCatalog, pin: CatalogTarget) -> bool:
-    if isinstance(pin, CatalogSnapshot):
-        return (
-            record.repository == pin.repository
-            and record.revision == pin.revision
-            and record.sha256 == pin.skills_sha256
-            and record.profiles_sha256 == pin.profiles_sha256
-            and record.license_sha256 == pin.license_sha256
-            and record.profiles_directory == pin.profiles_directory
-            and record.profile_root is not None
-        )
+def _matches_pin(record: InstalledCatalog, pin: CatalogSnapshot) -> bool:
     return (
         record.repository == pin.repository
         and record.revision == pin.revision
+        and record.sha256 == pin.skills_sha256
+        and record.profiles_sha256 == pin.profiles_sha256
+        and record.license_sha256 == pin.license_sha256
         and record.profiles_directory == pin.profiles_directory
-        and (record.profile_root is not None) == (pin.profiles_directory is not None)
+        and record.profile_root is not None
     )
 
 
@@ -1539,91 +1501,6 @@ def _root_matches(root: Path, digest: str | None) -> bool:
         )
     except OSError:
         return False
-
-
-def _install(
-    pin: SkillSourcePin, env: Mapping[str, str], acquire: AcquireFn
-) -> InstalledCatalog:
-    """Cut the installed catalog from a proven checkout of the pinned revision.
-
-    Wholesale: the Skill root is replaced rather than merged into, so a Skill
-    withdrawn upstream stops resolving and a locally edited one is repaired.
-    Every failure here is a :class:`SkillSourceError`, which the caller turns
-    into either a warning or a fatal error depending on what is already
-    installed.
-    """
-    checkout_dir = catalog_checkout_dir(env)
-    acquire(pin, checkout_dir)
-    checkout = validate_skill_source(pin, checkout_dir)
-    if pin.profiles_directory is not None:
-        breaches = validate_profiles(
-            checkout.root,
-            profiles_directory=pin.profiles_directory,
-            skills_directory=pin.skills_directory,
-        )
-        if breaches:
-            raise SkillSourceError(
-                "invalid Agent profiles: " + "; ".join(str(breach) for breach in breaches)
-            )
-    source = checkout.root / pin.skills_directory
-
-    root = installed_catalog_dir(env)
-    profile_root = installed_profiles_dir(env)
-    roots = [(root, source)]
-    if pin.profiles_directory is not None:
-        roots.append((profile_root, checkout.root / pin.profiles_directory))
-    previous = read_install_record(env)
-    previous_intact = previous is not None and _still_matches_record(previous)
-    staged_roots: dict[Path, Path] = {}
-    try:
-        # Finish validation and copying for *both* roots before displacing either.
-        # Copy links as links so nothing outside the pin is read, then refuse them.
-        for destination, origin in roots:
-            staged = destination.with_name(f".{destination.name}.incoming")
-            _remove_root(staged)
-            shutil.copytree(origin, staged, symlinks=True)
-            _reject_symlinks(staged, pin)
-            staged_roots[destination] = staged
-        catalog = InstalledCatalog(
-            root=root,
-            repository=pin.repository,
-            revision=checkout.revision,
-            skills=_catalog_skills(staged_roots[root]),
-            sha256=catalog_digest(staged_roots[root]),
-            profile_root=profile_root if pin.profiles_directory is not None else None,
-            profiles_sha256=(
-                catalog_digest(staged_roots[profile_root])
-                if pin.profiles_directory is not None else None
-            ),
-            profiles_directory=pin.profiles_directory,
-        )
-        pending = _stage_install_record(env, catalog)
-        for index, (destination, staged) in enumerate(staged_roots.items()):
-            try:
-                _replace_root(destination, staged)
-            except OSError:
-                # A failed *first* rename that restored the old tree changed no
-                # root. Preserve the existing intact fallback in that one case.
-                # Once any replacement succeeded, keep the interruption marker.
-                if (
-                    index == 0
-                    and previous_intact
-                    and previous is not None
-                    and _root_matches(root, previous.sha256)
-                    and not root.with_name(f".{root.name}.superseded").exists()
-                ):
-                    pending.unlink(missing_ok=True)
-                raise
-        if pin.profiles_directory is None:
-            _remove_root(profile_root)
-        # A pending record survives every interruption, even when the two revisions
-        # have identical Skill contents. Only this final atomic commit clears it.
-        pending.replace(install_record_path(env))
-        return catalog
-    finally:
-        for staged in staged_roots.values():
-            if staged.exists() or staged.is_symlink():
-                _remove_root(staged)
 
 
 def _remove_root(path: Path) -> None:
@@ -1805,7 +1682,7 @@ def _install_from_snapshot(
             _remove_root(staged_license)
 
 
-def _reject_symlinks(staged: Path, pin: CatalogTarget) -> None:
+def _reject_symlinks(staged: Path, pin: CatalogSnapshot) -> None:
     """Refuse a staged catalog that carries a symbolic link of any kind without following links."""
     links: list[str] = []
     for dirpath, dirnames, filenames in os.walk(staged, followlinks=False):
@@ -1827,21 +1704,20 @@ def _reject_symlinks(staged: Path, pin: CatalogTarget) -> None:
     if not links:
         return
     shutil.rmtree(staged, ignore_errors=True)
-    raise SkillSourceError(
+    raise SkillInstallError(
         f"{pin.repository} at {pin.short_revision} carries symbolic links "
         f"({', '.join(links)}); a Skill catalog is documents, and a link can "
-        f"resolve outside the pinned revision, so it is not installed"
+        f"resolve outside the verified snapshot, so it is not installed"
     )
 
 
 def refresh_installed_catalog(
-    pin: CatalogTarget | None = None,
+    pin: CatalogSnapshot | None = None,
     *,
     env: Mapping[str, str] | None = None,
-    acquire: AcquireFn | None = None,
     snapshot_root: Path | None = None,
 ) -> RefreshOutcome:
-    """Bring this machine's Skill catalog up to the packaged snapshot (or explicit pin).
+    """Bring this machine's Skill catalog and Agent profiles up to the packaged snapshot.
 
     When ``pin`` is omitted (production setup, refresh, update, doctor, Planner,
     and Run start), calls :func:`read_expected_catalog_target` to load and verify
@@ -1849,10 +1725,15 @@ def refresh_installed_catalog(
     Inspects managed paths *before* reading or displacing anything, migrates
     recognized legacy external-pin installations on first refresh, repairs owned
     drift or interrupted replacements, and refuses ambiguous ownership or
-    symbolic links with actionable recovery guidance.
+    symbolic links with actionable recovery guidance. Never falls back to a
+    stale install or live checkout.
     """
     environ = env if env is not None else os.environ
-    if isinstance(pin, CatalogSnapshot):
+    if pin is not None:
+        if not isinstance(pin, CatalogSnapshot):
+            raise SkillInstallError(
+                f"expected a verified CatalogSnapshot target, got {type(pin).__name__}."
+            )
         # Check destination safety & ownership before re-reading anything, then
         # re-verify the snapshot's files and digests on disk when replacement is
         # needed so a damaged snapshot never displaces a working installation.
@@ -1864,7 +1745,7 @@ def refresh_installed_catalog(
         ):
             return RefreshOutcome(catalog=pre_status.installed, action=ACTION_CURRENT)
         try:
-            resolved_target: CatalogTarget = load_packaged_snapshot(
+            resolved_target = load_packaged_snapshot(
                 pin.root,
                 expected_release_version=pin.release_version,
             )
@@ -1873,8 +1754,6 @@ def refresh_installed_catalog(
                 f"packaged Catalog snapshot is invalid or corrupt ({exc}); "
                 "build and install git-loopy from a verified Release build."
             ) from exc
-    elif pin is not None:
-        resolved_target = pin
     else:
         # Check destination safety & ownership BEFORE reading the packaged snapshot,
         # so symlinks, unsafe paths, and ambiguous ownership refuse immediately
@@ -1883,109 +1762,40 @@ def refresh_installed_catalog(
         resolved_target = read_expected_catalog_target(snapshot_root)
 
     status = inspect_installed_catalog(resolved_target, environ)
+    _ensure_safe_managed_destination(environ, status)
+    if status.condition == CONDITION_MATCHING and status.installed is not None:
+        return RefreshOutcome(catalog=status.installed, action=ACTION_CURRENT)
 
-    if isinstance(resolved_target, CatalogSnapshot):
-        _ensure_safe_managed_destination(environ, status)
-        if status.condition == CONDITION_MATCHING and status.installed is not None:
-            return RefreshOutcome(catalog=status.installed, action=ACTION_CURRENT)
-
-        committed = _read_validated_record(
-            install_record_path(environ),
-            environ,
-            strict_snapshot_migration=True,
-            require_populated_skills=False,
-        )
-        if status.condition == CONDITION_ABSENT:
-            action = ACTION_INSTALLED
-        elif (
-            committed is not None
-            and committed.repository == resolved_target.repository
-            and committed.revision == resolved_target.revision
-        ):
-            action = ACTION_REPAIRED
-        elif committed is None and status.condition == CONDITION_INTERRUPTED_REPLACEMENT:
-            action = ACTION_INSTALLED
-        else:
-            action = ACTION_UPDATED
-
-        try:
-            catalog = _install_from_snapshot(
-                resolved_target, environ, status=status
-            )
-        except SkillInstallError:
-            raise
-        except (SkillSourceError, OSError) as exc:
-            raise SkillInstallError(
-                f"could not install verified Catalog snapshot {resolved_target.short_revision} "
-                f"into {installed_catalog_dir(environ)}: {exc}"
-            ) from exc
-        return RefreshOutcome(catalog=catalog, action=action)
-
-    resolved_pin = resolved_target
-    acquire_fn = acquire or acquire_skill_source
-    installed = read_install_record(environ)
-
-    if status.condition == CONDITION_MATCHING and installed is not None:
-        if installed.schema_version == 1:
-            installed = replace(installed, schema_version=_RECORD_SCHEMA_VERSION)
-            try:
-                _stage_install_record(environ, installed).replace(install_record_path(environ))
-            except OSError as exc:
-                raise SkillInstallError(f"could not upgrade the catalog install record: {exc}") from exc
-        return RefreshOutcome(catalog=installed, action=ACTION_CURRENT)
-
-    pin_allowed_pdirs = frozenset(
-        {
-            PROFILES_DIRNAME,
-            *([resolved_pin.profiles_directory] if resolved_pin.profiles_directory else []),
-        }
-    )
-    raw_pin_record = _read_validated_record(
+    committed = _read_validated_record(
         install_record_path(environ),
         environ,
-        strict_snapshot_migration=False,
-        allowed_profiles_directories=pin_allowed_pdirs,
+        strict_snapshot_migration=True,
         require_populated_skills=False,
     )
-    if installed is None and raw_pin_record is None:
+    if status.condition == CONDITION_ABSENT:
         action = ACTION_INSTALLED
-    elif (installed or raw_pin_record).revision == resolved_pin.revision:  # type: ignore[union-attr]
+    elif (
+        committed is not None
+        and committed.repository == resolved_target.repository
+        and committed.revision == resolved_target.revision
+    ):
         action = ACTION_REPAIRED
+    elif committed is None and status.condition == CONDITION_INTERRUPTED_REPLACEMENT:
+        action = ACTION_INSTALLED
     else:
         action = ACTION_UPDATED
 
     try:
-        catalog = _install(resolved_pin, environ, acquire_fn)
-    except (SkillSourceError, OSError) as exc:
-        if installed is None:
-            raise SkillInstallError(
-                f"no Skill catalog is installed and {resolved_pin.repository} "
-                f"({resolved_pin.url}) could not be reached to install one: {exc}. "
-                f"git-loopy resolves its Skills from "
-                f"{installed_catalog_dir(environ)}, so a Run cannot start without "
-                f"it; restore network access and run `{SETUP_COMMAND}`"
-            ) from exc
-        if not _still_matches_record(installed):
-            raise SkillInstallError(
-                f"the Skill catalog in {installed_catalog_dir(environ)} no longer "
-                f"matches the revision {installed.short_revision} it records, and "
-                f"{resolved_pin.repository} ({resolved_pin.url}) could not be "
-                f"reached to repair it: {exc}. git-loopy will not run on a catalog "
-                f"it cannot account for; restore network access and run "
-                f"`{SETUP_COMMAND}`"
-            ) from exc
-        return RefreshOutcome(
-            catalog=installed,
-            action=ACTION_KEPT,
-            warning=(
-                f"could not refresh the Skill catalog from "
-                f"{resolved_pin.repository}: {exc}. Kept the intact installed "
-                f"revision {installed.short_revision}, which is not the pinned "
-                f"{resolved_pin.short_revision}; a Run still requires matching "
-                "Agent profiles."
-            ),
+        catalog = _install_from_snapshot(
+            resolved_target, environ, status=status
         )
-
+    except SkillInstallError:
+        raise
+    except OSError as exc:
+        raise SkillInstallError(
+            f"could not install verified Catalog snapshot {resolved_target.short_revision} "
+            f"into {installed_catalog_dir(environ)}: {exc}"
+        ) from exc
     return RefreshOutcome(catalog=catalog, action=action)
 
 

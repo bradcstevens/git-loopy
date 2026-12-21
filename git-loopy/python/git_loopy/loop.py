@@ -278,6 +278,7 @@ from git_loopy.skill_install import (
     describe_refresh,
     installed_catalog_dir,
     refresh_installed_catalog,
+    require_matching_installed_catalog,
 )
 from git_loopy.rolling_pool import RollingPool, is_parallel_safe
 from git_loopy.rollup import IterationRollupAccumulator
@@ -9639,16 +9640,14 @@ async def _run_with_sleep_assertion(
         control.close()
         return 1
 
-    # 6) Skill catalog. git-loopy ships no Skills; it installs them from the
-    #    pinned external repository and refreshes that install at the start of
-    #    every Run (ADR-0025), so a Run always executes the revision this
-    #    distribution stands behind rather than whatever was left on disk. An
-    #    unreachable upstream is a warning, not a failure — the Run continues on
-    #    the installed catalog. Only a machine with *no* catalog at all stops
-    #    here, because that Run has no Skills to expose and would otherwise
-    #    discover it one Iteration later.
+    # 6) Skill catalog and Agent profiles. Setup, refresh, and every Run verify
+    #    and install the Runner's packaged Catalog snapshot into git-loopy's own
+    #    config home (ADR-0109), migrating recognized legacy external-pin
+    #    installations and refusing damaged snapshots, interrupted replacements,
+    #    links, or unproven ownership before work begins.
     try:
         skill_refresh = refresh_installed_catalog()
+        verified_roots = require_matching_installed_catalog()
     except SkillInstallError as exc:
         diag.error("Skill catalog install failed: %s", exc)
         print(f"git-loopy: {exc}", file=sys.stderr)
@@ -9709,7 +9708,7 @@ async def _run_with_sleep_assertion(
             git=git,
             prompt_text=prompt_text,
             repo_root=repo_root,
-            installed_skills_dir=_installed_skills_path(),
+            installed_skills_dir=verified_roots.skills,
             workspace=Path(skill_workspace.name),
             discoverer=_discover_skill_catalog,
         )

@@ -34,7 +34,6 @@ from types import SimpleNamespace
 import pytest
 
 from git_loopy import agent_profiles, session as session_module, skill_catalog
-from git_loopy.skill_source import DEFAULT_CHECKOUT, PIN_PATH
 from git_loopy.skill_candidate import (
     CONTRACT_AGENT_PROFILE,
     CONTRACT_LABEL_VOCABULARY,
@@ -48,6 +47,8 @@ from git_loopy.skill_candidate import (
     verify_candidate,
 )
 from tests.profile_fixtures import seed_profile_install
+
+_DECOY_CACHED_CHECKOUT = Path(".git-loopy") / "skill-source"
 
 
 DUAL_MIT_NOTICE = (
@@ -233,7 +234,6 @@ def test_live_combined_checkout_passes_default_offline_checks_without_mutating_s
     (xdg / "git-loopy" / "config.toml").write_text('route_policy = "static"\n', encoding="utf-8")
     xdg_before = _snapshot_tree(xdg)
     home_before = _snapshot_tree(home)
-    pin_before = PIN_PATH.read_bytes()
 
     monkeypatch.chdir(repo)
     code = main([])
@@ -252,8 +252,7 @@ def test_live_combined_checkout_passes_default_offline_checks_without_mutating_s
         assert nested in inputs.selectable_skills
         assert nested not in inputs.top_level_skills
 
-    # Nothing mutated pin, Config, managed installation, or personal home.
-    assert PIN_PATH.read_bytes() == pin_before
+    # Nothing mutated Config, managed installation, or personal home.
     assert _snapshot_tree(xdg) == xdg_before
     assert _snapshot_tree(home) == home_before
     assert managed.root.is_dir()
@@ -437,7 +436,7 @@ def test_missing_authoritative_inputs_never_skip_or_pass_from_cached_or_installe
         encoding="utf-8",
     )
     # Seed a decoy cached copy at `.git-loopy/skill-source`!
-    cached = broken_repo / DEFAULT_CHECKOUT
+    cached = broken_repo / _DECOY_CACHED_CHECKOUT
     _write_skill(cached / "skills", "tdd")
     _write_skill(cached / "skills", "code-review")
     _write_skill(cached / "skills", "to-tickets")
@@ -620,12 +619,11 @@ def _git(root: Path, *args: str) -> str:
     return completed.stdout.strip()
 
 
-def test_a_satisfying_candidate_passes_without_modifying_the_pin(
+def test_a_satisfying_candidate_passes_without_modifying_the_checkout(
     tmp_path: Path,
 ) -> None:
     repo = _repo_root()
     checkout = _satisfying_checkout(tmp_path, repo)
-    pin_before = PIN_PATH.read_bytes()
     status_before = subprocess.run(
         ["git", "status", "--porcelain"],
         cwd=repo,
@@ -637,7 +635,6 @@ def test_a_satisfying_candidate_passes_without_modifying_the_pin(
 
     assert verdict.passed is True
     assert verdict.breaches == ()
-    assert PIN_PATH.read_bytes() == pin_before
     status_after = subprocess.run(
         ["git", "status", "--porcelain"],
         cwd=repo,
@@ -773,12 +770,12 @@ def test_the_operator_command_is_documented_beside_the_pin() -> None:
     assert "profiles_directory" in guidance
 
 
-def test_the_candidate_command_reports_a_valid_profile_set_without_moving_the_pin(
+def test_the_candidate_command_reports_a_valid_profile_set_without_modifying_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     repo = _repo_root()
     checkout = _satisfying_checkout(tmp_path, repo)
-    before = PIN_PATH.read_bytes()
+    before = _snapshot_tree(checkout)
 
     code = main([str(checkout), "--repo-root", str(repo)])
 
@@ -786,7 +783,7 @@ def test_the_candidate_command_reports_a_valid_profile_set_without_moving_the_pi
     assert code == 0
     assert "Agent profiles" in captured.out
     assert captured.err == ""
-    assert PIN_PATH.read_bytes() == before
+    assert _snapshot_tree(checkout) == before
 
 
 def test_the_candidate_command_reports_every_profile_breach(

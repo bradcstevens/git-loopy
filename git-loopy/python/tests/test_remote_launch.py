@@ -322,6 +322,68 @@ def test_image_build_uses_committed_toolchain_and_preserves_corporate_feeds(
     assert sum(call[:3] == ["docker", "image", "rm"] for call in calls) == 2
 
 
+def test_installation_wheel_preserves_complete_catalog_snapshot_and_executable_modes(
+    tmp_path, monkeypatch,
+):
+    """`_installation_wheel` preserves all `_catalog_snapshot` files (including extensionless `LICENSE`, `.sh`, `.bicep`, `.yaml`) and POSIX executable bits."""
+    import os
+    import shutil
+    from git_loopy import remote_image
+    from git_loopy.catalog_snapshot import load_packaged_snapshot
+    from tests.profile_fixtures import build_synthetic_snapshot
+
+    fake_pkg = tmp_path / "pkg" / "git_loopy"
+    fake_pkg.mkdir(parents=True)
+    (fake_pkg / "__init__.py").write_text("", encoding="utf-8")
+    (fake_pkg / "VERSION").write_text("0.11.3\n", encoding="utf-8")
+    (fake_pkg / "remote_guest.py").write_text("# guest\n", encoding="utf-8")
+
+    snap = build_synthetic_snapshot(release_version="0.11.3")
+    cand_src = tmp_path / "cand-src"
+    cand_src.mkdir()
+    (cand_src / "VERSION").write_text("0.11.3\n", encoding="utf-8")
+    shutil.copy2(snap.license_path, cand_src / "LICENSE")
+    shutil.copytree(snap.skills_dir, cand_src / "skills")
+    shutil.copytree(snap.profiles_dir, cand_src / "profiles")
+    (cand_src / "skills" / "code-review" / "infra.bicep").write_text("param x string\n", encoding="utf-8")
+    (cand_src / "skills" / "code-review" / "cfg.yaml").write_text("k: v\n", encoding="utf-8")
+    from git_loopy.catalog_snapshot import stage_catalog_snapshot
+
+    staged = stage_catalog_snapshot(cand_src, fake_pkg / "_catalog_snapshot", release_version="0.11.3")
+
+    class _FakeDist:
+        version = "0.11.3"
+        requires = ["github-copilot-sdk==1.0.35"]
+
+        def read_text(self, name: str) -> str | None:
+            return "Metadata-Version: 2.1\nName: git-loopy\nVersion: 0.11.3\n" if name == "METADATA" else None
+
+    monkeypatch.setattr(remote_image, "__file__", str(fake_pkg / "remote_image.py"))
+    monkeypatch.setattr(remote_image, "distribution", lambda _name: _FakeDist())
+
+    out_dir = tmp_path / "out-wheel"
+    out_dir.mkdir()
+    whl = remote_image._installation_wheel(out_dir, "0.11.3")
+    extracted = tmp_path / "extracted-remote-wheel"
+    with zipfile.ZipFile(whl) as zf:
+        for info in zf.infolist():
+            dest = extracted / info.filename
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(zf.read(info.filename))
+            mode = (info.external_attr >> 16) & 0o777
+            if os.name != "nt" and mode:
+                dest.chmod(mode)
+
+    reloaded = load_packaged_snapshot(
+        extracted / "git_loopy" / "_catalog_snapshot",
+        expected_release_version="0.11.3",
+    )
+    assert reloaded.revision == staged.revision
+    if os.name != "nt":
+        helper = reloaded.skills_dir / "code-review" / "scripts" / "review-clean-record.py"
+        assert bool(helper.stat().st_mode & 0o111) is True
+
+
 def test_public_remote_command_uses_remote_residence_without_changing_plain_runs(
     repository, monkeypatch, tmp_path,
 ):

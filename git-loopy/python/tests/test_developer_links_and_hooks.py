@@ -432,22 +432,18 @@ def test_opt_in_agents_do_not_autoload_replace_runner_profiles_or_shadow_planner
 
     # 3. Managed Runner profiles, catalog winner precedence, and `git-loopy plan` remain isolated
     # even after developer links and interactive agents are active in COPILOT_HOME!
-    managed = seed_profile_install(os.environ, ("to-tickets", "research", "tdd", "code-review"))
+    managed = seed_profile_install(
+        os.environ,
+        ("to-tickets", "research", "tdd", "code-review"),
+        role_overrides={
+            "planning": (("to-tickets",), ("research",), "full", "Managed Planner instructions."),
+        },
+        skill_bodies={
+            "tdd": "---\nname: tdd\ndescription: Managed pinned TDD description.\n---\n",
+        },
+        monkeypatch=monkeypatch,
+    )
     assert managed.profile_root is not None
-    (managed.profile_root / "planning.md").write_text(
-        "---\nrequired-skills:\n  - to-tickets\npermitted-skills:\n  - research\n"
-        "access: full\n---\n\nManaged Planner instructions.\n",
-        encoding="utf-8",
-    )
-    (managed.root / "tdd" / "SKILL.md").write_text(
-        "---\nname: tdd\ndescription: Managed pinned TDD description.\n---\n",
-        encoding="utf-8",
-    )
-    record_path = skill_install.install_record_path(os.environ)
-    record = json.loads(record_path.read_text(encoding="utf-8"))
-    record["sha256"] = skill_install.catalog_digest(managed.root)
-    record["profiles_sha256"] = skill_install.catalog_digest(managed.profile_root)
-    record_path.write_text(json.dumps(record), encoding="utf-8")
 
     status = skill_install.inspect_installed_catalog(
         skill_install.read_expected_catalog_target(), os.environ
