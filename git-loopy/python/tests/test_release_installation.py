@@ -710,9 +710,42 @@ def test_confirm_installation_evidence_rejects_duplicate_reordered_borrowed_or_m
 
     # Mismatched candidate field despite copied proof string is rejected
     wrong_cand = {**base_evidence["candidate"], "commit": "f" * 40}
-    with pytest.raises(release_installation.InstallationEvidenceError, match="candidate 'commit'"):
+    with pytest.raises(release_installation.InstallationEvidenceError, match="candidate identity"):
         release_installation.confirm_installation_evidence(
             _redigest({**base_evidence, "candidate": wrong_cand}), payload
+        )
+
+    # Missing `archive_path` key or deleted archive on disk is rejected via `bind_candidate`
+    no_archive_key = {k: v for k, v in payload.items() if k != "archive_path"}
+    with pytest.raises(release_installation.InstallationEvidenceError, match="archive_path"):
+        release_installation.confirm_installation_evidence(base_evidence, no_archive_key)
+
+    deleted_archive_path = tmp_path / "deleted-candidate.tar"
+    with pytest.raises(release_installation.InstallationEvidenceError, match="cannot read the proved archive"):
+        release_installation.confirm_installation_evidence(
+            base_evidence, {**payload, "archive_path": str(deleted_archive_path)}
+        )
+
+    # Changed non-catalog archive bytes (identical `skills/`, `profiles/`, `LICENSE`, so `CatalogSnapshot`
+    # matches, while non-catalog file `AGENTS.md` inside the tar is modified!) is rejected via `bind_candidate`!
+    import tarfile
+
+    tampered_tar = tmp_path / "tampered-non-catalog.tar"
+    extract_dir = tmp_path / "tamper-extract"
+    extract_dir.mkdir()
+    with tarfile.open(Path(payload["archive_path"])) as src_tar:
+        src_tar.extractall(extract_dir, filter="data")
+    root_name = f"git-loopy-{payload['version']}"
+    (extract_dir / root_name / "AGENTS.md").write_text(
+        (extract_dir / root_name / "AGENTS.md").read_text(encoding="utf-8") + "\n# tampered non-catalog byte\n",
+        encoding="utf-8",
+    )
+    with tarfile.open(tampered_tar, "w") as dst_tar:
+        dst_tar.add(extract_dir / root_name, arcname=root_name)
+    assert tampered_tar.read_bytes() != Path(payload["archive_path"]).read_bytes()
+    with pytest.raises(release_installation.InstallationEvidenceError, match="is not the candidate"):
+        release_installation.confirm_installation_evidence(
+            base_evidence, {**payload, "archive_path": str(tampered_tar)}
         )
 
 

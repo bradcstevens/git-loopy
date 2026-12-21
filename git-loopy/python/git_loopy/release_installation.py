@@ -20,7 +20,6 @@ import signal
 import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
 import threading
 import tomllib
@@ -48,6 +47,7 @@ from git_loopy.release_smoke import (
     INCONCLUSIVE,
     OBSERVED,
     PASSED,
+    BoundCandidate,
     CandidateInstallationError,
     InstalledCandidate,
     Observation,
@@ -56,6 +56,7 @@ from git_loopy.release_smoke import (
     UvToolInstaller,
     bind_candidate,
     cancel_in_pty,
+    extract_candidate,
     install_candidate,
     read_publication_input,
     run_installation_command,
@@ -96,42 +97,18 @@ def _digest(evidence: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def _expected_snapshot_identity_from_archive(archive_path: Path, expected_version: str) -> dict[str, str]:
-    """Recompute the expected `CatalogSnapshot` identity from the bound archive."""
-    root_name = f"git-loopy-{expected_version}"
+def _expected_snapshot_identity_from_bound_candidate(bound: BoundCandidate) -> dict[str, str]:
+    """Extract `bound` via `extract_candidate` and compute its `CatalogSnapshot` identity."""
     try:
         with tempfile.TemporaryDirectory(prefix="git-loopy-confirm-snapshot-") as scratch:
             scratch_dir = Path(scratch)
-            extracted = scratch_dir / "extracted"
-            extracted.mkdir()
-            with tarfile.open(archive_path, mode="r:*") as archive:
-                for member in archive.getmembers():
-                    parts = Path(member.name).parts
-                    if (
-                        not parts
-                        or parts[0] != root_name
-                        or ".." in parts
-                        or Path(member.name).is_absolute()
-                        or member.issym()
-                        or member.islnk()
-                        or member.isdev()
-                    ):
-                        raise InstallationEvidenceError(
-                            f"bound archive carries unsafe member {member.name!r}"
-                        )
-                if hasattr(tarfile, "data_filter"):
-                    archive.extractall(extracted, filter="data")
-                else:  # pragma: no cover
-                    archive.extractall(extracted)  # noqa: S202
-            source_root = extracted / root_name
+            source_root = extract_candidate(bound, scratch_dir / "extracted")
             snapshot = stage_catalog_snapshot(
                 source_root,
                 scratch_dir / "snapshot",
                 python_project_dir=source_root / "git-loopy" / "python",
             )
-    except InstallationEvidenceError:
-        raise
-    except (CatalogSnapshotError, tarfile.TarError, OSError) as exc:
+    except (SmokeCandidateError, CatalogSnapshotError, OSError) as exc:
         raise InstallationEvidenceError(
             f"cannot verify bound archive Catalog snapshot: {exc}"
         ) from exc
@@ -149,7 +126,7 @@ def _expected_snapshot_identity_from_archive(archive_path: Path, expected_versio
 def confirm_installation_evidence(
     evidence: Mapping[str, Any], publication_input: Mapping[str, Any],
 ) -> None:
-    """Accept only an unedited, passed Installation proof of this candidate."""
+    """Accept only an unedited, passed Installation proof of this bound archive."""
     if evidence.get("schema") != EVIDENCE_SCHEMA:
         raise InstallationEvidenceError("this is not Installation proof evidence")
     if evidence.get("evidence_digest") != _digest(evidence):
@@ -162,15 +139,20 @@ def confirm_installation_evidence(
     proof = publication_input.get("proof")
     if not proof or not isinstance(candidate, Mapping) or candidate.get("proof") != proof:
         raise InstallationEvidenceError("the Installation proof proves a different candidate")
-    for field in ("version", "tag", "commit", "tree", "tag_object", "archive_digest"):
-        if field in publication_input and candidate.get(field) != publication_input.get(field):
-            raise InstallationEvidenceError(
-                f"the Installation proof candidate {field!r} does not match publication input"
-            )
+    try:
+        bound = bind_candidate(publication_input)
+    except SmokeCandidateError as exc:
+        raise InstallationEvidenceError(
+            f"the Installation proof publication input or archive is invalid: {exc}"
+        ) from exc
+    if dict(candidate) != bound.identity():
+        raise InstallationEvidenceError(
+            "the Installation proof candidate identity does not match publication input"
+        )
     snap = evidence.get("catalog_snapshot")
     if not isinstance(snap, Mapping):
         raise InstallationEvidenceError("the Installation proof lacks catalog_snapshot identity")
-    expected_version = str(publication_input.get("version") or candidate.get("version") or "")
+    expected_version = bound.version
     for sha_field in ("snapshot_sha256", "skills_sha256", "profiles_sha256", "license_sha256"):
         val = snap.get(sha_field)
         if not isinstance(val, str) or len(val) != 64:
@@ -186,15 +168,11 @@ def confirm_installation_evidence(
         raise InstallationEvidenceError(
             "the Installation proof catalog_snapshot identity is mismatched"
         )
-    archive_raw = publication_input.get("archive_path")
-    if isinstance(archive_raw, str) and archive_raw:
-        archive_path = Path(archive_raw)
-        if archive_path.is_file():
-            expected_snap = _expected_snapshot_identity_from_archive(archive_path, expected_version)
-            if dict(snap) != expected_snap:
-                raise InstallationEvidenceError(
-                    "the Installation proof catalog_snapshot does not match the proved archive"
-                )
+    expected_snap = _expected_snapshot_identity_from_bound_candidate(bound)
+    if dict(snap) != expected_snap:
+        raise InstallationEvidenceError(
+            "the Installation proof catalog_snapshot does not match the proved archive"
+        )
     observations = evidence.get("observations")
     if not isinstance(observations, list) or len(observations) != len(REQUIRED_OBSERVATIONS):
         raise InstallationEvidenceError("the Installation proof lacks required observations")

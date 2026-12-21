@@ -20,7 +20,7 @@ from git_loopy.gate import AgentsMdGateRunner
 from git_loopy.release_installation import (
     EVIDENCE_SCHEMA as INSTALLATION_SCHEMA,
     REQUIRED_OBSERVATIONS,
-    _expected_snapshot_identity_from_archive,
+    _expected_snapshot_identity_from_bound_candidate,
 )
 from git_loopy.release_publication import release_title
 from git_loopy.release_promotion import (
@@ -31,7 +31,7 @@ from git_loopy.release_promotion import (
     untagged_stable_commits,
 )
 from git_loopy.release_rehearsal import SOURCE_ONLY, stable_commit_promotion
-from git_loopy.release_smoke import EVIDENCE_SCHEMA, EXECUTION_HOSTS, PASSED
+from git_loopy.release_smoke import EVIDENCE_SCHEMA, EXECUTION_HOSTS, PASSED, bind_candidate
 from tests.fakes import FakeReleaseService
 from tests.release_fixtures import (
     AGENTS_MD,
@@ -190,8 +190,8 @@ class RecordingInstallation(RecordingSmoke):
                 "archive_digest": payload["archive_digest"],
                 "proof": self.proof_override or publication_input.proof,
             },
-            "catalog_snapshot": _expected_snapshot_identity_from_archive(
-                publication_input.archive_path, publication_input.version
+            "catalog_snapshot": _expected_snapshot_identity_from_bound_candidate(
+                bind_candidate(payload)
             ),
             "observations": [
                 {"name": name, "status": "observed", "detail": name, "host": None}
