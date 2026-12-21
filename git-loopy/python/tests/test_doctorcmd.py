@@ -1506,7 +1506,7 @@ def test_doctor_attributes_a_missing_skill_to_a_drifted_installed_catalog(
 
     assert code == 1
     assert output[0] == (
-        "Skill catalog | drifted | "
+        "Skill catalog | stale | stale_snapshot: "
         f"installed revision {'b' * 40} does not match pinned {pin.revision}; "
         "refresh with `git-loopy doctor --apply`."
     )
@@ -1756,7 +1756,7 @@ def test_doctor_apply_does_not_judge_or_repair_a_policy_when_refresh_is_unverifi
     )
 
     assert code == 1
-    assert output[0].startswith("Skill catalog | drifted |")
+    assert output[0].startswith("Skill catalog | stale |")
     assert output[2].startswith("Skill catalog | could not verify | Warning:")
     assert len(output) == 3
     assert settings.load_config_table(config_path)["enabled_skills"] == ["ghost"]
@@ -2285,3 +2285,772 @@ def test_doctor_apply_replaces_the_saved_policy_rather_than_rewriting_it(
     }
     assert config_path.stat().st_ino != original
     assert list(config_path.parent.iterdir()) == [config_path]
+
+
+def test_doctor_diagnoses_all_snapshot_conditions_read_only_and_repairs_without_pruning_personal_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1079: Read-only diagnosis distinguishes absent, matching, stale, drifted, interrupted, unsafe, and corrupt snapshot states; `--apply` repairs locally without pruning personal policy."""
+    from types import SimpleNamespace
+    from git_loopy.skill_catalog import build_skill_catalog
+    from tests.test_skill_install_upgrade import (
+        LEGACY_EXTERNAL_REPOSITORY,
+        LEGACY_V0_11_3_PIN,
+        _PRODUCTION_READ_EXPECTED_CATALOG_TARGET,
+        _minimal_candidate_snapshot,
+        _seed_v0_11_3_legacy_install,
+        _snapshot_tree,
+    )
+
+    snap_v1 = _minimal_candidate_snapshot(tmp_path, name="doc-v1", release_version="0.11.4")
+    snap_v2 = _minimal_candidate_snapshot(
+        tmp_path, name="doc-v2", release_version="0.11.5", extra_skill="prototype"
+    )
+    monkeypatch.setattr(
+        skill_install,
+        "acquire_skill_source",
+        lambda *_a, **_kw: pytest.fail("doctor must never fetch an external catalog"),
+    )
+
+    def _set_expected(target_fn: Callable[..., object]) -> None:
+        monkeypatch.setattr(skill_install, "read_expected_catalog_target", target_fn)
+        monkeypatch.setattr(doctorcmd, "read_expected_catalog_target", target_fn)
+
+    _set_expected(lambda *_a, **_kw: snap_v2)
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    op_home = tmp_path / "op-home"
+    personal_copilot = op_home / ".copilot"
+    personal_skill_md = personal_copilot / "skills" / "my-personal" / "SKILL.md"
+    personal_skill_md.parent.mkdir(parents=True)
+    personal_skill_md.write_text(
+        "---\nname: my-personal\ndescription: Operator personal Skill.\n---\n",
+        encoding="utf-8",
+    )
+    dev_link_target = tmp_path / "interactive-dev-skill"
+    dev_link_target.mkdir()
+    (dev_link_target / "SKILL.md").write_text(
+        "---\nname: interactive-dev\ndescription: Linked interactive Skill.\n---\n",
+        encoding="utf-8",
+    )
+    (personal_copilot / "skills" / "interactive-dev").symlink_to(
+        dev_link_target, target_is_directory=True
+    )
+
+    policy_names = ("code-review", "diagnosing-bugs", "tdd", "prototype", "my-personal")
+    cfg_path = settings.project_config_path(repo)
+    settings.write_config_atomic(cfg_path, {"enabled_skills": list(policy_names)})
+    cfg_before = _snapshot_tree(cfg_path)
+    copilot_before = _snapshot_tree(personal_copilot)
+    dev_target_before = _snapshot_tree(dev_link_target)
+
+    async def _real_catalog_discoverer(
+        _client: object, *, repo_root: Path, installed_skills_dir: Path, **_kwargs: object
+    ) -> SkillCatalog:
+        sdk_entries = [
+            SimpleNamespace(
+                name="my-personal",
+                description="Operator personal Skill.",
+                enabled=True,
+                source="personal-copilot",
+                user_invocable=True,
+                path=str(personal_skill_md),
+            )
+        ]
+        return build_skill_catalog(
+            sdk_entries, repo_root=repo_root, installed_skills_dir=installed_skills_dir
+        )
+
+    def _forbid_client() -> object:
+        pytest.fail("doctor must not start Copilot client before catalog/profiles match")
+
+    def _doctor_call(
+        scope_env: dict[str, str],
+        *,
+        apply: bool = False,
+        allow_client: bool = False,
+    ) -> tuple[int, list[str]]:
+        out: list[str] = []
+        code = run_doctor(
+            config=RunConfig(
+                skill_policy=SkillPolicyInputs(
+                    project=SkillPolicyInput(present=True, names=policy_names)
+                )
+            ),
+            repo_root=repo,
+            env=scope_env,
+            client_factory=_CatalogClient if allow_client else _forbid_client,
+            discoverer=_real_catalog_discoverer,
+            git=FakeGitClient(repo),
+            prompt_text="# Run instructions\n",
+            output_fn=out.append,
+            apply=apply,
+        )
+        return code, out
+
+    # 1. Absent state: read-only reports observed none + expected identity without modifying disk;
+    #    --apply installs both roots + notice without pruning personal policy; repeat --apply is a no-op.
+    absent_xdg = tmp_path / "xdg-absent"
+    absent_env = {
+        "HOME": str(op_home),
+        "XDG_CONFIG_HOME": str(absent_xdg),
+        "COPILOT_HOME": str(personal_copilot),
+    }
+    code, rows = _doctor_call(absent_env, apply=False)
+    assert code == 1
+    assert rows[0].startswith("Skill catalog | absent |")
+    assert "observed none" in rows[0] and snap_v2.revision in rows[0]
+    assert rows[1].startswith("Agent profiles | absent |")
+    assert snap_v2.revision in rows[1]
+    assert not absent_xdg.exists()
+    assert _snapshot_tree(cfg_path) == cfg_before
+
+    code, rows = _doctor_call(absent_env, apply=True, allow_client=True)
+    assert code == 0
+    assert any(
+        r.startswith("Skill catalog | matching |") and snap_v2.revision in r
+        for r in rows
+    )
+    assert any(
+        r.startswith("Agent profiles | matching |") and snap_v2.revision in r
+        for r in rows
+    )
+    assert rows[-1] == "Skill policy is healthy; no changes to apply."
+    assert skill_install.catalog_digest(skill_install.installed_catalog_dir(absent_env)) == snap_v2.skills_sha256
+    assert skill_install.catalog_digest(skill_install.installed_profiles_dir(absent_env)) == snap_v2.profiles_sha256
+    assert _snapshot_tree(cfg_path) == cfg_before
+    assert _snapshot_tree(personal_copilot) == copilot_before
+    assert _snapshot_tree(dev_link_target) == dev_target_before
+
+    # Matching read-only and matching --apply perform zero rewrites.
+    installed_before_noop = _snapshot_tree(absent_xdg)
+    code_ro, rows_ro = _doctor_call(absent_env, apply=False, allow_client=True)
+    assert code_ro == 0
+    assert rows_ro[0].startswith("Skill catalog | matching |")
+    assert rows_ro[1].startswith("Agent profiles | matching |")
+    assert _snapshot_tree(absent_xdg) == installed_before_noop
+
+    code_noop, rows_noop = _doctor_call(absent_env, apply=True, allow_client=True)
+    assert code_noop == 0
+    assert sum(1 for r in rows_noop if r.startswith("Skill catalog |")) == 1
+    assert _snapshot_tree(absent_xdg) == installed_before_noop
+    assert _snapshot_tree(cfg_path) == cfg_before
+
+    # 2. Stale states (`legacy_migratable` & `stale_snapshot`): report both identities read-only;
+    #    `--apply` migrates/updates wholesale, removes retired Skills, and preserves personal policy.
+    legacy_xdg = tmp_path / "xdg-legacy"
+    legacy_env = {**absent_env, "XDG_CONFIG_HOME": str(legacy_xdg)}
+    _seed_v0_11_3_legacy_install(legacy_env, repo=None, schema_version=2)
+    legacy_snap_before = _snapshot_tree(legacy_xdg)
+
+    code, rows = _doctor_call(legacy_env, apply=False)
+    assert code == 1
+    assert rows[0].startswith("Skill catalog | stale | legacy_migratable:")
+    assert f"{LEGACY_EXTERNAL_REPOSITORY}@{LEGACY_V0_11_3_PIN}" in rows[0]
+    assert snap_v2.revision in rows[0]
+    assert rows[1].startswith("Agent profiles | stale |")
+    assert _snapshot_tree(legacy_xdg) == legacy_snap_before
+
+    code, rows = _doctor_call(legacy_env, apply=True, allow_client=True)
+    assert code == 0
+    assert not (skill_install.installed_catalog_dir(legacy_env) / "set-task-models").exists()
+    assert (skill_install.installed_catalog_dir(legacy_env) / "prototype" / "SKILL.md").is_file()
+    assert _snapshot_tree(cfg_path) == cfg_before
+
+    stale_xdg = tmp_path / "xdg-stale"
+    stale_env = {**absent_env, "XDG_CONFIG_HOME": str(stale_xdg)}
+    refresh_installed_catalog(snap_v1, env=stale_env)
+    stale_before = _snapshot_tree(stale_xdg)
+    code, rows = _doctor_call(stale_env, apply=False)
+    assert code == 1
+    assert rows[0].startswith("Skill catalog | stale | stale_snapshot:")
+    assert snap_v1.revision in rows[0] and snap_v2.revision in rows[0]
+    assert rows[1].startswith("Agent profiles | stale |")
+    assert _snapshot_tree(stale_xdg) == stale_before
+
+    code, _ = _doctor_call(stale_env, apply=True, allow_client=True)
+    assert code == 0
+    assert skill_install.inspect_installed_catalog(snap_v2, stale_env).condition == "matching"
+    assert _snapshot_tree(cfg_path) == cfg_before
+
+    # 3. Root-specific and notice-specific `drifted_managed` diagnosis and joint repair:
+    #    - Skills-only drift (missing `prototype` + extra `retired-skill`) -> profiles still `matching`
+    #    - Profiles-only drift -> Skill catalog still `matching`
+    #    - Root LICENSE notice-only drift -> Skill catalog `drifted` naming notice, profiles `matching`
+    drift_xdg = tmp_path / "xdg-drift"
+    drift_env = {**absent_env, "XDG_CONFIG_HOME": str(drift_xdg)}
+    refresh_installed_catalog(snap_v2, env=drift_env)
+    skills_root = skill_install.installed_catalog_dir(drift_env)
+    profiles_root = skill_install.installed_profiles_dir(drift_env)
+    license_file = settings.global_dir(drift_env) / "LICENSE"
+
+    shutil.rmtree(skills_root / "prototype")
+    (skills_root / "retired-skill").mkdir()
+    (skills_root / "retired-skill" / "SKILL.md").write_text(
+        "---\nname: retired-skill\ndescription: Retired.\n---\n", encoding="utf-8"
+    )
+    drift_skills_before = _snapshot_tree(drift_xdg)
+    code, rows = _doctor_call(drift_env, apply=False)
+    assert code == 1
+    assert rows[0].startswith("Skill catalog | drifted | drifted_managed:")
+    assert "Skills" in rows[0] and snap_v2.revision in rows[0]
+    assert rows[1].startswith("Agent profiles | matching |")
+    assert _snapshot_tree(drift_xdg) == drift_skills_before
+
+    # Also corrupt a profile and root notice simultaneously; `--apply` restores everything together
+    # without pruning `prototype` or `my-personal` from `config.toml`!
+    (profiles_root / "review.md").write_text("drifted profile\n", encoding="utf-8")
+    license_file.unlink()
+    code, rows = _doctor_call(drift_env, apply=True, allow_client=True)
+    assert code == 0
+    assert rows[0].startswith("Skill catalog | drifted |")
+    assert rows[1].startswith("Agent profiles | drifted |")
+    assert any(r.startswith("Skill catalog | matching |") for r in rows)
+    assert any(r.startswith("Agent profiles | matching |") for r in rows)
+    assert not (skills_root / "retired-skill").exists()
+    assert (skills_root / "prototype" / "SKILL.md").is_file()
+    assert license_file.read_bytes() == snap_v2.license_path.read_bytes()
+    assert _snapshot_tree(cfg_path) == cfg_before
+
+    # Notice-only drift while both `skills/` and `profiles/` remain byte-identical:
+    license_file.write_text("edited notice\n", encoding="utf-8")
+    notice_before = _snapshot_tree(drift_xdg)
+    code, rows = _doctor_call(drift_env, apply=False)
+    assert code == 1
+    assert rows[0].startswith("Skill catalog | drifted | drifted_managed:")
+    assert "notice" in rows[0] and str(license_file) in rows[0]
+    assert rows[1].startswith("Agent profiles | matching |")
+    assert _snapshot_tree(drift_xdg) == notice_before
+    assert _doctor_call(drift_env, apply=True, allow_client=True)[0] == 0
+    assert hashlib.sha256(license_file.read_bytes()).hexdigest() == snap_v2.license_sha256
+
+    # Profiles-only drift while `skills/` and `LICENSE` remain byte-identical:
+    (profiles_root / "docs.md").write_text("edited docs profile\n", encoding="utf-8")
+    prof_before = _snapshot_tree(drift_xdg)
+    code, rows = _doctor_call(drift_env, apply=False)
+    assert code == 1
+    assert rows[0].startswith("Skill catalog | matching |")
+    assert rows[1].startswith(f"Agent profiles | drifted | {profiles_root} | drifted_managed:")
+    assert _snapshot_tree(drift_xdg) == prof_before
+    assert _doctor_call(drift_env, apply=True, allow_client=True)[0] == 0
+    assert skill_install.catalog_digest(profiles_root) == snap_v2.profiles_sha256
+
+    # 4. Interrupted replacement (`interrupted_replacement`): read-only reports `interrupted` + both
+    #    committed and pending identities; `--apply` completes replacement cleanly.
+    int_xdg = tmp_path / "xdg-interrupted"
+    int_env = {**absent_env, "XDG_CONFIG_HOME": str(int_xdg)}
+    refresh_installed_catalog(snap_v1, env=int_env)
+    real_replace = Path.replace
+
+    def _interrupt_profiles(src: Path, dst: Path) -> Path:
+        if Path(src).name == ".profiles.incoming" and Path(dst).name == "profiles":
+            raise OSError("interrupted at profiles swap")
+        return real_replace(src, dst)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", _interrupt_profiles)
+        with pytest.raises(skill_install.SkillInstallError):
+            refresh_installed_catalog(snap_v2, env=int_env)
+
+    int_before = _snapshot_tree(int_xdg)
+    code, rows = _doctor_call(int_env, apply=False)
+    assert code == 1
+    assert rows[0].startswith("Skill catalog | interrupted | interrupted_replacement:")
+    assert f"committed {snap_v1.revision}" in rows[0]
+    assert f"pending {snap_v2.revision}" in rows[0]
+    assert rows[1].startswith("Agent profiles | interrupted |")
+    assert _snapshot_tree(int_xdg) == int_before
+
+    code, rows = _doctor_call(int_env, apply=True, allow_client=True)
+    assert code == 0
+    assert not (settings.global_dir(int_env) / ".skill-catalog.json.incoming").exists()
+    assert skill_install.inspect_installed_catalog(snap_v2, int_env).condition == "matching"
+    assert _snapshot_tree(cfg_path) == cfg_before
+
+    # 5. Unsafe states (`symlinked_path`, `ambiguous_ownership`, `unsafe_path`): read-only and `--apply`
+    #    report `unsafe` + actionable recovery guidance without touching links, files, or policy.
+    link_xdg = tmp_path / "xdg-symlink"
+    link_env = {**absent_env, "XDG_CONFIG_HOME": str(link_xdg)}
+    (link_xdg / "git-loopy").mkdir(parents=True)
+    skill_install.installed_catalog_dir(link_env).symlink_to(
+        dev_link_target, target_is_directory=True
+    )
+    link_before = _snapshot_tree(link_xdg)
+    for apply_flag in (False, True):
+        code, rows = _doctor_call(link_env, apply=apply_flag)
+        assert code == 1
+        assert rows[0].startswith("Skill catalog | unsafe | symlinked_path:")
+        assert "Unlink or move" in rows[0]
+        assert rows[1].startswith("Agent profiles | unsafe |")
+        assert _snapshot_tree(link_xdg) == link_before
+        assert _snapshot_tree(dev_link_target) == dev_target_before
+        assert _snapshot_tree(cfg_path) == cfg_before
+
+    ambig_xdg = tmp_path / "xdg-ambiguous"
+    ambig_env = {**absent_env, "XDG_CONFIG_HOME": str(ambig_xdg)}
+    (skill_install.installed_catalog_dir(ambig_env) / "unowned").mkdir(parents=True)
+    (skill_install.installed_catalog_dir(ambig_env) / "unowned" / "SKILL.md").write_text(
+        "hand-authored\n", encoding="utf-8"
+    )
+    ambig_before = _snapshot_tree(ambig_xdg)
+    for apply_flag in (False, True):
+        code, rows = _doctor_call(ambig_env, apply=apply_flag)
+        assert code == 1
+        assert rows[0].startswith("Skill catalog | unsafe | ambiguous_ownership:")
+        assert "Inspect" in rows[0]
+        assert rows[1].startswith("Agent profiles | unsafe |")
+        assert _snapshot_tree(ambig_xdg) == ambig_before
+        assert _snapshot_tree(cfg_path) == cfg_before
+
+    unsafe_xdg = tmp_path / "xdg-unsafe-file"
+    unsafe_env = {**absent_env, "XDG_CONFIG_HOME": str(unsafe_xdg)}
+    (unsafe_xdg / "git-loopy").mkdir(parents=True)
+    skill_install.installed_catalog_dir(unsafe_env).write_text(
+        "regular file blocking skills dir\n", encoding="utf-8"
+    )
+    unsafe_before = _snapshot_tree(unsafe_xdg)
+    for apply_flag in (False, True):
+        code, rows = _doctor_call(unsafe_env, apply=apply_flag)
+        assert code == 1
+        assert rows[0].startswith("Skill catalog | unsafe | unsafe_path:")
+        assert _snapshot_tree(unsafe_xdg) == unsafe_before
+        assert _snapshot_tree(cfg_path) == cfg_before
+
+    # 6. Damaged packaged snapshot refuses both read-only `doctor` and `doctor --apply` with recovery
+    #    guidance, reports observed local catalog as unused, and preserves existing install + policy.
+    corrupt_snap_dir = tmp_path / "corrupt-snapshot"
+    shutil.copytree(snap_v2.root, corrupt_snap_dir)
+    (corrupt_snap_dir / "skills" / "tdd" / "SKILL.md").write_text(
+        "corrupted snapshot\n", encoding="utf-8"
+    )
+    _set_expected(
+        lambda *_a, **_kw: _PRODUCTION_READ_EXPECTED_CATALOG_TARGET(
+            corrupt_snap_dir, expected_release_version="0.11.5"
+        )
+    )
+    valid_local_before = _snapshot_tree(drift_xdg)
+    for apply_flag in (False, True):
+        code, rows = _doctor_call(drift_env, apply=apply_flag)
+        assert code == 1
+        assert rows[0].startswith("Skill catalog | could not verify | Warning:")
+        assert "packaged Catalog snapshot is invalid or corrupt" in rows[0]
+        assert "build and install git-loopy from a verified Release build" in rows[0]
+        assert f"observed local catalog: {snap_v2.revision}" in rows[0]
+        assert "not used while expected snapshot is unverified" in rows[0]
+        assert rows[1].startswith("Agent profiles | could not verify |")
+        assert _snapshot_tree(drift_xdg) == valid_local_before
+        assert _snapshot_tree(cfg_path) == cfg_before
+        assert _snapshot_tree(personal_copilot) == copilot_before
+
+
+def test_installed_runner_doctor_and_update_diagnose_repair_and_refuse_offline(
+    tmp_path: Path,
+) -> None:
+    """Public CLI proof: install Git-free archive Runner, delete build tree, deny fetches, exercise `doctor`, `doctor --apply`, and `update`."""
+    import sys
+    from git_loopy.catalog_snapshot import SNAPSHOT_SOURCE_ID, stage_catalog_snapshot
+    from tests.test_catalog_snapshot import _copy_git_free_candidate, _repo_root
+    from tests.test_skill_install_upgrade import (
+        LEGACY_EXTERNAL_REPOSITORY,
+        LEGACY_V0_11_3_PIN,
+        _seed_v0_11_3_legacy_install,
+        _snapshot_tree,
+    )
+
+    uv = shutil.which("uv")
+    real_git = shutil.which("git")
+    if uv is None or real_git is None:  # pragma: no cover
+        pytest.skip("uv and git are required")
+
+    repo = _repo_root()
+    uv_cache_dir = subprocess.check_output([uv, "cache", "dir"], text=True).strip()
+    constraints_path = tmp_path / "constraints.txt"
+    exported = subprocess.check_output(
+        [
+            uv,
+            "export",
+            "--frozen",
+            "--no-hashes",
+            "--no-emit-project",
+            "--project",
+            str(repo / "git-loopy" / "python"),
+        ],
+        text=True,
+    )
+    for line in exported.splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            assert " @ " not in stripped and "://" not in stripped
+    constraints_path.write_text(exported, encoding="utf-8")
+
+    archive_src = _copy_git_free_candidate(repo, tmp_path / "git-free-src")
+    expected_snap = stage_catalog_snapshot(
+        archive_src,
+        tmp_path / "expected-stage",
+        python_project_dir=archive_src / "git-loopy" / "python",
+    )
+
+    tool_dir = tmp_path / "uv-tools"
+    bin_dir = tmp_path / "uv-bin"
+    build_env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in {"CARGO_HOME", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
+        and not k.startswith("GIT_LOOPY_")
+    }
+    build_env["HOME"] = str(tmp_path / "build-home")
+    build_env["USERPROFILE"] = str(tmp_path / "build-home")
+    build_env["XDG_CONFIG_HOME"] = str(tmp_path / "build-xdg")
+    build_env["UV_CACHE_DIR"] = uv_cache_dir
+    build_env["UV_PYTHON"] = sys.executable
+    build_env["UV_TOOL_DIR"] = str(tool_dir)
+    build_env["UV_TOOL_BIN_DIR"] = str(bin_dir)
+    Path(build_env["HOME"]).mkdir()
+    Path(build_env["XDG_CONFIG_HOME"]).mkdir()
+
+    subprocess.run(
+        [
+            uv,
+            "tool",
+            "install",
+            "--constraints",
+            str(constraints_path),
+            str(archive_src / "git-loopy" / "python"),
+        ],
+        env=build_env,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=240,
+    )
+    exe = bin_dir / ("git-loopy.exe" if os.name == "nt" else "git-loopy")
+    assert exe.is_file()
+
+    # Delete the build tree completely!
+    shutil.rmtree(archive_src)
+    assert not archive_src.exists()
+
+    # Put a fetch-denying `git` guard and a non-live `copilot` stub first on PATH.
+    guard_bin = tmp_path / "guard-bin"
+    guard_bin.mkdir()
+    git_guard = guard_bin / ("git.cmd" if os.name == "nt" else "git")
+    git_guard_py = guard_bin / "_git_guard.py"
+    git_guard_py.write_text(
+        "import os, sys\n"
+        f"REAL_GIT = {real_git!r}\n"
+        "FORBIDDEN = {'clone', 'fetch', 'pull', 'push', 'ls-remote', 'remote', 'submodule', 'archive'}\n"
+        "args = sys.argv[1:]\n"
+        "for a in args:\n"
+        "    if a in FORBIDDEN or '://' in a or 'git@' in a or 'git-loopy-skills' in a:\n"
+        "        sys.stderr.write(f'FATAL: catalog git operation forbidden: {args}\\n')\n"
+        "        raise SystemExit(99)\n"
+        "os.execv(REAL_GIT, [REAL_GIT, *args])\n",
+        encoding="utf-8",
+    )
+    if os.name == "nt":  # pragma: no cover
+        git_guard.write_text(
+            f'@"{sys.executable}" "{git_guard_py}" %*\r\n', encoding="utf-8"
+        )
+    else:
+        git_guard.write_text(
+            f'#!{sys.executable}\nimport runpy, sys\nrunpy.run_path({str(git_guard_py)!r}, run_name="__main__")\n',
+            encoding="utf-8",
+        )
+        git_guard.chmod(0o755)
+
+    copilot_stub = guard_bin / ("copilot.cmd" if os.name == "nt" else "copilot")
+    if os.name == "nt":  # pragma: no cover
+        copilot_stub.write_text("@exit /b 1\r\n", encoding="utf-8")
+    else:
+        copilot_stub.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        copilot_stub.chmod(0o755)
+
+    # Create a disposable target project repository (`GIT_LOOPY_ISSUE_SOURCE=prds` so no live GitHub needed).
+    work_repo = tmp_path / "work-repo"
+    work_repo.mkdir()
+    subprocess.run([real_git, "init", "-q", "-b", "main"], cwd=str(work_repo), check=True)
+    (work_repo / "AGENTS.md").write_text(
+        "## Feedback loops\n\n| Loop | Command |\n| --- | --- |\n| Check | `true` |\n",
+        encoding="utf-8",
+    )
+
+    def _make_op_env(case_name: str) -> tuple[dict[str, str], Path, Path, Path]:
+        home = tmp_path / f"home-{case_name}"
+        xdg = tmp_path / f"xdg-{case_name}"
+        copilot_dir = home / ".copilot"
+        (copilot_dir / "skills" / "personal-note").mkdir(parents=True)
+        (copilot_dir / "skills" / "personal-note" / "SKILL.md").write_text(
+            "---\nname: personal-note\ndescription: Personal Skill.\n---\n",
+            encoding="utf-8",
+        )
+        dev_dir = tmp_path / f"dev-target-{case_name}"
+        dev_dir.mkdir()
+        (dev_dir / "SKILL.md").write_text(
+            "---\nname: dev-linked\ndescription: Linked Skill.\n---\n",
+            encoding="utf-8",
+        )
+        (copilot_dir / "skills" / "dev-linked").symlink_to(
+            dev_dir, target_is_directory=True
+        )
+        xdg.mkdir(parents=True)
+        env = dict(build_env)
+        env["HOME"] = str(home)
+        env["USERPROFILE"] = str(home)
+        env["XDG_CONFIG_HOME"] = str(xdg)
+        env["COPILOT_HOME"] = str(copilot_dir)
+        env["COPILOT_CLI_PATH"] = str(copilot_stub)
+        env["GIT_LOOPY_ISSUE_SOURCE"] = "prds"
+        env["GIT_LOOPY_ROUTE_POLICY"] = "unselected"
+        env["HTTP_PROXY"] = "http://127.0.0.1:9"
+        env["HTTPS_PROXY"] = "http://127.0.0.1:9"
+        env["ALL_PROXY"] = "http://127.0.0.1:9"
+        env["NO_PROXY"] = ""
+        env["PATH"] = (
+            f"{guard_bin}{os.pathsep}{bin_dir}{os.pathsep}/usr/bin{os.pathsep}/bin"
+        )
+        return env, xdg, copilot_dir, dev_dir
+
+    def _cli(
+        executable: Path, op_env: dict[str, str], *args: str
+    ) -> subprocess.CompletedProcess[str]:
+        res = subprocess.run(
+            [str(executable), *args],
+            cwd=str(work_repo),
+            env=op_env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=90,
+        )
+        assert "FATAL: catalog git operation forbidden" not in (
+            res.stdout + res.stderr
+        ), f"forbidden git call:\n{res.stdout}\n{res.stderr}"
+        return res
+
+    # Case A: Absent -> read-only `doctor` -> `doctor --apply` -> matching `doctor` -> no-op `--apply` & `update`.
+    env_a, xdg_a, copilot_a, dev_a = _make_op_env("absent")
+    copilot_a_before = _snapshot_tree(copilot_a)
+    res_absent = _cli(exe, env_a, "doctor")
+    assert res_absent.returncode == 1
+    assert "Skill catalog | absent |" in res_absent.stdout
+    assert "observed none" in res_absent.stdout
+    assert expected_snap.revision in res_absent.stdout
+    assert "Agent profiles | absent |" in res_absent.stdout
+    assert not (xdg_a / "git-loopy").exists()
+
+    res_apply_install = _cli(exe, env_a, "doctor", "--apply")
+    assert res_apply_install.returncode == 0, res_apply_install.stdout + res_apply_install.stderr
+    assert f"Skill catalog | matching | installed snapshot {expected_snap.revision} matches expected {expected_snap.revision}." in res_apply_install.stdout
+    assert "Agent profiles | matching |" in res_apply_install.stdout
+    skills_a = skill_install.installed_catalog_dir(env_a)
+    profiles_a = skill_install.installed_profiles_dir(env_a)
+    license_a = xdg_a / "git-loopy" / "LICENSE"
+    assert skill_install.catalog_digest(skills_a) == expected_snap.skills_sha256
+    assert skill_install.catalog_digest(profiles_a) == expected_snap.profiles_sha256
+    assert hashlib.sha256(license_a.read_bytes()).hexdigest() == expected_snap.license_sha256
+    assert _snapshot_tree(copilot_a) == copilot_a_before
+
+    skills_a_intact = _snapshot_tree(skills_a)
+    profiles_a_intact = _snapshot_tree(profiles_a)
+    license_a_intact = _snapshot_tree(license_a)
+    record_a_intact = _snapshot_tree(skill_install.install_record_path(env_a))
+    intact_tree_a = _snapshot_tree(xdg_a / "git-loopy")
+    res_match_ro = _cli(exe, env_a, "doctor")
+    assert res_match_ro.returncode == 0
+    assert _snapshot_tree(xdg_a / "git-loopy") == intact_tree_a
+
+    res_noop_apply = _cli(exe, env_a, "doctor", "--apply")
+    assert res_noop_apply.returncode == 0
+    assert _snapshot_tree(xdg_a / "git-loopy") == intact_tree_a
+
+    res_noop_update = _cli(exe, env_a, "update")
+    assert f"Skill catalog is current at {expected_snap.short_revision}" in res_noop_update.stdout
+    assert _snapshot_tree(skills_a) == skills_a_intact
+    assert _snapshot_tree(profiles_a) == profiles_a_intact
+    assert _snapshot_tree(license_a) == license_a_intact
+    assert _snapshot_tree(skill_install.install_record_path(env_a)) == record_a_intact
+
+    # Case B: Legacy migration (`stale`) + drift + notice drift + retired content + preserved personal policy.
+    env_b, xdg_b, copilot_b, _ = _make_op_env("legacy-and-drift")
+    _seed_v0_11_3_legacy_install(env_b, repo=repo, schema_version=2)
+    global_cfg_b = xdg_b / "git-loopy" / "config.toml"
+    global_cfg_b.write_text(
+        'route_policy = "static"\n'
+        'enabled_skills = ["code-review", "diagnosing-bugs", "tdd", "personal-note"]\n',
+        encoding="utf-8",
+    )
+    cfg_b_before = _snapshot_tree(global_cfg_b)
+    copilot_b_before = _snapshot_tree(copilot_b)
+    legacy_tree_b = _snapshot_tree(xdg_b / "git-loopy")
+
+    res_stale_ro = _cli(exe, env_b, "doctor")
+    assert res_stale_ro.returncode == 1
+    assert "Skill catalog | stale | legacy_migratable:" in res_stale_ro.stdout
+    assert f"{LEGACY_EXTERNAL_REPOSITORY}@{LEGACY_V0_11_3_PIN}" in res_stale_ro.stdout
+    assert expected_snap.revision in res_stale_ro.stdout
+    assert _snapshot_tree(xdg_b / "git-loopy") == legacy_tree_b
+
+    res_migrate_apply = _cli(exe, env_b, "doctor", "--apply")
+    # Global `enabled_skills` policy cannot query offline Copilot stub, so exit is 1 AFTER migrating catalog,
+    # and `global_cfg_b` MUST NOT be pruned!
+    assert res_migrate_apply.returncode == 1
+    assert f"Skill catalog | matching | installed snapshot {expected_snap.revision}" in res_migrate_apply.stdout
+    skills_b = skill_install.installed_catalog_dir(env_b)
+    profiles_b = skill_install.installed_profiles_dir(env_b)
+    license_b = xdg_b / "git-loopy" / "LICENSE"
+    assert not (skills_b / "set-task-models").exists()
+    assert not (skills_b / "sync-model-roster").exists()
+    assert skill_install.catalog_digest(skills_b) == expected_snap.skills_sha256
+    assert skill_install.catalog_digest(profiles_b) == expected_snap.profiles_sha256
+    assert _snapshot_tree(global_cfg_b) == cfg_b_before
+    assert _snapshot_tree(copilot_b) == copilot_b_before
+
+    # Corrupt Skills, profiles, helper mode, and plant retired content -> read-only `doctor` then `update` repair.
+    shutil.rmtree(skills_b / "tdd")
+    (skills_b / "retired-ghost").mkdir()
+    (skills_b / "retired-ghost" / "SKILL.md").write_text(
+        "---\nname: retired-ghost\ndescription: Retired.\n---\n", encoding="utf-8"
+    )
+    (profiles_b / "review.md").write_text("tampered profile\n", encoding="utf-8")
+    if os.name != "nt":
+        (skills_b / "code-review" / "scripts" / "review-clean-record.py").chmod(0o644)
+    drifted_tree_b = _snapshot_tree(xdg_b / "git-loopy")
+
+    res_drift_ro = _cli(exe, env_b, "doctor")
+    assert res_drift_ro.returncode == 1
+    assert "Skill catalog | drifted | drifted_managed:" in res_drift_ro.stdout
+    assert "Agent profiles | drifted |" in res_drift_ro.stdout
+    assert "drifted_managed: installed Agent profiles drifted" in res_drift_ro.stdout
+    assert _snapshot_tree(xdg_b / "git-loopy") == drifted_tree_b
+
+    res_update_repair = _cli(exe, env_b, "update")
+    assert (
+        f"Repaired the Skill catalog at {expected_snap.short_revision} from {SNAPSHOT_SOURCE_ID}"
+        in res_update_repair.stdout
+    )
+    assert not (skills_b / "retired-ghost").exists()
+    assert (skills_b / "tdd" / "SKILL.md").is_file()
+    assert skill_install.catalog_digest(skills_b) == expected_snap.skills_sha256
+    assert skill_install.catalog_digest(profiles_b) == expected_snap.profiles_sha256
+    assert _snapshot_tree(global_cfg_b) == cfg_b_before
+    assert _snapshot_tree(copilot_b) == copilot_b_before
+
+    # Notice-only drift (`LICENSE` deleted) -> read-only `doctor` detects notice drift -> `doctor --apply` restores it.
+    license_b.unlink()
+    notice_tree_b = _snapshot_tree(xdg_b / "git-loopy")
+    res_notice_ro = _cli(exe, env_b, "doctor")
+    assert res_notice_ro.returncode == 1
+    assert "Skill catalog | drifted | drifted_managed:" in res_notice_ro.stdout
+    assert "notice" in res_notice_ro.stdout
+    assert "Agent profiles | matching |" in res_notice_ro.stdout
+    assert _snapshot_tree(xdg_b / "git-loopy") == notice_tree_b
+
+    _cli(exe, env_b, "doctor", "--apply")
+    assert hashlib.sha256(license_b.read_bytes()).hexdigest() == expected_snap.license_sha256
+    assert _snapshot_tree(global_cfg_b) == cfg_b_before
+
+    # Case C: Interrupted replacement (`interrupted`) -> read-only `doctor` -> `doctor --apply` recovery.
+    env_c, xdg_c, _, _ = _make_op_env("interrupted")
+    _cli(exe, env_c, "doctor", "--apply")
+    rec_text = skill_install.install_record_path(env_c).read_text(encoding="utf-8")
+    (xdg_c / "git-loopy" / ".skill-catalog.json.incoming").write_text(rec_text, encoding="utf-8")
+    int_tree_c = _snapshot_tree(xdg_c / "git-loopy")
+
+    res_int_ro = _cli(exe, env_c, "doctor")
+    assert res_int_ro.returncode == 1
+    assert "Skill catalog | interrupted | interrupted_replacement:" in res_int_ro.stdout
+    assert "Agent profiles | interrupted |" in res_int_ro.stdout
+    assert _snapshot_tree(xdg_c / "git-loopy") == int_tree_c
+
+    res_int_fix = _cli(exe, env_c, "doctor", "--apply")
+    assert res_int_fix.returncode == 0
+    assert not (xdg_c / "git-loopy" / ".skill-catalog.json.incoming").exists()
+    assert skill_install.inspect_installed_catalog(expected_snap, env_c).condition == "matching"
+
+    def _managed_state(op_env: dict[str, str]) -> dict[str, object]:
+        scope = settings.global_dir(op_env)
+        return {
+            "skills": _snapshot_tree(skill_install.installed_catalog_dir(op_env)),
+            "profiles": _snapshot_tree(skill_install.installed_profiles_dir(op_env)),
+            "license": _snapshot_tree(scope / "LICENSE"),
+            "record": _snapshot_tree(skill_install.install_record_path(op_env)),
+            "pending": _snapshot_tree(scope / ".skill-catalog.json.incoming"),
+            "config": _snapshot_tree(scope / "config.toml"),
+        }
+
+    # Case D: Unsafe states (`symlinked_path` and `ambiguous_ownership`) refuse across `doctor`, `doctor --apply`, and `update`.
+    env_d, xdg_d, copilot_d, dev_d = _make_op_env("unsafe-link")
+    (xdg_d / "git-loopy").mkdir(parents=True)
+    cfg_d = xdg_d / "git-loopy" / "config.toml"
+    cfg_d.write_text(
+        'route_policy = "static"\nenabled_skills = ["tdd", "personal-note"]\n',
+        encoding="utf-8",
+    )
+    skill_install.installed_catalog_dir(env_d).symlink_to(dev_d, target_is_directory=True)
+    managed_d_before = _managed_state(env_d)
+    dev_d_before = _snapshot_tree(dev_d)
+    copilot_d_before = _snapshot_tree(copilot_d)
+
+    for cmd_args in (("doctor",), ("doctor", "--apply"), ("update",)):
+        res_unsafe = _cli(exe, env_d, *cmd_args)
+        assert res_unsafe.returncode == 1
+        combined = res_unsafe.stdout + res_unsafe.stderr
+        assert "symlinked_path" in combined
+        assert "Unlink or move" in combined
+        assert _managed_state(env_d) == managed_d_before
+        assert _snapshot_tree(dev_d) == dev_d_before
+        assert _snapshot_tree(copilot_d) == copilot_d_before
+
+    env_ambig, xdg_ambig, copilot_ambig, _ = _make_op_env("unsafe-ambig")
+    unowned_dir = skill_install.installed_catalog_dir(env_ambig) / "unowned-work"
+    unowned_dir.mkdir(parents=True)
+    (unowned_dir / "SKILL.md").write_text("developer work\n", encoding="utf-8")
+    (xdg_ambig / "git-loopy" / "config.toml").write_text(
+        'route_policy = "static"\nenabled_skills = ["tdd", "personal-note"]\n',
+        encoding="utf-8",
+    )
+    managed_ambig_before = _managed_state(env_ambig)
+    copilot_ambig_before = _snapshot_tree(copilot_ambig)
+
+    for cmd_args in (("doctor",), ("doctor", "--apply"), ("update",)):
+        res_ambig = _cli(exe, env_ambig, *cmd_args)
+        assert res_ambig.returncode == 1
+        combined = res_ambig.stdout + res_ambig.stderr
+        assert "ambiguous_ownership" in combined
+        assert "Inspect" in combined
+        assert _managed_state(env_ambig) == managed_ambig_before
+        assert _snapshot_tree(copilot_ambig) == copilot_ambig_before
+
+    # Case E (final step): Corrupt and remove `_catalog_snapshot` inside the disposable installed Runner.
+    # Refuses `doctor`, `doctor --apply`, and `update` without network retry, policy prune, or overwrite!
+    snap_manifests = list(tool_dir.rglob("_catalog_snapshot/snapshot.json"))
+    assert len(snap_manifests) == 1
+    installed_snap_root = snap_manifests[0].parent
+
+    (installed_snap_root / "skills" / "tdd" / "SKILL.md").write_text(
+        "corrupted packaged snapshot\n", encoding="utf-8"
+    )
+    managed_b_valid_before = _managed_state(env_b)
+    for cmd_args in (("doctor",), ("doctor", "--apply"), ("update",)):
+        res_corrupt = _cli(exe, env_b, *cmd_args)
+        assert res_corrupt.returncode == 1
+        combined = res_corrupt.stdout + res_corrupt.stderr
+        assert "packaged Catalog snapshot is invalid or corrupt" in combined
+        assert "build and install git-loopy from a verified Release build" in combined
+        if cmd_args[0] == "doctor":
+            assert f"observed local catalog: {expected_snap.revision}" in combined
+        assert _managed_state(env_b) == managed_b_valid_before
+        assert _snapshot_tree(global_cfg_b) == cfg_b_before
+        assert _snapshot_tree(copilot_b) == copilot_b_before
+
+    # Delete `_catalog_snapshot` completely as well -> still fails closed with guidance, zero fallback.
+    shutil.rmtree(installed_snap_root)
+    for cmd_args in (("doctor",), ("doctor", "--apply"), ("update",)):
+        res_missing_snap = _cli(exe, env_b, *cmd_args)
+        assert res_missing_snap.returncode == 1
+        combined = res_missing_snap.stdout + res_missing_snap.stderr
+        assert "packaged Catalog snapshot is invalid or corrupt" in combined
+        assert _managed_state(env_b) == managed_b_valid_before
+        assert _snapshot_tree(global_cfg_b) == cfg_b_before
+

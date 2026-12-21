@@ -139,6 +139,13 @@ class InstalledCatalog:
     license_sha256: str | None = None
 
     @property
+    def identity(self) -> str:
+        """Observed catalog identity (`<ver>+sha256:<hex>` or `<repo>@<sha>`)."""
+        if self.repository == SNAPSHOT_SOURCE_ID:
+            return self.revision
+        return f"{self.repository}@{self.revision}"
+
+    @property
     def short_revision(self) -> str:
         """The installed identity abbreviated for human-facing summaries only."""
         parsed = parse_snapshot_identity(self.revision)
@@ -165,6 +172,34 @@ class CatalogInstallStatus:
     unsafe_paths: tuple[Path, ...] = ()
     detail: str | None = None
     recovery_step: str | None = None
+    recorded: InstalledCatalog | None = None
+    pending: InstalledCatalog | None = None
+    license_state: Literal["absent", "drifted", "matching", "not pinned"] = "not pinned"
+    skills_detail: str | None = None
+    profiles_detail: str | None = None
+
+    @property
+    def expected_identity(self) -> str:
+        """Expected snapshot or pin identity."""
+        return self.pin.revision
+
+    @property
+    def observed_identity(self) -> str:
+        """Observed local identity without following symbolic links."""
+        if self.is_interrupted:
+            parts = [
+                f"committed {self.recorded.identity}"
+                if self.recorded is not None
+                else "no committed record"
+            ]
+            if self.pending is not None:
+                parts.append(f"pending {self.pending.identity}")
+            return ", ".join(parts)
+        if self.recorded is not None:
+            return self.recorded.identity
+        if self.is_unsafe:
+            return "unproven"
+        return "none"
 
     @property
     def is_unsafe(self) -> bool:
@@ -267,10 +302,18 @@ def read_expected_catalog_target(
         ) from exc
 
 
-def installed_required_skills(env: Mapping[str, str] | None = None) -> tuple[str, ...]:
+def installed_required_skills(
+    env: Mapping[str, str] | None = None,
+    *,
+    expected_target: CatalogTarget | None = None,
+) -> tuple[str, ...]:
     """Read the in-Run union only from profiles matching the active snapshot or pin."""
     environment = os.environ if env is None else env
-    expected = read_expected_catalog_target()
+    expected = (
+        read_expected_catalog_target()
+        if expected_target is None
+        else expected_target
+    )
     status = inspect_installed_catalog(expected, environment)
     needs_strict_both_roots = isinstance(expected, CatalogSnapshot) or status.is_unsafe or status.is_interrupted
     if status.profiles_state != "matching" or (
@@ -278,12 +321,24 @@ def installed_required_skills(env: Mapping[str, str] | None = None) -> tuple[str
     ):
         if status.is_unsafe and status.detail:
             raise SkillInstallError(
-                f"refused to read installed catalog or Agent profiles: {status.detail} "
-                f"{status.recovery_step or ''}".strip()
+                f"refused to read installed catalog or Agent profiles ({status.condition}): "
+                f"{status.detail} {status.recovery_step or ''}".strip()
+            )
+        if status.is_interrupted:
+            raise SkillInstallError(
+                f"installed catalog and Agent profiles at {status.profile_root} are not matching "
+                f"expected {status.pin.revision} ({status.condition}); "
+                f"{status.recovery_step or 'repair with `git-loopy doctor --apply` before starting a Run.'}"
+            )
+        if status.profiles_state != "matching":
+            raise SkillInstallError(
+                f"Agent profiles at {status.profile_root} are not matching the pinned "
+                f"revision {status.pin.revision} ({status.profiles_state}); "
+                f"{status.recovery_step or 'repair with `git-loopy doctor --apply` before starting a Run.'}"
             )
         raise SkillInstallError(
-            f"Agent profiles at {status.profile_root} are not matching the pinned "
-            f"revision {status.pin.revision} ({status.profiles_state}); "
+            f"installed Skill catalog at {installed_catalog_dir(environment)} is not matching "
+            f"expected {status.pin.revision} ({status.condition}: {status.detail}); "
             f"{status.recovery_step or 'repair with `git-loopy doctor --apply` before starting a Run.'}"
         )
     try:
@@ -783,7 +838,7 @@ def _installed_snapshot_license_and_modes_match(
 
 
 @dataclass(frozen=True)
-class _OwnershipAssessment:
+class CatalogOwnershipAssessment:
     """Single source of truth for managed path safety, ownership, and interruption evidence."""
 
     condition: CatalogCondition | None
@@ -793,6 +848,24 @@ class _OwnershipAssessment:
     unsafe_paths: tuple[Path, ...] = ()
     detail: str | None = None
     recovery_step: str | None = None
+
+
+_OwnershipAssessment = CatalogOwnershipAssessment
+
+
+def inspect_managed_ownership(
+    env: Mapping[str, str],
+    *,
+    strict_snapshot_migration: bool = True,
+    license_filename: str = LICENSE_FILENAME,
+) -> CatalogOwnershipAssessment:
+    """Inspect managed path safety, ownership, and interruption state without reading the snapshot."""
+    return _evaluate_managed_ownership(
+        env,
+        strict_snapshot_migration=strict_snapshot_migration,
+        license_filename=license_filename,
+        allowed_profiles_directories=frozenset({PROFILES_DIRNAME}),
+    )
 
 
 def _evaluate_managed_ownership(
@@ -1137,6 +1210,26 @@ def inspect_installed_catalog(
         CONDITION_AMBIGUOUS_OWNERSHIP,
         CONDITION_INTERRUPTED_REPLACEMENT,
     }:
+        if assessment.condition == CONDITION_INTERRUPTED_REPLACEMENT:
+            obs_parts = [
+                f"committed {assessment.committed_record.identity}"
+                if assessment.committed_record is not None
+                else "no committed record"
+            ]
+            if assessment.pending_record is not None:
+                obs_parts.append(f"pending {assessment.pending_record.identity}")
+            obs_summary = ", ".join(obs_parts)
+        else:
+            obs_summary = (
+                assessment.committed_record.identity
+                if assessment.committed_record is not None
+                else "unproven"
+            )
+        enriched_detail = (
+            f"{assessment.detail} (observed {obs_summary}; expected {pin.revision})"
+            if assessment.detail
+            else f"observed {obs_summary}; expected {pin.revision}"
+        )
         return CatalogInstallStatus(
             state="drifted",
             installed=assessment.installed,
@@ -1146,11 +1239,24 @@ def inspect_installed_catalog(
             profile_root=profile_root,
             condition=assessment.condition,
             unsafe_paths=assessment.unsafe_paths,
-            detail=assessment.detail,
+            detail=enriched_detail,
             recovery_step=assessment.recovery_step,
+            recorded=assessment.committed_record,
+            pending=assessment.pending_record,
+            license_state="drifted" if is_snapshot_target else "not pinned",
+            skills_detail=f"{assessment.condition}: {enriched_detail}",
+            profiles_detail=f"{assessment.condition}: observed {obs_summary}, expected {pin.revision}",
         )
 
     if assessment.condition == CONDITION_ABSENT:
+        if is_snapshot_target:
+            absent_detail = f"no catalog is installed (observed none, expected {pin.revision})"
+            absent_profiles_detail = f"observed none, expected {pin.revision}"
+            absent_recovery = "refresh with `git-loopy doctor --apply` or `git-loopy update`."
+        else:
+            absent_detail = f"no catalog is installed for pinned revision {pin.revision}"
+            absent_profiles_detail = f"pinned revision {pin.revision}"
+            absent_recovery = "refresh with `git-loopy doctor --apply`."
         return CatalogInstallStatus(
             state="absent",
             installed=None,
@@ -1159,8 +1265,13 @@ def inspect_installed_catalog(
             profiles_state="not pinned" if pin.profiles_directory is None else "absent",
             profile_root=profile_root,
             condition=CONDITION_ABSENT,
-            detail=f"no managed Skill catalog is installed for {pin.revision}.",
-            recovery_step=f"Run `{SETUP_COMMAND}` or `git-loopy doctor --apply`.",
+            detail=absent_detail,
+            recovery_step=absent_recovery,
+            recorded=None,
+            pending=None,
+            license_state="absent" if is_snapshot_target else "not pinned",
+            skills_detail=absent_detail,
+            profiles_detail=absent_profiles_detail,
         )
 
     committed_record = assessment.committed_record
@@ -1168,14 +1279,13 @@ def inspect_installed_catalog(
     installed = assessment.installed
 
     same_revision = (
-        installed is not None
-        and installed.revision == pin.revision
-        and installed.repository == pin.repository
+        committed_record.revision == pin.revision
+        and committed_record.repository == pin.repository
         and (
             not is_snapshot_target
             or (
-                installed.sha256 == pin.skills_sha256
-                and installed.profiles_sha256 == pin.profiles_sha256
+                committed_record.sha256 == pin.skills_sha256
+                and committed_record.profiles_sha256 == pin.profiles_sha256
             )
         )
     )
@@ -1183,21 +1293,21 @@ def inspect_installed_catalog(
         license_ok, skills_modes_ok, profiles_modes_ok = (
             _installed_snapshot_license_and_modes_match(pin, env)
         )
+        license_record_ok = committed_record.license_sha256 == pin.license_sha256
     else:
         license_ok, skills_modes_ok, profiles_modes_ok = True, True, True
+        license_record_ok = True
 
-    skills_intact = (
+    skills_digest_ok = (
         installed is not None
-        and _root_matches(installed.root, installed.sha256)
-        and skills_modes_ok
+        and _root_matches(installed.root, committed_record.sha256)
     )
-    profiles_intact = (
+    skills_intact = skills_digest_ok and skills_modes_ok
+    profiles_digest_ok = (
         committed_record.profiles_sha256 is None
-        or (
-            _root_matches(profile_root, committed_record.profiles_sha256)
-            and profiles_modes_ok
-        )
+        or _root_matches(profile_root, committed_record.profiles_sha256)
     )
+    profiles_intact = profiles_digest_ok and profiles_modes_ok
 
     skills_state: Literal["absent", "drifted", "matching"] = (
         "matching" if same_revision and skills_intact else "drifted"
@@ -1208,13 +1318,19 @@ def inspect_installed_catalog(
         profiles_state = (
             "matching"
             if same_revision
-            and installed is not None
-            and installed.profiles_directory == pin.profiles_directory
-            and installed.profiles_sha256 is not None
-            and _root_matches(profile_root, installed.profiles_sha256)
+            and committed_record.profiles_directory == pin.profiles_directory
+            and committed_record.profiles_sha256 is not None
+            and _root_matches(profile_root, committed_record.profiles_sha256)
             and profiles_modes_ok
             else "drifted"
         )
+    license_state: Literal["absent", "drifted", "matching", "not pinned"] = (
+        "not pinned"
+        if not is_snapshot_target
+        else "matching"
+        if same_revision and license_ok and license_record_ok
+        else "drifted"
+    )
 
     if (
         installed is not None
@@ -1222,7 +1338,14 @@ def inspect_installed_catalog(
         and skills_intact
         and profiles_intact
         and license_ok
+        and license_record_ok
     ):
+        if is_snapshot_target:
+            match_skills_detail = f"installed snapshot {installed.revision} matches expected {pin.revision}."
+            match_profiles_detail = f"installed snapshot {installed.revision} matches expected {pin.revision}"
+        else:
+            match_skills_detail = f"installed revision {pin.revision} matches the pinned revision."
+            match_profiles_detail = f"pinned revision {pin.revision}"
         return CatalogInstallStatus(
             state="matching",
             installed=installed,
@@ -1231,27 +1354,86 @@ def inspect_installed_catalog(
             profiles_state=profiles_state,
             profile_root=profile_root,
             condition=CONDITION_MATCHING,
-            detail=f"installed catalog {installed.short_revision} matches expected {pin.revision}.",
+            detail=match_skills_detail,
+            recorded=committed_record,
+            license_state=license_state,
+            skills_detail=match_skills_detail,
+            profiles_detail=match_profiles_detail,
         )
 
     if committed_record.repository != pin.repository and is_snapshot_target:
         condition: CatalogCondition = CONDITION_LEGACY_MIGRATABLE
-        detail = (
-            f"legacy managed installation from {committed_record.repository} "
-            f"({committed_record.short_revision}) will migrate to packaged snapshot "
-            f"{pin.short_revision}."
-        )
+        obs_id = committed_record.identity
+        obs_prof = f"none ({obs_id})" if committed_record.profiles_sha256 is None else obs_id
+        detail = f"legacy managed installation {obs_id} does not match expected snapshot {pin.revision}"
+        skills_detail = f"{condition}: {detail}"
+        profiles_detail = f"{condition}: observed {obs_prof}, expected {pin.revision}"
+        recovery_step = "refresh with `git-loopy doctor --apply` or `git-loopy update`."
     elif committed_record.revision != pin.revision or committed_record.repository != pin.repository:
         condition = CONDITION_STALE_SNAPSHOT
-        detail = (
-            f"installed revision {committed_record.revision} does not match expected "
-            f"{pin.revision}."
-        )
+        if is_snapshot_target:
+            obs_id = committed_record.identity
+            detail = f"installed snapshot {obs_id} does not match expected {pin.revision}"
+            skills_detail = f"{condition}: {detail}"
+            profiles_detail = f"{condition}: observed {obs_id}, expected {pin.revision}"
+            recovery_step = "refresh with `git-loopy doctor --apply` or `git-loopy update`."
+        else:
+            detail = f"installed revision {committed_record.revision} does not match pinned {pin.revision}"
+            skills_detail = f"{condition}: {detail}"
+            profiles_detail = f"pinned revision {pin.revision}"
+            recovery_step = "refresh with `git-loopy doctor --apply`."
     else:
         condition = CONDITION_DRIFTED_MANAGED
-        detail = (
-            f"installed contents, notice, or file modes no longer match the record for {pin.revision}."
-        )
+        if is_snapshot_target:
+            all_parts: list[str] = []
+            skill_parts: list[str] = []
+            if not skills_intact:
+                label = "Skill file modes" if skills_digest_ok and not skills_modes_ok else "Skills"
+                all_parts.append(label)
+                skill_parts.append(label)
+            if profiles_state != "matching":
+                prof_label = (
+                    "Agent profile modes"
+                    if profiles_digest_ok and not profiles_modes_ok
+                    else "Agent profiles"
+                )
+                all_parts.append(prof_label)
+            else:
+                prof_label = "Agent profiles"
+            if license_state != "matching":
+                notice_label = f"notice ({global_dir(env) / pin.license_filename})"
+                all_parts.append(notice_label)
+                skill_parts.append(notice_label)
+            joined_all = ", ".join(all_parts) or "managed contents"
+            detail = (
+                f"installed {joined_all} drifted from recorded snapshot "
+                f"{committed_record.revision} (expected {pin.revision})"
+            )
+            if skills_state == "matching" and license_state == "matching":
+                skills_detail = f"installed snapshot {committed_record.revision} matches expected {pin.revision}."
+            else:
+                joined_skill = ", ".join(skill_parts) or "Skills"
+                skills_detail = (
+                    f"{condition}: installed {joined_skill} drifted from recorded snapshot "
+                    f"{committed_record.revision} (expected {pin.revision})"
+                )
+            if profiles_state == "matching":
+                profiles_detail = f"installed snapshot {committed_record.revision} matches expected {pin.revision}"
+            else:
+                profiles_detail = (
+                    f"{condition}: installed {prof_label} drifted from recorded snapshot "
+                    f"{committed_record.revision} (expected {pin.revision})"
+                )
+            recovery_step = "refresh with `git-loopy doctor --apply` or `git-loopy update`."
+        else:
+            detail = f"installed contents no longer match the record for pinned revision {pin.revision}"
+            skills_detail = (
+                f"installed revision {pin.revision} matches the pinned revision."
+                if skills_state == "matching"
+                else detail
+            )
+            profiles_detail = f"pinned revision {pin.revision}"
+            recovery_step = "refresh with `git-loopy doctor --apply`."
 
     return CatalogInstallStatus(
         state="drifted",
@@ -1262,7 +1444,11 @@ def inspect_installed_catalog(
         profile_root=profile_root,
         condition=condition,
         detail=detail,
-        recovery_step="Run `git-loopy doctor --apply` or `git-loopy update` to refresh from the local snapshot.",
+        recovery_step=recovery_step,
+        recorded=committed_record,
+        license_state=license_state,
+        skills_detail=skills_detail,
+        profiles_detail=profiles_detail,
     )
 
 
@@ -1332,10 +1518,7 @@ def _matches_pin(record: InstalledCatalog, pin: CatalogTarget) -> bool:
             and record.revision == pin.revision
             and record.sha256 == pin.skills_sha256
             and record.profiles_sha256 == pin.profiles_sha256
-            and (
-                record.license_sha256 is None
-                or record.license_sha256 == pin.license_sha256
-            )
+            and record.license_sha256 == pin.license_sha256
             and record.profiles_directory == pin.profiles_directory
             and record.profile_root is not None
         )

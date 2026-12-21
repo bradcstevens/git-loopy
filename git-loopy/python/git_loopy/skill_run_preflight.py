@@ -144,9 +144,12 @@ async def resolve_run_skill_policy_preflight(
     workspace: Path,
     discoverer: CatalogDiscoverer = discover_skill_catalog,
     env: Mapping[str, str] | None = None,
+    expected_target: object = None,
 ) -> RunSkillPolicyPreflight:
     """Resolve all Skill-policy blockers without materializing a Run exposure."""
-    required = resolve_required_skills(prompt_text, env=env)
+    required = resolve_required_skills(
+        prompt_text, env=env, expected_target=expected_target
+    )
     workspace.mkdir(parents=True, exist_ok=True)
     inputs = config.skill_policy
     configured = (
