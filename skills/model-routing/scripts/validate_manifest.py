@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import re
+import runpy
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -16,6 +17,8 @@ BUILTINS = {
     "code-review", "research", "security-review",
 }
 TASK_TYPES = {"planning", "review", "implementation", "test", "docs", "chore", "bugfix"}
+DEFAULT_SCOPES = ("global", "recipe", "project")
+ranked_defaults = runpy.run_path(str(Path(__file__).with_name("run_default.py")))["ranked_defaults"]
 SOURCE_IDS = {"aa", "huggingface", "arena", "benchlm", "llm-stats"}
 CONTEXTS = {"default", "long_context"}
 SHARED_ROLES = (
@@ -165,7 +168,7 @@ def validate(manifest, now, run_dir=None):
         context = text(profile.get("context"), f"{profile_id}.context")
         require(context in (CONTEXTS if "routing_version" in root else models[model]["context_tiers"]),
                 f"{profile_id} selects unsupported context")
-        retained = (root.get("routing_version") == 1 and root.get("target_scope") == "runtime-only"
+        retained = (root.get("routing_version") in (1, 2) and root.get("target_scope") == "runtime-only"
                     and profile.get("retained") is True)
         citations = strings(profile.get("evidence"), f"{profile_id}.evidence", empty=retained)
         for citation in citations:
@@ -188,7 +191,12 @@ def validate(manifest, now, run_dir=None):
             text(profile_id, f"{namespace}.{role}")
             require(profile_id in profiles, f"{namespace}.{role} references an unknown profile")
             roles[f"{namespace}:{role}"] = profile_id
-    require(set(roles.values()) == set(profiles), "profiles contains unused decisions")
+    bound = set(roles.values())
+    if root.get("routing_version") == 2:
+        require("run_default" in profiles and "run_default" not in bound,
+                "the git-loopy run-wide default needs its own profile, not a task or subagent binding")
+        bound.add("run_default")
+    require(bound == set(profiles), "profiles contains unused decisions")
     require(cited_lineages, "no attributable evaluation cited; keep existing settings until public results are available")
 
     groups = root.get("equivalence_groups")
@@ -367,6 +375,43 @@ def triple(value):
     return value["model"], value["effort"], value["context"]
 
 
+def measured_defaults(sdk, evidence):
+    measurements = (
+        (row["model"], {**row["measurement"], "source": row["source"], "ref": ref})
+        for ref, row in evidence.items()
+        if row["kind"] == "evaluation" and row.get("lineage")
+    )
+    return ranked_defaults(sdk["models"], measurements)
+
+
+def run_default_candidates(root):
+    tiers = {root["profiles"][binding]["context"] for binding in root["git_loopy"].values()}
+    require(len(tiers) == 1, "the run-wide default and all task types need one shared context tier")
+    tier = tiers.pop()
+    candidates = measured_defaults(root["observations"]["sdk"], root["evidence"]).get(tier)
+    require(candidates, f"no measured SDK pair fits the run-wide default at {tier}; refresh exact-effort evidence")
+    return candidates
+
+
+def validate_run_default(root, now):
+    current = object_value(root["current"].get("run_default"), "current.run_default")
+    fresh(current.get("observed_at"), "current.run_default.observed_at", now)
+    text(current.get("source"), "current.run_default.source")
+    for scope in DEFAULT_SCOPES:
+        row = object_value(current.get(scope), f"current.run_default.{scope}")
+        require(set(row) == {"model", "effort", "context"} and row["context"] in CONTEXTS,
+                f"current.run_default.{scope} must record the effective triple")
+        text(row["model"], f"current.run_default.{scope}.model")
+        if row["effort"] is not None:
+            text(row["effort"], f"current.run_default.{scope}.effort")
+    candidates = run_default_candidates(root)
+    profile = root["profiles"]["run_default"]
+    require(triple(profile) == triple(candidates[0]) and candidates[0]["ref"] in profile["evidence"],
+            "run-wide default must cite and use the highest measured SDK pair for the shared tier")
+    require(set(profile["evidence"]) <= {c["ref"] for c in candidates},
+            "run-wide default comparisons require measured, eligible SDK pairs at the shared tier")
+
+
 def validate_static_recipe(root, now):
     label = "Static recipe"
     runtime = object_value(root.get("runtime"), "runtime")
@@ -416,7 +461,7 @@ def validate_static_recipe(root, now):
 
 def validate_routing(root, roles, groups, now):
     """Additional research contract; legacy manifests keep their original interface."""
-    require(root.get("routing_version") == 1, "routing_version must be 1")
+    require(root.get("routing_version") in (1, 2), "routing_version must be 1 or 2")
     require(root.get("status", "research-complete") == "research-complete" and not root.get("blockers"),
             "blocked research is not an eligible decision; resolve its findings and create a new run")
     require(root.get("target_scope") in {"full", "runtime-only"},
@@ -438,8 +483,13 @@ def validate_routing(root, roles, groups, now):
         for field in ("effort", "value", "sample_count", "confidence_interval", "estimated"):
             require(field in measurement, f"{evidence_id}.measurement.{field} must be recorded or explicit null")
     current = object_value(root.get("current"), "current")
-    require(set(current) == set(roles), "current must record every effective role, including discovered built-ins")
-    for role, entry in current.items():
+    expected = set(roles)
+    if root["routing_version"] == 2:
+        validate_run_default(root, now)
+        expected.add("run_default")
+    require(set(current) == expected, "current must record every effective role, including discovered built-ins")
+    for role in roles:
+        entry = current[role]
         object_value(entry, f"current.{role}")
         for field in ("model", "context", "source"):
             text(entry.get(field), f"current.{role}.{field}")

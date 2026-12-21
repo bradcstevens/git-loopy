@@ -28,10 +28,11 @@ class RecordedClient:
         pass
 
 
-async def requests(run):
+async def requests(run, *, include_default=False):
     results = {}
-    for role in config.TASK_TYPE_KEYS:
-        resolved = config.resolve_iteration_model(run, [f"task-type:{role}"])
+    roles = (*config.TASK_TYPE_KEYS, None) if include_default else config.TASK_TYPE_KEYS
+    for role in roles:
+        resolved = config.resolve_iteration_model(run, [] if role is None else [f"task-type:{role}"])
         client = RecordedClient()
         async with IterationSession(
             client, config=run, event_log=None, sinks=SinkFanout(()),
@@ -49,20 +50,22 @@ warnings: list[str] = []
 resolved = configcmd.resolve_effective_config(
     Path(project) if project else None, os.environ, warn=warnings.append)
 global_ = configcmd.resolve_effective_config(None, os.environ, warn=warnings.append)
-recipe_requests = {}
+runs = {"global": global_.run, "project": resolved.run}
 if not installed:
     recipe = settings.load_config_table(Path(source) / "git-loopy/config.toml")
-    recipe_run = cli.resolve_config(cli.build_parser().parse_args([]), {}, project={},
-                                    global_=recipe, warn=warnings.append).run
-    recipe_requests = asyncio.run(requests(recipe_run))
+    runs["recipe"] = cli.resolve_config(cli.build_parser().parse_args([]), {}, project={},
+                                        global_=recipe, warn=warnings.append).run
+readbacks = {scope: asyncio.run(requests(run, include_default=True)) for scope, run in runs.items()}
+defaults = {scope: rows.pop(None) for scope, rows in readbacks.items()}
 canonical = config.RunConfig(
     routing=dict(config.RECOMMENDED_ROUTING),
     context_tier=getattr(config, "RECOMMENDED_CONTEXT_TIER", config.DEFAULT_CONTEXT_TIER),
     route_policy=config.RoutePolicy.STATIC)
 print(json.dumps({
-    "sessions": asyncio.run(requests(resolved.run)),
-    "global": asyncio.run(requests(global_.run)),
-    "recipe": recipe_requests,
+    "sessions": readbacks["project"],
+    "global": readbacks["global"],
+    "recipe": readbacks.get("recipe", {}),
+    "defaults": defaults,
     "canonical": asyncio.run(requests(canonical)),
     "fallback": {"model": global_.run.model, "effort": global_.run.reasoning_effort,
                  "context": global_.run.context_tier},

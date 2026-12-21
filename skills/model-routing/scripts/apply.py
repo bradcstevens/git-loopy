@@ -24,7 +24,7 @@ sys.dont_write_bytecode = True
 from list_models import InventoryGate, observe, validate_reuse
 from research import SOURCE_FILES, outside_git, read
 from runtime_edits import patch_json, patch_source, patch_toml
-from validate_manifest import InvalidManifest, fresh, private_json, require, validate
+from validate_manifest import DEFAULT_SCOPES, InvalidManifest, fresh, private_json, require, validate
 import sync_skill_headers as projection
 
 CONFIG = "git-loopy/python/git_loopy/config.py"
@@ -169,6 +169,7 @@ def build(decision, source, copilot, config_home):
     contexts = {decision["profiles"][binding]["context"] for binding in decision["git_loopy"].values()}
     require(len(contexts) == 1, "per-task context is unrepresentable by run-wide context_tier; research a common tier")
     context = contexts.pop()
+    run_default = decision["profiles"]["run_default"] if decision["routing_version"] == 2 else None
     paths = (copilot / "settings.json", config_home / "git-loopy/config.toml",
              source / RECIPE, source / CONFIG)
     rows = [snapshot(path) for path in paths]
@@ -181,8 +182,8 @@ def build(decision, source, copilot, config_home):
             raw = patch_json(raw, ("subagents", "agents", role, key), value,
                              remove=key == "effortLevel" and value is None)
     updates = [raw,
-               patch_toml(content(rows[1]) or b"", routes, context),
-               patch_toml(content(rows[2]), routes, context),
+               patch_toml(content(rows[1]) or b"", routes, context, run_default),
+               patch_toml(content(rows[2]), routes, context, run_default),
                patch_source(content(rows[3]), routes, context)]
     for row, raw in zip(rows, updates):
         row["after"] = base64.b64encode(raw).decode()
@@ -314,14 +315,25 @@ def read_runtime(cli, roles, source, copilot, config_home, python, project, home
 
 
 def expected(decision):
-    return {namespace: {role: {key: decision["profiles"][binding][key]
-                               for key in ("model", "effort", "context")}
-                        for role, binding in decision[namespace].items()}
-            for namespace in ("copilot", "git_loopy")}
+    def choice(binding):
+        return {key: decision["profiles"][binding][key] for key in ("model", "effort", "context")}
+
+    picks = {namespace: {role: choice(binding) for role, binding in decision[namespace].items()}
+             for namespace in ("copilot", "git_loopy")}
+    if decision["routing_version"] == 2:
+        picks["run_default"] = choice("run_default")
+    return picks
 
 
 def verify(decision, actual, *, baseline=False):
     picks = expected(decision)
+    if "run_default" in picks:
+        for scope in DEFAULT_SCOPES:
+            wanted = decision["current"]["run_default"][scope] if baseline else picks["run_default"]
+            require(actual["defaults"][scope] == wanted and
+                    (scope == "recipe" or actual["installed"]["defaults"][scope] == wanted),
+                    f"{scope} run-wide default differs from the saved {'baseline' if baseline else 'choice'}; "
+                    "inspect Config and environment overrides before writing")
     for namespace, field in (("copilot", "copilot"), ("git_loopy", "sessions")):
         for role, choice in picks[namespace].items():
             wanted = (decision["current"][f"{namespace}:{role}"] if baseline else choice)
@@ -412,8 +424,8 @@ def main():
                               if (run / name).exists())
         if args.actors:
             frozen_readers.append(snapshot(args.actors))
-        require(decision.get("routing_version") == 1,
-                "application requires routing_version 1 with current source-recipe evidence; research a new run")
+        require(decision.get("routing_version") in (1, 2),
+                "application requires routing_version 1 or 2 with current source-recipe evidence; research a new run")
         validate(decision, datetime.now(timezone.utc), run)
         require(decision.get("target_scope") == args.scope,
                 "full-scope and runtime-only decisions are distinct; research the authorized scope")
@@ -553,7 +565,7 @@ def main():
                   "second_comparison": "unchanged",
                   "limitations": [
                       "Edited source and installed global Config/session requests verified; installed defaults were not rebuilt.",
-                      "Independent unlabeled-run model/effort, escalation, measured routing and project overrides preserved.",
+                      "Built-in defaults, escalation, measured routing and separate project overrides preserved.",
                       "Fixed rubber-duck no longer adapts to a different parent; research again after a parent-family change.",
                   ]}
         save(run, "application.json", result)

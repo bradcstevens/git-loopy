@@ -656,6 +656,8 @@ def current_settings(settings_path: Path, git_loopy: Path | None) -> tuple[str |
             config = tomllib.loads(path.read_text())
             tier = config.get("context_tier", "")
             sources["git-loopy"] = str(path)
+            if config.get("model"):
+                now["run_default"] = f"{config['model']} {config.get('reasoning_effort', '')} {tier}".strip()
             for task_type, route in (config.get("routing") or {}).items():
                 if isinstance(route, dict) and "model" in route:
                     now[f"git-loopy:{task_type}"] = f"{route['model']} {route.get('effort', '')} {tier}".strip()
@@ -766,6 +768,17 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
         header.format("Agent"),
         *copilot_rows,
         "",
+        "## git-loopy run-wide default",
+        "",
+        "For work without a Static task route, compare measured Artificial Analysis Intelligence Index "
+        "results at exact SDK-supported efforts, including `max`. Highest wins for the shared tier. "
+        f"**Now**: `{now.get('run_default', 'not set')}` in `{meta.get('now_sources', {}).get('git-loopy', 'no Config')}`.",
+        "",
+        *(f"- `{tier}`: `{pick['model']}` at `{pick['effort']}` (II {pick['ii']:.2f})."
+          for tier, pick in sorted(meta.get("run_defaults", {}).items())),
+        *(f"- `{tier}`: no measured SDK pair."
+          for tier in ("default", "long_context") if tier not in meta.get("run_defaults", {})),
+        "",
         "## git-loopy task types",
         "",
         "Apply with `[routing.<type>]` `model` and `effort` in git-loopy's `config.toml`. "
@@ -805,7 +818,7 @@ def render(profiles: dict, picks: dict, meta: dict, now: dict, skills: dict | No
         "## Method",
         "",
         "- **Candidates**: each current leaderboard variant whose name maps to a model id and effort the role's "
-        "harness lists; git-loopy roles skip `max`, which git-loopy keeps as its retry rung.",
+        "harness lists; the seven recommended git-loopy task routes reserve `max`.",
         "- **Task-fit success** = band fit × mean of the role's benchmarks, normalised across the eligible pool. "
         f"Band fit is 1 inside the band, falls to 0 at {BAND_FLOOR_SLOPE:g} points below the floor, and to 0.5 at "
         f"{BAND_CEILING_SLOPE:g} points above the ceiling. Below-floor candidates cannot qualify. "
@@ -861,6 +874,8 @@ def coverage(listings: list[dict], pools: list[list[dict]], rows: list[dict]) ->
 
 
 def main() -> int:
+    from run_default import ranked_defaults
+
     global PROJECTION_PATH
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", required=True, type=Path)
@@ -938,6 +953,9 @@ def main() -> int:
               "from runtime access and escalation rules", file=sys.stderr)
         return 2
     models, rows = correlate(leaderboard, listings, verification)
+    defaults = ranked_defaults(listings["git-loopy"]["models"],
+                               ((name, result) for name, entry in models.items() for result in entry["results"]))
+    run_defaults = {tier: ranked[0] for tier, ranked in defaults.items()}
     pools = {harness: build_candidates(rows, listing) for harness, listing in listings.items()}
     ranked_ids = {candidate["id"] for pool in pools.values() for candidate in pool}
     for name, entry in models.items():
@@ -985,6 +1003,7 @@ def main() -> int:
         "gaps": coverage(list(listings.values()), list(pools.values()), rows),
         "now_sources": {key: value.replace(str(Path.home()), "~") for key, value in now_sources.items()},
         "main_model": main_model,
+        "run_defaults": run_defaults,
         "skills_root": str(args.skills_root).replace(str(Path.home()), "~"),
         "report_only": args.report_only,
         "working_set_captured_at": working_sets.get("captured_at"),
@@ -1013,6 +1032,7 @@ def main() -> int:
             "leaderboard.json", "role-constraints.json", "models-copilot.json", "models-git-loopy.json",
             "working-sets.json")}
         comparison = {"schema_version": 1, "inputs": inputs, "sources": sources, "models": models, "roles": roles,
+                      "run_defaults": run_defaults,
                       "browser": verification, "main_model": main_model, "compaction_ratio": meta["ratio"]}
         args.comparison_out.parent.mkdir(parents=True, exist_ok=True)
         args.comparison_out.write_text(json.dumps(comparison, indent=2, allow_nan=False) + "\n")

@@ -4,7 +4,7 @@ import hashlib
 import json
 import math
 
-from validate_manifest import SHARED_ROLES, TASK_TYPES, fresh, require, triple
+from validate_manifest import SHARED_ROLES, TASK_TYPES, fresh, measured_defaults, require, triple
 
 
 def findings(comparison):
@@ -36,11 +36,13 @@ def findings(comparison):
     return evidence, gaps
 
 
-def resolve(groups, options, families, recipe, preferred_tier):
+def resolve(groups, options, families, recipe, preferred_tier, run_defaults):
     """Intersect equivalent jobs, then fit one git-loopy tier and the sourced vendor separations."""
     pairs = [("git_loopy:" + a, "git_loopy:" + b) for a, b in recipe["distinct_vendors"]]
     groups = sorted(groups, key=lambda group: -sum(a in group or b in group for a, b in pairs))
     for tier in dict.fromkeys((preferred_tier, "default", "long_context")):
+        if tier not in run_defaults:
+            continue
         choices = []
         for group in groups:
             common = set.intersection(*(set(options[role]) for role in group))
@@ -71,7 +73,7 @@ def resolve(groups, options, families, recipe, preferred_tier):
         result = assign(0, {})
         if result:
             return result
-    raise ValueError("no common supported routing plan; check shared roles, run-wide context and vendor constraints")
+    raise ValueError("no common supported routing plan; check the run-wide default, shared tier and vendor constraints")
 
 
 def plan(run, contract, read, now):
@@ -100,6 +102,10 @@ def plan(run, contract, read, now):
     expected.update("git_loopy:" + key for key in TASK_TYPES)
     require(set(roles) == expected, "comparison must cover all installed built-ins and all seven task types")
     evidence, gaps = findings(comparison)
+    defaults = measured_defaults(observations["sdk"], evidence)
+    winners = {tier: {k: v for k, v in rows[0].items() if k != "ref"} for tier, rows in defaults.items()}
+    require(winners and winners == comparison.get("run_defaults"),
+            "missing or inconsistent run-wide default; prepare a new scorecard preview")
     current, contracts, families = {}, {}, {}
     options: dict[str, dict[tuple, int]] = {}
     for role, ranked in roles.items():
@@ -144,7 +150,9 @@ def plan(run, contract, read, now):
 
     shared = [sorted(group) for group in SHARED_ROLES]
     groups = shared + [[role] for role in roles if not any(role in group for group in shared)]
-    selected = resolve(groups, options, families, recipe, before["sessions"]["implementation"]["context"])
+    selected = resolve(groups, options, families, recipe, before["sessions"]["implementation"]["context"], winners)
+    current["run_default"] = {**before["defaults"], "source": "Unlabeled session arguments from git-loopy readers",
+                              "observed_at": before["observed_at"]}
     bindings: dict[str, dict[str, str]] = {"copilot": {}, "git_loopy": {}}
     profiles = {}
     for group in groups:
@@ -166,7 +174,7 @@ def plan(run, contract, read, now):
                           "confidence": "medium" if citations else "low", "retained": retained}
     blocked = [key for key, value in comparison["sources"].items() if value["status"] == "blocked"]
     return {
-        "schema_version": 1, "routing_version": 1, "target_scope": "runtime-only", **bindings,
+        "schema_version": 1, "routing_version": 2, "target_scope": "runtime-only", **bindings,
         "observations": observations, "profiles": profiles, "constraints": contracts, "current": current,
         "actors": actors, "model_families": families, "runtime": runtime, "equivalence_groups": shared,
         "sources": comparison["sources"], "coverage_gaps": gaps, "evidence": evidence,

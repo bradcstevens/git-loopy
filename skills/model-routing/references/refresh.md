@@ -14,9 +14,10 @@ stages and newer edits. Never restart the whole sequence to recover one stage.
 
 1. Confirm the absolute git-loopy source, skills catalog, Copilot and XDG
    configuration homes, installed runtime Python and relevant project. Identify
-   the actual main model, not `auto`. For a write, confirm authority for all three stages:
+   the active Copilot parent for `--main-model`. For a write, confirm authority for all three stages:
    roster files only, scorecard and managed skill/agent files, then the
-   [four runtime targets](apply.md). Inspect existing edits and overrides.
+   [four runtime targets](apply.md), including the top-level `model` and
+   `reasoning_effort` in both git-loopy Config files. Inspect existing edits and overrides.
    A runtime-only request by itself does **not** authorize refresh.
 2. Verify the prepared source SDK, cached pinned CLI, installed CLI, `uv`
    and model readers. For profile access use [pinned role evidence](roles.md#pinned-role-evidence),
@@ -60,6 +61,8 @@ hashes used for the constraints. Report installation drift separately from
 model readiness. Inspect `roster-plan.json`, `scorecard/scorecard.md`, proposed
 `scorecard/skill-headers.json` and `runtime-before.json` in `<run>`. Check
 actor identity, role eligibility and the [evidence for changes](evidence.md).
+Compare `runtime-before.json`'s `defaults` with `scorecard/comparison.json`'s
+`run_defaults`. At least one tier must have a measured SDK winner.
 Keep `copilot-cli.json` and `sdk.json` unchanged: one discovery
 per harness for the entire refresh. Reauthentication and the routing writer's
 mandatory live revalidation are not optional.
@@ -111,6 +114,7 @@ python3 -B "<routing>/scripts/research.py" research-only --from-refresh "<run>" 
 
 Inspect the private findings, including any departures from the initial
 rankings for shared roles, reviewer independence or the common git-loopy tier.
+Require the [run-wide default](decision.md#run-wide-default) for that tier.
 For `refresh --blind` instead use the full [research input](research.md)
 with `target_scope: "runtime-only"` and the same observations and public results.
 
@@ -122,9 +126,10 @@ readback, an unchanged second comparison and no further catalog changes.
 ## Combined report
 
 Return one table: stage, status, before → after, changed paths and verification.
-Include roster drift and retained rows, skill/agent picks, effective runtime
-choices, differences from the scorecard, uncertainty and actual review cost
-in requests. Mark unchanged, partial, restored and not-started work explicitly.
+Include roster drift and retained rows, skill/agent picks, the global and
+source Config default pairs, effective routes, differences from the scorecard,
+uncertainty and actual review cost in requests. Mark unchanged, partial,
+restored and not-started work explicitly.
 For a stop, name the failed prerequisite, unapplied targets and first safe
 resume step. Reuse an eligible saved decision for application; never repeat
 a paid review on retry. Keep evidence private. Do not commit or restart jobs.

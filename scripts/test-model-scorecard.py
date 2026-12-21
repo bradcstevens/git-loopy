@@ -551,7 +551,8 @@ class BuildCommand(unittest.TestCase):
         scripts.mkdir(parents=True)
         (self.skill / "references").mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
-        for name in ("build.sh", "build.py", "score.py", "capture_leaderboard.py", "list_models.py"):
+        for name in ("build.sh", "build.py", "score.py", "capture_leaderboard.py", "list_models.py",
+                     "run_default.py"):
             shutil.copy2(SKILL / "scripts" / name, scripts / name)
         shutil.copy2(SKILL / "scripts/sync_skill_headers.py", scripts)
         self.plan = self.repo / "skills/plan/SKILL.md"
@@ -640,6 +641,31 @@ class BuildCommand(unittest.TestCase):
              "--skills-repo", str(self.repo), "--check"], capture_output=True, text=True,
         )
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
+    def test_run_default_compares_measured_sdk_pairs_per_tier_outside_the_role_bands(self):
+        sdk = listing(("alpha-1", ["high", "max"], "enabled"), ("beta-2", ["high"], "enabled"),
+                      ("gamma-3", ["low"], "enabled"), ("sdk-only", ["max"], "enabled"),
+                      ("base-only", ["max"], "enabled"), ("denied", ["max"], "disabled"))
+        next(m for m in sdk["models"] if m["id"] == "base-only")["long_cap"] = None
+        (self.recorded / "models-git-loopy.json").write_text(json.dumps(observation("sdk", sdk)))
+        path = self.recorded / "leaderboard.json"
+        data = json.loads(path.read_text())
+        data["models"].extend([
+            row("Alpha 1 (max)", 99, intelligenceIndexIsEstimated=True),
+            row("Beta 2 (max)", 98), row("Denied (max)", 97),
+            row("Base Only (max)", 62), row("SDK Only (max)", 61.25),
+        ])
+        path.write_text(json.dumps(data))
+        config = self.loopy / "git-loopy/config.toml"
+        before = config.read_bytes()
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        comparison = json.loads((self.recorded / "comparison.json").read_text())
+        self.assertEqual(comparison["run_defaults"]["default"]["model"], "base-only")
+        self.assertEqual(comparison["run_defaults"]["long_context"], {
+            "model": "sdk-only", "effort": "max", "context": "long_context", "ii": 61.25})
+        self.assertIn("`sdk-only`", (self.recorded / "scorecard.md").read_text())
+        self.assertEqual(config.read_bytes(), before)
 
     def test_recorded_six_agent_scorecard_needs_no_task_permission_or_override(self):
         path = self.recorded / "models-copilot.json"
@@ -795,6 +821,7 @@ class BuildCommand(unittest.TestCase):
         self.assertEqual(kept.returncode, 0, kept.stderr)
         self.assertEqual(self.plan.read_bytes(), initial)
         self.assertIn("unscored", (self.recorded / "scorecard.md").read_text())
+        self.assertEqual(json.loads((self.recorded / "comparison.json").read_text())["run_defaults"], {})
         path = self.recorded / "role-constraints.json"
         constraints = json.loads(path.read_text())
         constraints["roles"]["git-loopy:planning"]["allowed"] = []

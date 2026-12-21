@@ -7,6 +7,10 @@ stop and point to the separate terminal-only setup operation. Never silently
 skip a requested review. Disclose **one billable request per distinct profile**,
 including in research-only mode. Equivalent roles share one request; distinct
 jobs need separate profiles even if their current choices match.
+Count the [run-wide default](decision.md#run-wide-default) as one distinct
+profile in v2. `research.py` supplies its public task. Give its winning
+measurement and strongest alternatives anonymous `public_summary` fields.
+It compares the winner with up to two other eligible models with summaries.
 
 ## Freeze and preflight
 
@@ -87,7 +91,8 @@ validates the recorded response bundle, then saves `decision.json` and generated
 `findings.md` with every disposition, reason and evidence reference. No reviewed
 decision exists before this step. Both proposal and report must remain beside
 the decision; application must pass that bundle to the same guard, never repeat
-review. Missing, failed, malformed, incomplete or mismatched requested reviews
+review. The run-wide default must still cite the highest measured eligible
+pair. Missing, failed, malformed, incomplete or mismatched requested reviews
 are gates. Stale evidence requires fresh research, not altered timestamps.
 
 All artifacts stay outside Git with directories `0700` and files `0600`.

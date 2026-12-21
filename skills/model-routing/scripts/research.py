@@ -19,7 +19,8 @@ from list_models import InventoryGate, validate_reuse
 import reviewer
 import blind
 from validate_manifest import (
-    InvalidManifest, fresh, invalid_constant, object_value, require, text, unique_object, validate,
+    DEFAULT_SCOPES, InvalidManifest, fresh, invalid_constant, object_value, require,
+    run_default_candidates, text, unique_object, validate,
 )
 
 SOURCE_FILES = tuple(f"git-loopy/python/git_loopy/{name}.py"
@@ -31,9 +32,29 @@ def read(path):
         return json.load(stream, object_pairs_hook=unique_object, parse_constant=invalid_constant)
 
 
+def run_default_profile(decision):
+    candidates = run_default_candidates(decision)
+    best = candidates[0]
+    refs = {best["model"]: best["ref"]}
+    for row in candidates:
+        if len(refs) == 3:
+            break
+        if decision["evidence"][row["ref"]].get("public_summary"):
+            refs.setdefault(row["model"], row["ref"])
+    return {
+        **{key: best[key] for key in ("model", "effort", "context")},
+        "evidence": list(refs.values()), "confidence": "medium",
+        "rationale": f"Highest measured Artificial Analysis Intelligence Index ({best['ii']:g}) "
+                     f"among SDK pairs at the shared tier ({best['ref']}); "
+                     "a general capability proxy, independent of task bands and escalation.",
+        "review_task": "Assess the strongest measured general-purpose configuration for work without a task route. "
+                       "Compare Intelligence Index results at the exact tested efforts.",
+    }
+
+
 def prepare(data, source, catalog, now):
     decision = copy.deepcopy(object_value(data, "research input"))
-    require(decision.get("routing_version") == 1, "routing_version must be 1")
+    require(decision.get("routing_version") in (1, 2), "routing_version must be 1 or 2")
     require(decision.get("target_scope") in {"full", "runtime-only"},
             "target_scope must be full or runtime-only")
     require(decision.get("review") == {"status": "not-requested"},
@@ -83,6 +104,9 @@ def prepare(data, source, catalog, now):
     decision["checkouts"] = {"git_loopy": str(source), "skills": str(catalog)}
     decision["created_at"] = now.isoformat()
     try:
+        if decision["routing_version"] == 2:
+            require("run_default" not in decision["profiles"], "research derives the run-wide default from evidence")
+            decision["profiles"]["run_default"] = run_default_profile(decision)
         validate(decision, now)
         decision["catalog_bindings"] = {}
         if decision["target_scope"] == "full":
@@ -121,6 +145,12 @@ def report(decision):
         return str(value).replace("|", "\\|").replace("\n", " ")
     def triple(value):
         return " / ".join(cell(value[key]) for key in ("model", "effort", "context"))
+    if decision["routing_version"] == 2 and "run_default" in decision["profiles"] and not decision.get("blockers"):
+        profile = decision["profiles"]["run_default"]
+        for scope in DEFAULT_SCOPES:
+            current = decision["current"]["run_default"][scope]
+            lines.append(f"| git-loopy run-wide default ({scope}) | {triple(current)} | {triple(profile)} | "
+                         f"{profile['confidence']} | {cell(profile['rationale'])} |")
     for namespace in ("copilot", "git_loopy"):
         for role, binding in sorted(decision[namespace].items()):
             key = f"{namespace}:{role}"

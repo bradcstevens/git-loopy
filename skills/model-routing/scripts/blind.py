@@ -27,7 +27,9 @@ def preflight(proposal, key):
         models = sorted({proposal["evidence"][ref]["model"] for ref in refs})
         roles = [f"{namespace}:{role}" for namespace in ("copilot", "git_loopy")
                  for role, binding in proposal[namespace].items() if binding == name]
-        for model in models:
+        # validate_run_default already requires every cited variant to fit the SDK tier.
+        run_default = proposal.get("routing_version") == 2 and name == "run_default"
+        for model in (() if run_default else models):
             eligible = False
             for choice in proposal["constraints"][roles[0]]["allowed"]:
                 if choice["model"] != model:

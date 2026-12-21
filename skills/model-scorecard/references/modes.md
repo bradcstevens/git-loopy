@@ -20,10 +20,12 @@ runtime dependencies on sibling skill installations.
 | `/model-routing setup` | Terminal-only optional reviewer configuration/rotation; no ranking or target application. Free local readiness; credentials saved only after separately confirmed sample. | One synthetic setup sample only with explicit terminal confirmation |
 | `/model-routing` | Research, decide and apply the authorized plan. `--blind` is never implicit. | None without `--blind`; one billable review request per distinct profile with it |
 
-Ordinary routing defaults to **full** scope: Copilot built-ins, git-loopy global routing
-and actual source defaults, plus authorized catalog picks/headers/agents.
+Ordinary routing defaults to **full** scope: Copilot built-ins, git-loopy runtime
+settings and source defaults, plus authorized catalog picks/headers/agents.
 `--runtime-only` narrows it to the runtime targets and leaves the catalog
-untouched. Scope and reviewer selection are independent; combine
+untouched. Both scopes set git-loopy's run-wide `model` and `reasoning_effort`
+in global and source checkout Config alongside the seven task routes.
+Saved v1 decisions preserve the old pair. Scope and reviewer selection are independent; combine
 `--runtime-only --blind` for either ordinary or research-only routing.
 Saved application honors the decision's scope and never buys another review.
 
@@ -41,10 +43,10 @@ Research scope records intent, not write permission. Setup cannot
 authorize later review. Paid benchmarking is not part of any operation.
 Public API prices do not establish the user's Copilot charge.
 
-No mode changes the active main session, restarts jobs, installs a rebuilt
+No mode changes the active Copilot main session, restarts jobs, installs a rebuilt
 runtime, commits targets, or publishes private evidence. Edited source is not
 proof that the installed runtime changed. Preserve unrelated custom agents,
-handwritten instructions, settings, project overrides and escalation policy.
+handwritten instructions, unrelated settings, separate project overrides and escalation policy.
 
 ## Migration
 

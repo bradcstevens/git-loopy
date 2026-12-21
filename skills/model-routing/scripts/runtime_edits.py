@@ -98,14 +98,18 @@ def patch_json(data, path, value, *, remove=False):
     return text.encode()
 
 
-def patch_toml(data, routes, context):
+def patch_toml(data, routes, context, run_default=None):
     text = data.decode()
     original = tomllib.loads(text)
-    desired = {**original, "context_tier": context,
+    defaults = {}
+    if run_default is not None:
+        defaults.update(model=run_default["model"], reasoning_effort=run_default["effort"])
+    defaults["context_tier"] = context
+    desired = {**original, **defaults,
                "routing": {role: dict(pair) for role, pair in routes.items()}}
     if original == desired:
         return data
-    for section, key, value in [("", "context_tier", context)] + [
+    for section, key, value in [("", k, v) for k, v in defaults.items()] + [
         (f"routing.{role}", key, value)
         for role, pair in sorted(routes.items()) for key, value in pair.items()
     ]:
@@ -143,6 +147,8 @@ def patch_toml(data, routes, context):
                 raise InvalidManifest("unsupported Config syntax; edit explicitly")
             lines[found] = match[1] + " " + encoded + match[2].rstrip("\r\n") + "\n"
         elif seen:
+            if end is None and lines and not lines[-1].endswith("\n"):
+                lines[-1] += "\n"
             lines.insert(end if end is not None else len(lines), f"{key} = {encoded}\n")
         else:
             lines.append(f"\n[{section}]\n{key} = {encoded}\n")

@@ -21,6 +21,11 @@ git-loopy task types. Common SDLC tasks and every skill in this repository map
 onto those roles. Each skill uses its role's eligible candidates, intersected
 with installed-CLI support, with context fitted to the skill's own runs.
 
+The [run-wide default](../skills/model-scorecard/references/roles.md#run-wide-default)
+is a separate recommendation for each context tier. `comparison.json` records
+these pairs in `run_defaults`. Only [model-routing](./model-routing.md)
+applies the winner for the shared tier to git-loopy Config.
+
 Normal refresh **synchronizes skill headers and same-named agents** from the
 new picks. `/model-scorecard report-only` instead writes its comparison and
 proposed sizing outside managed targets, leaving tracked references, effective

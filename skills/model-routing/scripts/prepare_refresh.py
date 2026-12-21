@@ -30,7 +30,7 @@ def main():
     from apply import READERS, read_runtime, save
     from list_models import InventoryGate, load_reuse, validate_builtins
     from research import outside_git, read
-    from validate_manifest import TASK_TYPES, require
+    from validate_manifest import DEFAULT_SCOPES, TASK_TYPES, require
 
     scripts = Path(__file__).resolve().parent
     source, catalog = args.source.resolve(), args.skills_repo.resolve()
@@ -105,6 +105,10 @@ def main():
                                args.project, run)
         for label, reader in (("source", current), ("installed", current["installed"])):
             require(set(reader["sessions"]) == TASK_TYPES, f"{label} reader must resolve all seven task types")
+        require(set(current.get("defaults", {})) == set(DEFAULT_SCOPES) and all(
+            current["defaults"][scope] == current["installed"].get("defaults", {}).get(scope)
+            for scope in ("global", "project")
+        ), "resolve the global, project and recipe run-wide defaults with both prepared readers")
         current["observed_at"] = datetime.now(timezone.utc).isoformat()
         save(run, "runtime-before.json", current)
         with (run / "roster-plan.json").open("x") as plan:
@@ -117,6 +121,8 @@ def main():
                 *(["--swebench-url", args.swebench_url] if args.swebench_url else []),
                 *(["--guidance-url", args.guidance_url] if args.guidance_url else []),
                 *(["--browser-evidence", args.browser_evidence] if args.browser_evidence else []))
+        require(read(run / "scorecard/comparison.json").get("run_defaults"),
+                "no measured SDK pair for the run-wide default; refresh exact-effort evidence")
         print(f"Refresh prepared in {run}; no managed targets changed.")
         return 0
     except (OSError, ValueError, KeyError, TypeError, AttributeError, InventoryGate, subprocess.SubprocessError) as error:

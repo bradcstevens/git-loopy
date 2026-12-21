@@ -35,7 +35,9 @@ the string `"none"` is permitted only when that exact effort is advertised. Use
 Do not infer role access from the model listing alone. This record and the
 authenticated harness observations must be no more than 24 hours old.
 
-Resolve the current main session's concrete model ID for the rubber-duck role's vendor-diversity constraint. Pass it with `--main-model`; a persisted setting can differ from this session, and `auto` is not a concrete model. If the ID is unavailable, ask before the live capture.
+Pass the active Copilot parent ID as `--main-model` for rubber-duck diversity.
+If the ID is unavailable, ask before capture. A saved setting or `auto` is
+not the active parent.
 
 Choose an external private staging directory. Never stage under either target
 checkout or the installed skill, including through a symlink. Resolve both
@@ -89,6 +91,9 @@ Checked SWE-bench Verified results supplement coding comparisons when the
 model and effort match. GitHub's model comparison adds task guidance, never
 eligibility or a score. `comparison.json` records all selectable IDs, per-harness
 capabilities, matching results, gaps, and ranked role choices privately.
+`run_defaults` lists the [run-wide default](roles.md#run-wide-default) by
+tier, separately from `roles`. Report a missing winner as a gap. Only routing
+can apply the recommendation to Config.
 Keep it with the inputs. Optional [browser spot checks](browser-verification.md)
 can exclude conflicting variants without invalidating the other measurements.
 
@@ -141,7 +146,7 @@ unapplied targets; report partial state, not success. A preview is not an applic
 Read the report in the printed run directory (or the published scorecard after
 refresh). Compare current and proposed choices. Report:
 
-- the subagent, git-loopy and skill tables, with every change since the last scorecard;
+- the run-wide default by tier and the subagent, task and skill tables, with every change since the last scorecard;
 - each skill and agent changed by the projection (**Now** in the scorecard records the pre-application header);
 - each pick flagged `outside band` or `II estimated`, and every coverage gap;
 - each role's priorities, alternatives, missing/proxy evidence and the reason its incumbent changed or stayed;

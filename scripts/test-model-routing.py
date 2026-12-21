@@ -89,11 +89,14 @@ class RefreshCommand(unittest.TestCase):
         ]
 
     def prepare(self, *args):
+        defaults = {key: {"model": "beta-2", "effort": "high", "context": "default"}
+                    for key in ("project", "global", "recipe")}
+        runtime = {"sessions": self.sessions, "defaults": defaults}
         self.runtime.write_text(
             '#!/bin/sh\ncase "$*" in\n'
             f"  *profile_evidence.py*--installed*) echo '{json.dumps(self.profiles['installed'])}' ;;\n"
             f"  *profile_evidence.py*) echo '{json.dumps(self.profiles['source'])}' ;;\n"
-            f"  *) echo '{json.dumps({'sessions': self.sessions})}' ;;\nesac\n")
+            f"  *) echo '{json.dumps(runtime)}' ;;\nesac\n")
         self.runtime.chmod(0o755)
 
         def managed():
@@ -161,6 +164,16 @@ class RefreshCommand(unittest.TestCase):
         self.assertIn("reader must resolve", result.stderr)
         self.assertFalse((self.run / "roster-plan.json").exists())
         self.assertFalse((self.run / "scorecard").exists())
+
+    def test_refresh_without_measured_sdk_default_stops_at_preview(self):
+        board = json.loads((self.card.recorded / "leaderboard.json").read_text())
+        for row in board["models"]:
+            row["intelligenceIndexIsEstimated"] = True
+        (self.roster.root / "leaderboard.html").write_text(inventory.Capture().page(board["models"]))
+        result = self.prepare()
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("run-wide default", result.stderr)
+        self.assertEqual(self.roster.capture.capture_counts(), {"copilot-cli": 1, "sdk": 1})
 
     def test_conflicting_role_access_stops_before_discovery(self):
         self.profiles["installed"]["roles"]["review"]["access"] = "full"
@@ -813,6 +826,45 @@ class RoutingCommand(unittest.TestCase):
         self.assertEqual(self.snapshot(), self.before)
         for path in self.run.iterdir():
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_blind_run_default_is_independent_and_requires_the_winning_measurement(self):
+        fixture = self.blind_fixture()
+        self.data["routing_version"] = 2
+        self.data["current"]["run_default"] = {
+            "source": "Recorded unlabeled sessions", "observed_at": self.data["runtime"]["observed_at"],
+            **{scope: {"model": "old-model", "effort": "low", "context": "default"}
+               for scope in ("global", "recipe", "project")},
+        }
+        self.capture.responses["sdk"]["models"].append(
+            self.capture.model("sdk-only", supportedReasoningEfforts=["max"]))
+        self.recapture()
+        for model, effort, value in (("fixture-model", "high", 52), ("sdk-only", "max", 65)):
+            result = copy.deepcopy(self.data["evidence"]["terminal"])
+            result.update(model=model, public_summary=f"Index: {value} at {effort} effort; uncertainty unknown.")
+            result["measurement"].update(variant=model, effort=effort, value=value, unit="index",
+                                         metric="Artificial Analysis Intelligence Index")
+            self.data["evidence"][model] = result
+        result = self.research("--blind")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        jobs = json.loads((self.run / "decision-review.json").read_text())["profiles"]
+        self.assertEqual(set(jobs), {"shared", "run_default"})
+        self.assertEqual(len(fixture.calls.read_text().splitlines()), 2)
+        self.assertNotIn("sdk-only", fixture.calls.read_text())
+        entries = {
+            "shared": {"action": "retain", "evidence": ["repair"], "reason": "Original repair result."},
+            "run_default": {"action": "replace", "evidence": ["fixture-model"], "reason": "Lower score.",
+                            "choice": {"model": "fixture-model", "effort": "high", "context": "default"}},
+        }
+        refused = self.reconcile(entries)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("highest measured SDK pair", refused.stderr)
+        self.assertFalse((self.run / "decision.json").exists())
+        entries["run_default"] = {"action": "retain", "evidence": ["sdk-only"], "reason": "Highest measured II."}
+        result = self.reconcile(entries)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.guard_run().returncode, 0)
+        self.assertEqual(len(fixture.calls.read_text().splitlines()), 2)
+        self.assertEqual(self.snapshot(), self.before)
 
     def test_blind_disagreement_abstention_and_insufficient_support_use_original_evidence(self):
         fixture = self.blind_fixture()
