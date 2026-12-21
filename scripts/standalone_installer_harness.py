@@ -467,6 +467,8 @@ def build_isolated_env(
             "npm_config_fund": "false",
             "DO_NOT_TRACK": "1",
             "DISABLE_TELEMETRY": "1",
+            "COPILOT_AUTO_UPDATE": "false",
+            "COPILOT_DISABLE_TELEMETRY": "1",
             "CI": "1",
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -949,12 +951,12 @@ class StandaloneInstallerHarness:
                 if not k.startswith("GIT_CONFIG_") and k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
             }
             subprocess.run(["git", "init", "-q", str(cwd)], env=clean_git_env, check=True)
-        copilot_bin = shutil.which("copilot")
+        copilot_bin = os.environ.get("MODEL_ROUTING_COPILOT") or shutil.which("copilot")
         if copilot_bin is None:
             return discover_client_skills(home=home, cwd=cwd)
         env = build_isolated_env(home, npm_cache=self.npm_cache, feed_config=self.feed_config)
         completed = subprocess.run(
-            [copilot_bin, "skill", "list", "--json"],
+            [copilot_bin, "--disable-client-telemetry", "skill", "list", "--json"],
             cwd=str(cwd),
             env=env,
             capture_output=True,

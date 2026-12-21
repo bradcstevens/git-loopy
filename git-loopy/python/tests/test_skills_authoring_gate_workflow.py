@@ -60,12 +60,7 @@ _REQUIRED_VALIDATE_CHECKS: tuple[str, ...] = (
     "scripts/test-planning-guidance.py",
     "scripts/test-execution-contracts.py",
     "scripts/test-sync-branch.py",
-    "scripts/test-model-decisions.py",
-    "scripts/test-model-family.py",
-    "scripts/test-model-scorecard.py",
-    "scripts/test-model-roster.py",
-    "scripts/test-model-routing.py",
-    "scripts/test-model-routing-apply.py",
+    "scripts/test-model-acceptance.py",
     "scripts/test-profile-roles.py",
     "scripts/test-worktree-sessions.py",
     "scripts/test-upstream-sync.py",
@@ -155,10 +150,28 @@ def test_authoring_job_provisions_clean_hosted_toolchain_and_runs_consolidated_v
     assert any(u.startswith("ruby/setup-ruby@") for u in uses)
 
     run_text = _run_text(job)
-    assert 'require "psych"' in run_text
-    assert "scripts/test-model-acceptance.py" in run_text
-    assert "bash scripts/validate-skills.sh" in run_text
-    assert "ok: standalone public Skill coverage complete (" in run_text
+    non_comment_run = "\n".join(
+        line for line in run_text.splitlines() if not line.lstrip().startswith("#")
+    )
+    assert 'require "psych"' in non_comment_run
+    assert "@github/copilot@1.0.125" in non_comment_run
+    assert "@github/copilot@1.0.75" not in non_comment_run
+    assert "--global" not in non_comment_run
+    assert "config subagents.agents" in non_comment_run
+    assert "skill list --json" in non_comment_run
+    assert "--disable-client-telemetry" in non_comment_run
+    assert "bash scripts/validate-skills.sh" in non_comment_run
+    assert "python3 -B scripts/test-model-acceptance.py" not in non_comment_run
+    assert "ok: standalone public Skill coverage complete (" in non_comment_run
+
+    env_values = {
+        k: v
+        for step in job["steps"]
+        if isinstance(step, dict) and isinstance(step.get("env"), dict)
+        for k, v in step["env"].items()
+    }
+    assert env_values.get("COPILOT_AUTO_UPDATE") == "false"
+    assert env_values.get("COPILOT_DISABLE_TELEMETRY") == "1"
 
 
 def test_python_39_job_preserves_frozen_chain_cli_compatibility_gate() -> None:
@@ -202,6 +215,18 @@ def test_validate_skills_script_consolidates_all_authoring_and_isolation_checks_
     assert "packagefeedproxy" not in text
     for required in _REQUIRED_VALIDATE_CHECKS:
         assert required in text, f"scripts/validate-skills.sh omitted {required!r}"
+    # Avoid running the 6 model suites twice now that test-model-acceptance.py runs them fail-closed.
+    for deduplicated in (
+        "scripts/test-model-decisions.py",
+        "scripts/test-model-family.py",
+        "scripts/test-model-scorecard.py",
+        "scripts/test-model-roster.py",
+        "scripts/test-model-routing.py",
+        "scripts/test-model-routing-apply.py",
+    ):
+        assert deduplicated not in text, (
+            f"scripts/validate-skills.sh double-runs {deduplicated!r} beside test-model-acceptance.py"
+        )
 
     # Integration gate rows in AGENTS.md must stay offline and free of Node/Ruby/authoring suites.
     agents_text = (REPOSITORY_ROOT / "AGENTS.md").read_text(encoding="utf-8")
@@ -242,6 +267,124 @@ def test_validate_skills_fails_closed_when_authoring_toolchain_is_missing(
         assert tool in completed.stderr
 
 
+def test_validate_skills_fails_closed_when_runtime_python_or_copilot_reader_is_missing_or_incompatible(
+    tmp_path: Path,
+) -> None:
+    if not VALIDATE_SKILLS_SCRIPT.is_file():
+        pytest.skip(f"no source checkout: {VALIDATE_SKILLS_SCRIPT} is absent")
+    for tool in ("bash", "git", "ruby", "node", "npm", "npx", "python3", "jq"):
+        if shutil.which(tool) is None:  # pragma: no cover
+            pytest.skip(f"{tool} unavailable on this host")
+
+    clean_env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("GIT_CONFIG_")
+        and k not in {
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "MODEL_ROUTING_RUNTIME_SOURCE",
+            "MODEL_ROSTER_REAL_SOURCE",
+            "MODEL_ROUTING_RUNTIME_PYTHON",
+            "MODEL_ROUTING_COPILOT",
+        }
+    }
+    base_bin = tmp_path / "base-bin"
+    base_bin.mkdir()
+    for tool in ("bash", "sh", "git", "ruby", "node", "npm", "npx", "python3", "jq", "mkdir", "rm", "dirname"):
+        resolved = shutil.which(tool)
+        if resolved is not None:
+            (base_bin / tool).symlink_to(resolved)
+
+    # 1. Missing runtime Python path fails closed (exit 2) rather than letting @skipUnless pass.
+    missing_py = subprocess.run(
+        ["bash", str(VALIDATE_SKILLS_SCRIPT)],
+        cwd=REPOSITORY_ROOT,
+        env={
+            **clean_env,
+            "PATH": str(base_bin),
+            "HOME": str(tmp_path / "home-1"),
+            "XDG_CACHE_HOME": str(tmp_path / "cache-1"),
+            "MODEL_ROUTING_RUNTIME_PYTHON": str(tmp_path / "absent-python"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert missing_py.returncode == 2
+    assert "missing prepared runtime Python" in missing_py.stderr
+
+    # 2. Runtime Python lacking `copilot` or `git_loopy` import fails closed (exit 2).
+    bare_py = tmp_path / "bare-python"
+    bare_py.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    bare_py.chmod(0o755)
+    bad_py = subprocess.run(
+        ["bash", str(VALIDATE_SKILLS_SCRIPT)],
+        cwd=REPOSITORY_ROOT,
+        env={
+            **clean_env,
+            "PATH": str(base_bin),
+            "HOME": str(tmp_path / "home-2"),
+            "XDG_CACHE_HOME": str(tmp_path / "cache-2"),
+            "MODEL_ROUTING_RUNTIME_PYTHON": str(bare_py),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_py.returncode == 2
+    assert "cannot import both git_loopy and copilot" in bad_py.stderr
+
+    # 3. Missing Copilot CLI on PATH (and unset MODEL_ROUTING_COPILOT) fails closed (exit 2).
+    ok_py = tmp_path / "ok-python"
+    ok_py.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    ok_py.chmod(0o755)
+    missing_cli = subprocess.run(
+        ["bash", str(VALIDATE_SKILLS_SCRIPT)],
+        cwd=REPOSITORY_ROOT,
+        env={
+            **clean_env,
+            "PATH": str(base_bin),
+            "HOME": str(tmp_path / "home-3"),
+            "XDG_CACHE_HOME": str(tmp_path / "cache-3"),
+            "MODEL_ROUTING_RUNTIME_PYTHON": str(ok_py),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert missing_cli.returncode == 2
+    assert "missing prepared Copilot CLI reader" in missing_cli.stderr
+
+    # 4. Old Copilot CLI (e.g. 1.0.75 shape lacking `--disable-client-telemetry` / `config subagents.agents`) fails closed.
+    old_cli = tmp_path / "old-copilot"
+    old_cli.write_text(
+        "#!/bin/sh\n"
+        "echo \"error: unknown option '--disable-client-telemetry'\" >&2\n"
+        "exit 1\n",
+        encoding="utf-8",
+    )
+    old_cli.chmod(0o755)
+    bad_cli = subprocess.run(
+        ["bash", str(VALIDATE_SKILLS_SCRIPT)],
+        cwd=REPOSITORY_ROOT,
+        env={
+            **clean_env,
+            "PATH": str(base_bin),
+            "HOME": str(tmp_path / "home-4"),
+            "XDG_CACHE_HOME": str(tmp_path / "cache-4"),
+            "MODEL_ROUTING_RUNTIME_PYTHON": str(ok_py),
+            "MODEL_ROUTING_COPILOT": str(old_cli),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_cli.returncode == 2
+    assert "does not support offline 'config subagents.agents'" in bad_cli.stderr
+
+
 def test_validate_skills_fails_closed_on_missing_inputs_and_stale_generated_resources(
     tmp_path: Path,
 ) -> None:
@@ -257,6 +400,22 @@ def test_validate_skills_fails_closed_on_missing_inputs_and_stale_generated_reso
     (repo / "scripts").mkdir(parents=True)
     for script_name in ("validate-skills.sh", "lint-skills.rb", "validate-chain-hook.py"):
         shutil.copy2(REPOSITORY_ROOT / "scripts" / script_name, repo / "scripts" / script_name)
+
+    (repo / "git-loopy" / "python" / "git_loopy").mkdir(parents=True)
+    ok_py = tmp_path / "stub-runtime-python"
+    ok_py.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    ok_py.chmod(0o755)
+    ok_cli = tmp_path / "stub-copilot"
+    ok_cli.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        '  *"config subagents.agents"*) printf "{}\\n" ;;\n'
+        '  *"skill list --json"*) printf "[]\\n" ;;\n'
+        '  *) printf "GitHub Copilot CLI 1.0.125.\\n" ;;\n'
+        "esac\n",
+        encoding="utf-8",
+    )
+    ok_cli.chmod(0o755)
 
     (repo / "skills" / "tdd").mkdir(parents=True)
     (repo / "skills" / "tdd" / "SKILL.md").write_text(
@@ -287,12 +446,7 @@ def test_validate_skills_fails_closed_on_missing_inputs_and_stale_generated_reso
         "scripts/test-planning-guidance.py",
         "scripts/test-execution-contracts.py",
         "scripts/test-sync-branch.py",
-        "scripts/test-model-decisions.py",
-        "scripts/test-model-family.py",
-        "scripts/test-model-scorecard.py",
-        "scripts/test-model-roster.py",
-        "scripts/test-model-routing.py",
-        "scripts/test-model-routing-apply.py",
+        "scripts/test-model-acceptance.py",
         "scripts/test-profile-roles.py",
         "scripts/test-worktree-sessions.py",
         "scripts/test-upstream-sync.py",
@@ -343,6 +497,10 @@ def test_validate_skills_fails_closed_on_missing_inputs_and_stale_generated_reso
             **clean_env,
             "HOME": str(isolated_home),
             "XDG_CACHE_HOME": str(isolated_cache),
+            "MODEL_ROSTER_REAL_SOURCE": str(repo),
+            "MODEL_ROUTING_RUNTIME_SOURCE": str(repo),
+            "MODEL_ROUTING_RUNTIME_PYTHON": str(ok_py),
+            "MODEL_ROUTING_COPILOT": str(ok_cli),
         },
         capture_output=True,
         text=True,
