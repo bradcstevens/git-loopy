@@ -744,6 +744,7 @@ def test_supported_uv_channel_installs_verified_snapshot_and_runs_after_build_tr
         ),
         "release_version": expected_stage.release_version,
         "snapshot_sha256": expected_stage.snapshot_sha256,
+        "license_sha256": expected_stage.license_sha256,
         "sha256": expected_stage.skills_sha256,
         "profiles_sha256": expected_stage.profiles_sha256,
         "profiles_directory": "profiles",

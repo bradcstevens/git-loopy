@@ -234,8 +234,15 @@ def tree_content_digest(root: Path) -> str:
     if root.is_symlink():
         raise CatalogSnapshotError(f"Catalog snapshot root {root} is a symlink")
     lines: list[str] = []
+    def _onerror(err: OSError) -> None:
+        raise CatalogSnapshotError(
+            f"cannot traverse Catalog snapshot directory {root}: {err}"
+        ) from err
+
     if root.is_dir():
-        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        for dirpath, dirnames, filenames in os.walk(
+            root, followlinks=False, onerror=_onerror
+        ):
             dirnames.sort()
             filenames.sort()
             current = Path(dirpath)
@@ -251,8 +258,14 @@ def tree_content_digest(root: Path) -> str:
                 if is_dir_entry:
                     lines.append(f"d {relative}")
                 elif path.is_file():
+                    try:
+                        file_bytes = path.read_bytes()
+                    except OSError as exc:
+                        raise CatalogSnapshotError(
+                            f"cannot read Catalog snapshot file {relative}: {exc}"
+                        ) from exc
                     lines.append(
-                        f"f {relative} {hashlib.sha256(path.read_bytes()).hexdigest()}"
+                        f"f {relative} {hashlib.sha256(file_bytes).hexdigest()}"
                     )
                 else:
                     raise CatalogSnapshotError(
@@ -284,10 +297,21 @@ def compute_snapshot_entries(
         if expected_modes is not None and license_rel in expected_modes
         else _normalized_mode_label(license_file)
     )
+    def _walk_err(err: OSError) -> None:
+        raise CatalogSnapshotError(
+            f"cannot traverse Catalog snapshot {snapshot_root}: {err}"
+        ) from err
+
+    try:
+        license_bytes = license_file.read_bytes()
+    except OSError as exc:
+        raise CatalogSnapshotError(
+            f"cannot read Catalog snapshot {license_filename} at {license_file}: {exc}"
+        ) from exc
     entries.append(
         SnapshotFileEntry(
             path=license_rel,
-            sha256=hashlib.sha256(license_file.read_bytes()).hexdigest(),
+            sha256=hashlib.sha256(license_bytes).hexdigest(),
             mode=license_mode,
         )
     )
@@ -298,7 +322,9 @@ def compute_snapshot_entries(
             raise CatalogSnapshotError(
                 f"Catalog snapshot {subtree_name} at {subtree} must be a regular directory"
             )
-        for dirpath, dirnames, filenames in os.walk(subtree, followlinks=False):
+        for dirpath, dirnames, filenames in os.walk(
+            subtree, followlinks=False, onerror=_walk_err
+        ):
             dirnames.sort()
             filenames.sort()
             current = Path(dirpath)
@@ -322,6 +348,12 @@ def compute_snapshot_entries(
                         f"{path.relative_to(snapshot_root).as_posix()}"
                     )
                 rel = path.relative_to(snapshot_root).as_posix()
+                try:
+                    file_bytes = path.read_bytes()
+                except OSError as exc:
+                    raise CatalogSnapshotError(
+                        f"cannot read Catalog snapshot file {rel}: {exc}"
+                    ) from exc
                 mode = (
                     expected_modes[rel]
                     if expected_modes is not None and rel in expected_modes
@@ -330,7 +362,7 @@ def compute_snapshot_entries(
                 entries.append(
                     SnapshotFileEntry(
                         path=rel,
-                        sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                        sha256=hashlib.sha256(file_bytes).hexdigest(),
                         mode=mode,
                     )
                 )

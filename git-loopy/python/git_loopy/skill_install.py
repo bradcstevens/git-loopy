@@ -36,6 +36,7 @@ import json
 import os
 import re
 import shutil
+import stat
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Literal, Mapping
@@ -135,6 +136,7 @@ class InstalledCatalog:
     schema_version: int = _RECORD_SCHEMA_VERSION
     release_version: str | None = None
     snapshot_sha256: str | None = None
+    license_sha256: str | None = None
 
     @property
     def short_revision(self) -> str:
@@ -326,11 +328,17 @@ def catalog_digest(root: Path) -> str:
     edited in place is repaired on the next start instead of quietly becoming
     guidance nobody pinned. A symlink contributes its *target* rather than what
     it points at, and linked directories are never descended into, so nothing
-    outside the catalog can be read or absorbed into the digest.
+    outside the catalog can be read or absorbed into the digest. Any unreadable
+    directory or file raises ``OSError`` rather than silently omitting entries.
     """
+    def _onerror(err: OSError) -> None:
+        raise err
+
     lines: list[str] = []
     if not root.is_symlink() and root.is_dir():
-        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        for dirpath, dirnames, filenames in os.walk(
+            root, followlinks=False, onerror=_onerror
+        ):
             dirnames.sort()
             filenames.sort()
             current = Path(dirpath)
@@ -379,10 +387,17 @@ def _find_scope_chain_symlink(scope: Path) -> Path | None:
 
 
 def _scan_subtree_hazards(root: Path) -> tuple[list[Path], list[Path]]:
-    """Walk ``root`` with ``followlinks=False`` to detect nested symlinks and non-regular entries."""
+    """Walk ``root`` with ``followlinks=False`` to detect nested symlinks, non-regular entries, and unreadable dirs/files."""
     symlinks: list[Path] = []
     non_regular: list[Path] = []
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+
+    def _onerror(err: OSError) -> None:
+        bad = Path(err.filename) if err.filename else root
+        non_regular.append(bad)
+
+    for dirpath, dirnames, filenames in os.walk(
+        root, followlinks=False, onerror=_onerror
+    ):
         dirnames.sort()
         filenames.sort()
         current = Path(dirpath)
@@ -392,7 +407,10 @@ def _scan_subtree_hazards(root: Path) -> tuple[list[Path], list[Path]]:
             if child.is_symlink():
                 symlinks.append(child)
             elif child.is_dir():
-                kept_dirs.append(dname)
+                if not os.access(child, os.R_OK | os.X_OK):
+                    non_regular.append(child)
+                else:
+                    kept_dirs.append(dname)
             else:
                 non_regular.append(child)
         dirnames[:] = kept_dirs
@@ -401,6 +419,8 @@ def _scan_subtree_hazards(root: Path) -> tuple[list[Path], list[Path]]:
             if child.is_symlink():
                 symlinks.append(child)
             elif not child.is_file():
+                non_regular.append(child)
+            elif not os.access(child, os.R_OK):
                 non_regular.append(child)
     return symlinks, non_regular
 
@@ -450,21 +470,22 @@ def _scan_managed_filesystem(
             has_pending_record=False,
         )
 
-    if scope.exists() and not scope.is_dir():
-        unsafe.append(scope)
-        return _ManagedFilesystemScan(
-            symlink_paths=(),
-            unsafe_paths=tuple(unsafe),
-            staging_paths=(),
-            has_pending_record=False,
-        )
+    if scope.exists():
+        if not scope.is_dir() or not os.access(scope, os.R_OK | os.X_OK):
+            unsafe.append(scope)
+            return _ManagedFilesystemScan(
+                symlink_paths=(),
+                unsafe_paths=tuple(unsafe),
+                staging_paths=(),
+                has_pending_record=False,
+            )
 
-    # Check direct managed roots, record, license, and staging paths for symlinks / wrong file kinds.
+    # Check direct managed roots, record, license, and staging paths for symlinks / wrong file kinds / unreadable permissions.
     for dir_candidate in (skills_root, profiles_root):
         if dir_candidate.is_symlink():
             symlinks.append(dir_candidate)
         elif dir_candidate.exists():
-            if not dir_candidate.is_dir():
+            if not dir_candidate.is_dir() or not os.access(dir_candidate, os.R_OK | os.X_OK):
                 unsafe.append(dir_candidate)
             else:
                 nested_links, nested_non_reg = _scan_subtree_hazards(dir_candidate)
@@ -474,7 +495,9 @@ def _scan_managed_filesystem(
     for file_candidate in (record_path, license_path):
         if file_candidate.is_symlink():
             symlinks.append(file_candidate)
-        elif file_candidate.exists() and not file_candidate.is_file():
+        elif file_candidate.exists() and (
+            not file_candidate.is_file() or not os.access(file_candidate, os.R_OK)
+        ):
             unsafe.append(file_candidate)
 
     for stage_path in staging_candidates:
@@ -488,19 +511,22 @@ def _scan_managed_filesystem(
                 license_path.with_name(f".{license_path.name}.incoming"),
                 license_path.with_name(f".{license_path.name}.superseded"),
             ):
-                if not stage_path.is_file():
+                if not stage_path.is_file() or not os.access(stage_path, os.R_OK):
                     unsafe.append(stage_path)
             elif stage_path.is_dir():
-                nested_links, nested_non_reg = _scan_subtree_hazards(stage_path)
-                symlinks.extend(nested_links)
-                unsafe.extend(nested_non_reg)
+                if not os.access(stage_path, os.R_OK | os.X_OK):
+                    unsafe.append(stage_path)
+                else:
+                    nested_links, nested_non_reg = _scan_subtree_hazards(stage_path)
+                    symlinks.extend(nested_links)
+                    unsafe.extend(nested_non_reg)
             else:
                 unsafe.append(stage_path)
 
     return _ManagedFilesystemScan(
-        symlink_paths=tuple(symlinks),
-        unsafe_paths=tuple(unsafe),
-        staging_paths=tuple(staging_present),
+        symlink_paths=tuple(dict.fromkeys(symlinks)),
+        unsafe_paths=tuple(dict.fromkeys(unsafe)),
+        staging_paths=tuple(dict.fromkeys(staging_present)),
         has_pending_record=pending_path.exists() and not pending_path.is_symlink(),
     )
 
@@ -509,6 +535,7 @@ def _validate_record_payload(
     raw: object,
     *,
     strict_snapshot_migration: bool = False,
+    allowed_profiles_directories: frozenset[str] = frozenset({PROFILES_DIRNAME}),
 ) -> tuple[
     str,
     str,
@@ -518,8 +545,9 @@ def _validate_record_payload(
     str | None,
     str | None,
     str | None,
+    str | None,
 ] | None:
-    """Validate an install record's schema, source identity, and digest syntax."""
+    """Validate an install record's schema, source identity, profile directory, and digest syntax."""
     if not isinstance(raw, dict):
         return None
     schema = raw.get("schema_version", 1)
@@ -547,6 +575,7 @@ def _validate_record_payload(
     profiles_directory = raw.get("profiles_directory") if schema == 2 else None
     release_version = raw.get("release_version") if schema == 2 else None
     snapshot_sha256 = raw.get("snapshot_sha256") if schema == 2 else None
+    license_sha256 = raw.get("license_sha256") if schema == 2 else None
     if profiles_digest is not None and (
         not isinstance(profiles_digest, str) or not _HEX_64.fullmatch(profiles_digest)
     ):
@@ -557,6 +586,7 @@ def _validate_record_payload(
         or "/" in profiles_directory
         or "\\" in profiles_directory
         or profiles_directory in {".", ".."}
+        or profiles_directory not in allowed_profiles_directories
     ):
         return None
     if (profiles_digest is None) != (profiles_directory is None):
@@ -565,9 +595,17 @@ def _validate_record_payload(
         return None
     if snapshot_sha256 is not None and not isinstance(snapshot_sha256, str):
         return None
+    if license_sha256 is not None and (
+        not isinstance(license_sha256, str) or not _HEX_64.fullmatch(license_sha256)
+    ):
+        return None
 
     if repository == SNAPSHOT_SOURCE_ID:
-        if schema != 2 or profiles_digest is None or profiles_directory is None:
+        if (
+            schema != 2
+            or profiles_digest is None
+            or profiles_directory != PROFILES_DIRNAME
+        ):
             return None
         parsed = parse_snapshot_identity(revision)
         if parsed is None:
@@ -581,7 +619,11 @@ def _validate_record_payload(
             return None
         if not _REPO_SLUG.fullmatch(repository) or not _HEX_40.fullmatch(revision):
             return None
-        if release_version is not None or snapshot_sha256 is not None:
+        if (
+            release_version is not None
+            or snapshot_sha256 is not None
+            or license_sha256 is not None
+        ):
             return None
 
     return (
@@ -593,6 +635,7 @@ def _validate_record_payload(
         profiles_directory,
         release_version,
         snapshot_sha256,
+        license_sha256,
     )
 
 
@@ -601,6 +644,7 @@ def _read_validated_record(
     env: Mapping[str, str],
     *,
     strict_snapshot_migration: bool = False,
+    allowed_profiles_directories: frozenset[str] = frozenset({PROFILES_DIRNAME}),
     require_populated_skills: bool = True,
 ) -> InstalledCatalog | None:
     if record_path.is_symlink() or not record_path.is_file():
@@ -610,7 +654,9 @@ def _read_validated_record(
     except (OSError, ValueError):
         return None
     validated = _validate_record_payload(
-        raw, strict_snapshot_migration=strict_snapshot_migration
+        raw,
+        strict_snapshot_migration=strict_snapshot_migration,
+        allowed_profiles_directories=allowed_profiles_directories,
     )
     if validated is None:
         return None
@@ -623,6 +669,7 @@ def _read_validated_record(
         profiles_directory,
         release_version,
         snapshot_sha256,
+        license_sha256,
     ) = validated
     root = installed_catalog_dir(env)
     skills = _catalog_skills(root)
@@ -640,96 +687,179 @@ def _read_validated_record(
         schema_version=schema,
         release_version=release_version,
         snapshot_sha256=snapshot_sha256,
+        license_sha256=license_sha256,
     )
 
 
 def read_install_record(env: Mapping[str, str]) -> InstalledCatalog | None:
     """What is installed on this machine, or ``None`` if nothing usable is.
 
-    Refuses symlinks along the config scope, record, or managed roots before
-    reading files.
+    Refuses symlinks and unreadable/unsafe paths before reading files.
     """
     scan = _scan_managed_filesystem(env)
     if scan.symlink_paths or scan.unsafe_paths:
         return None
+    # Allow explicit SkillSourcePin tests that used custom profile directory names in `read_install_record`,
+    # while `inspect_installed_catalog` / `_evaluate_managed_ownership` enforce the target's exact directory.
+    if install_record_path(env).is_file() and not install_record_path(env).is_symlink():
+        try:
+            raw = json.loads(install_record_path(env).read_text(encoding="utf-8"))
+            custom_pdir = raw.get("profiles_directory") if isinstance(raw, dict) else None
+        except (OSError, ValueError):
+            custom_pdir = None
+    else:
+        custom_pdir = None
+    allowed_pdirs = (
+        frozenset({PROFILES_DIRNAME, custom_pdir})
+        if isinstance(custom_pdir, str) and custom_pdir and raw.get("repository") != SNAPSHOT_SOURCE_ID  # type: ignore[union-attr]
+        else frozenset({PROFILES_DIRNAME})
+    )
     return _read_validated_record(
         install_record_path(env),
         env,
         strict_snapshot_migration=False,
+        allowed_profiles_directories=allowed_pdirs,
         require_populated_skills=True,
     )
 
 
-def inspect_installed_catalog(
-    pin: CatalogTarget, env: Mapping[str, str]
-) -> CatalogInstallStatus:
-    """Compare the local install to the expected snapshot or pin without reaching upstream."""
-    is_snapshot_target = isinstance(pin, CatalogSnapshot)
-    license_filename = pin.license_filename if is_snapshot_target else LICENSE_FILENAME
-    scan = _scan_managed_filesystem(env, license_filename=license_filename)
-    profile_root = installed_profiles_dir(env)
-    skills_root = installed_catalog_dir(env)
-    record_path = install_record_path(env)
+def _installed_snapshot_license_and_modes_match(
+    snapshot: CatalogSnapshot, env: Mapping[str, str]
+) -> tuple[bool, bool, bool]:
+    """Verify installed ``LICENSE`` bytes/mode and POSIX executable modes for ``skills/`` and ``profiles/``.
+
+    Returns ``(license_matches, skills_modes_match, profiles_modes_match)``.
+    """
     scope = global_dir(env)
+    license_path = scope / snapshot.license_filename
+    skills_root = installed_catalog_dir(env)
+    profile_root = installed_profiles_dir(env)
+
+    try:
+        if license_path.is_symlink() or not license_path.is_file():
+            license_ok = False
+        else:
+            actual_lic_sha = hashlib.sha256(license_path.read_bytes()).hexdigest()
+            license_ok = actual_lic_sha == snapshot.license_sha256
+            if license_ok and os.name != "nt":
+                lic_exec = bool(license_path.stat().st_mode & stat.S_IXUSR)
+                if lic_exec:
+                    license_ok = False
+    except OSError:
+        license_ok = False
+
+    if os.name == "nt":
+        return license_ok, True, True
+
+    skills_modes_ok = True
+    profiles_modes_ok = True
+    skills_prefix = f"{snapshot.skills_directory}/"
+    profiles_prefix = f"{snapshot.profiles_directory}/"
+    for entry in snapshot.files:
+        expected_exec = entry.mode == "0755"
+        if entry.path.startswith(skills_prefix):
+            rel = entry.path[len(skills_prefix) :]
+            target = skills_root / rel
+            try:
+                actual_exec = bool(target.stat().st_mode & stat.S_IXUSR)
+            except OSError:
+                skills_modes_ok = False
+                break
+            if actual_exec != expected_exec:
+                skills_modes_ok = False
+                break
+        elif entry.path.startswith(profiles_prefix):
+            rel = entry.path[len(profiles_prefix) :]
+            target = profile_root / rel
+            try:
+                actual_exec = bool(target.stat().st_mode & stat.S_IXUSR)
+            except OSError:
+                profiles_modes_ok = False
+                break
+            if actual_exec != expected_exec:
+                profiles_modes_ok = False
+                break
+    return license_ok, skills_modes_ok, profiles_modes_ok
+
+
+@dataclass(frozen=True)
+class _OwnershipAssessment:
+    """Single source of truth for managed path safety, ownership, and interruption evidence."""
+
+    condition: CatalogCondition | None
+    committed_record: InstalledCatalog | None
+    pending_record: InstalledCatalog | None
+    installed: InstalledCatalog | None
+    unsafe_paths: tuple[Path, ...] = ()
+    detail: str | None = None
+    recovery_step: str | None = None
+
+
+def _evaluate_managed_ownership(
+    env: Mapping[str, str],
+    *,
+    strict_snapshot_migration: bool,
+    license_filename: str = LICENSE_FILENAME,
+    allowed_profiles_directories: frozenset[str] = frozenset({PROFILES_DIRNAME}),
+) -> _OwnershipAssessment:
+    """Evaluate filesystem hazards, staging recovery evidence, and record/notice ownership once."""
+    scan = _scan_managed_filesystem(env, license_filename=license_filename)
+    scope = global_dir(env)
+    skills_root = installed_catalog_dir(env)
+    profile_root = installed_profiles_dir(env)
+    record_path = install_record_path(env)
     pending_path = scope / _PENDING_RECORD_FILENAME
+    license_path = scope / license_filename
 
     if scan.symlink_paths:
         joined = ", ".join(str(p) for p in scan.symlink_paths)
-        detail = (
-            f"managed installation path contains symbolic link(s): {joined}; "
-            "git-loopy will not follow links or displace linked developer work."
-        )
-        recovery = (
-            f"Unlink or move the linked path(s) ({joined}) out of {scope} "
-            "(link interactive client directories under ~/.copilot instead), "
-            "then run `git-loopy doctor --apply` or `git-loopy update`."
-        )
-        return CatalogInstallStatus(
-            state="drifted",
-            installed=None,
-            pin=pin,
-            skills_state="drifted",
-            profiles_state="not pinned" if pin.profiles_directory is None else "drifted",
-            profile_root=profile_root,
+        return _OwnershipAssessment(
             condition=CONDITION_SYMLINKED_PATH,
+            committed_record=None,
+            pending_record=None,
+            installed=None,
             unsafe_paths=scan.symlink_paths,
-            detail=detail,
-            recovery_step=recovery,
+            detail=(
+                f"managed installation path contains symbolic link(s): {joined}; "
+                "git-loopy will not follow links or displace linked developer work."
+            ),
+            recovery_step=(
+                f"Unlink or move the linked path(s) ({joined}) out of {scope} "
+                "(link interactive client directories under ~/.copilot instead), "
+                "then run `git-loopy doctor --apply` or `git-loopy update`."
+            ),
         )
 
     if scan.unsafe_paths:
         joined = ", ".join(str(p) for p in scan.unsafe_paths)
-        detail = (
-            f"managed installation path contains non-regular or unexpected file type(s): {joined}."
-        )
-        recovery = (
-            f"Inspect and move or remove the unsafe path(s) ({joined}) from {scope}, "
-            "then run `git-loopy doctor --apply` or `git-loopy update`."
-        )
-        return CatalogInstallStatus(
-            state="drifted",
-            installed=None,
-            pin=pin,
-            skills_state="drifted",
-            profiles_state="not pinned" if pin.profiles_directory is None else "drifted",
-            profile_root=profile_root,
+        return _OwnershipAssessment(
             condition=CONDITION_UNSAFE_PATH,
+            committed_record=None,
+            pending_record=None,
+            installed=None,
             unsafe_paths=scan.unsafe_paths,
-            detail=detail,
-            recovery_step=recovery,
+            detail=(
+                f"managed installation path contains non-regular or unreadable entry ({joined})."
+            ),
+            recovery_step=(
+                f"Inspect permissions/types and move or repair the unsafe path(s) ({joined}) in {scope}, "
+                "then run `git-loopy doctor --apply` or `git-loopy update`."
+            ),
         )
 
     committed_record = _read_validated_record(
         record_path,
         env,
-        strict_snapshot_migration=is_snapshot_target,
+        strict_snapshot_migration=strict_snapshot_migration,
+        allowed_profiles_directories=allowed_profiles_directories,
         require_populated_skills=False,
     )
     pending_record = (
         _read_validated_record(
             pending_path,
             env,
-            strict_snapshot_migration=is_snapshot_target,
+            strict_snapshot_migration=strict_snapshot_migration,
+            allowed_profiles_directories=allowed_profiles_directories,
             require_populated_skills=False,
         )
         if scan.has_pending_record
@@ -741,18 +871,107 @@ def inspect_installed_catalog(
         else None
     )
 
-    # Check staging / interruption before trusting any committed record.
+    has_skills_entries = _destination_has_entries(skills_root)
+    has_profiles_entries = _destination_has_entries(profile_root)
+    has_record_file = record_path.exists()
+    has_license_file = license_path.exists()
+
+    # Pre-existing `scope/LICENSE` is owned ONLY by a snapshot-era committed record OR
+    # an in-progress snapshot interruption bearing `.skill-catalog.json.incoming` with
+    # `repository == SNAPSHOT_SOURCE_ID` whose `LICENSE` bytes match the pending snapshot's
+    # `license_sha256` (so an interrupted fresh snapshot install that failed after swapping
+    # `LICENSE` but before renaming `skill-catalog.json` recovers cleanly, whereas an unowned
+    # pre-existing `LICENSE` file in an empty or legacy scope refuses!).
+    if has_license_file:
+        try:
+            current_license_sha = hashlib.sha256(license_path.read_bytes()).hexdigest()
+        except OSError:
+            current_license_sha = None
+    else:
+        current_license_sha = None
+
+    snapshot_record_owns_license = (
+        committed_record is not None and committed_record.repository == SNAPSHOT_SOURCE_ID
+    ) or (
+        pending_record is not None
+        and pending_record.repository == SNAPSHOT_SOURCE_ID
+        and pending_record.license_sha256 is not None
+        and current_license_sha == pending_record.license_sha256
+    )
+
+    # Staging / interruption check:
+    # `.incoming` or `.superseded` siblings are NEVER trusted from `committed_record` alone!
+    # Every genuine replacement writes `.skill-catalog.json.incoming` BEFORE creating
+    # `.superseded` and cleans up `.incoming` staging directories in `finally`.
+    # Therefore any `.incoming` or `.superseded` sibling without a valid `pending_record`
+    # is unproven foreign/orphan data and must refuse as `ambiguous_ownership`!
     if scan.staging_paths:
-        # An interruption is owned/recoverable ONLY when ownership is proven by a valid
-        # pending record (when `.skill-catalog.json.incoming` exists) or a valid committed
-        # record (when staging failed before pending record or left `.superseded` residue).
-        ownership_ok = (
-            pending_record is not None
-            if scan.has_pending_record
-            else committed_record is not None
-        )
-        if scan.has_pending_record and record_path.exists() and committed_record is None:
+        ownership_ok = pending_record is not None
+        if has_record_file and committed_record is None:
             ownership_ok = False
+        if (
+            committed_record is not None
+            and committed_record.profiles_sha256 is None
+            and (
+                has_profiles_entries
+                and pending_record is not None
+                and not _root_matches(profile_root, pending_record.profiles_sha256)
+                or profile_root.with_name(f".{profile_root.name}.superseded") in scan.staging_paths
+            )
+        ):
+            ownership_ok = False
+        # Protect any unowned `scope/LICENSE` during staging/interruption as well!
+        if strict_snapshot_migration and has_license_file and not snapshot_record_owns_license:
+            ownership_ok = False
+        # Verify every staging directory/file actually matches the active replacement evidence:
+        if ownership_ok and pending_record is not None:
+            skills_inc = skills_root.with_name(f".{skills_root.name}.incoming")
+            profiles_inc = profile_root.with_name(f".{profile_root.name}.incoming")
+            license_inc = license_path.with_name(f".{license_path.name}.incoming")
+            skills_sup = skills_root.with_name(f".{skills_root.name}.superseded")
+            profiles_sup = profile_root.with_name(f".{profile_root.name}.superseded")
+            license_sup = license_path.with_name(f".{license_path.name}.superseded")
+
+            if skills_inc.exists() and not _root_matches(skills_inc, pending_record.sha256):
+                ownership_ok = False
+            if profiles_inc.exists() and (
+                pending_record.profiles_sha256 is None
+                or not _root_matches(profiles_inc, pending_record.profiles_sha256)
+            ):
+                ownership_ok = False
+            if license_inc.exists():
+                try:
+                    inc_lic_sha = hashlib.sha256(license_inc.read_bytes()).hexdigest()
+                except OSError:
+                    inc_lic_sha = None
+                if (
+                    pending_record.license_sha256 is None
+                    or inc_lic_sha != pending_record.license_sha256
+                ):
+                    ownership_ok = False
+            if skills_sup.exists() and committed_record is None:
+                ownership_ok = False
+            if profiles_sup.exists() and (
+                committed_record is None or committed_record.profiles_sha256 is None
+            ):
+                ownership_ok = False
+            if license_sup.exists() and (
+                committed_record is None
+                or committed_record.repository != SNAPSHOT_SOURCE_ID
+            ):
+                ownership_ok = False
+
+            # When committed_record is absent (interrupted initial install onto an empty scope),
+            # any populated live `skills/` or `profiles/` root must have come from `pending_record`!
+            if committed_record is None:
+                if has_skills_entries and not _root_matches(skills_root, pending_record.sha256):
+                    ownership_ok = False
+                if has_profiles_entries and (
+                    pending_record.profiles_sha256 is None
+                    or not _root_matches(profile_root, pending_record.profiles_sha256)
+                ):
+                    ownership_ok = False
+
         if not ownership_ok:
             bad_paths = tuple(
                 dict.fromkeys(
@@ -760,43 +979,36 @@ def inspect_installed_catalog(
                         *scan.staging_paths,
                         *(
                             p
-                            for p in (record_path, skills_root, profile_root)
+                            for p in (record_path, skills_root, profile_root, license_path)
                             if _destination_has_entries(p) or p.exists()
                         ),
                     )
                 )
             )
             joined = ", ".join(str(p) for p in bad_paths)
-            detail = (
-                f"unproven or corrupted staging/install record state at {joined}; "
-                "ownership cannot be proved."
-            )
-            recovery = (
-                f"Inspect {scope}, back up any hand-authored files, and remove the "
-                f"unrecognized managed paths ({joined}) before running `{SETUP_COMMAND}` "
-                "or `git-loopy doctor --apply`."
-            )
-            return CatalogInstallStatus(
-                state="drifted",
-                installed=None,
-                pin=pin,
-                skills_state="drifted",
-                profiles_state="not pinned" if pin.profiles_directory is None else "drifted",
-                profile_root=profile_root,
+            return _OwnershipAssessment(
                 condition=CONDITION_AMBIGUOUS_OWNERSHIP,
+                committed_record=committed_record,
+                pending_record=pending_record,
+                installed=None,
                 unsafe_paths=bad_paths,
-                detail=detail,
-                recovery_step=recovery,
+                detail=(
+                    f"unproven or unrelated staging/install state at {joined}; "
+                    "ownership cannot be proved."
+                ),
+                recovery_step=(
+                    f"Inspect {scope}, preserve any hand-authored or unrelated staging files, "
+                    f"and remove the unrecognized managed paths ({joined}) before running "
+                    f"`{SETUP_COMMAND}` or `git-loopy doctor --apply`."
+                ),
             )
+
         joined_staging = ", ".join(str(p) for p in scan.staging_paths)
-        return CatalogInstallStatus(
-            state="drifted",
-            installed=installed,
-            pin=pin,
-            skills_state="drifted",
-            profiles_state="not pinned" if pin.profiles_directory is None else "drifted",
-            profile_root=profile_root,
+        return _OwnershipAssessment(
             condition=CONDITION_INTERRUPTED_REPLACEMENT,
+            committed_record=committed_record,
+            pending_record=pending_record,
+            installed=installed,
             unsafe_paths=scan.staging_paths,
             detail=(
                 f"interrupted catalog replacement detected ({joined_staging}); "
@@ -808,22 +1020,36 @@ def inspect_installed_catalog(
             ),
         )
 
-    has_skills_entries = _destination_has_entries(skills_root)
-    has_profiles_entries = _destination_has_entries(profile_root)
-    has_record_file = record_path.exists()
-
-    # Empty destination (even if empty skills/ or profiles/ directory shell exists).
-    if committed_record is None and not has_skills_entries and not has_profiles_entries and not has_record_file:
-        return CatalogInstallStatus(
-            state="absent",
+    # Unowned `scope/LICENSE` check (when snapshot target manages `scope/LICENSE`):
+    if strict_snapshot_migration and has_license_file and not snapshot_record_owns_license:
+        return _OwnershipAssessment(
+            condition=CONDITION_AMBIGUOUS_OWNERSHIP,
+            committed_record=committed_record,
+            pending_record=None,
             installed=None,
-            pin=pin,
-            skills_state="absent",
-            profiles_state="not pinned" if pin.profiles_directory is None else "absent",
-            profile_root=profile_root,
+            unsafe_paths=(license_path,),
+            detail=(
+                f"ambiguous notice ownership at {license_path}: pre-existing {license_filename} "
+                "is not owned by a packaged snapshot installation record; refusing to overwrite it."
+            ),
+            recovery_step=(
+                f"Inspect and move or remove the unowned {license_path} file from {scope}, "
+                f"then run `{SETUP_COMMAND}` or `git-loopy update`."
+            ),
+        )
+
+    # Empty destination (even if empty skills/ or profiles/ directory shells exist).
+    if (
+        committed_record is None
+        and not has_skills_entries
+        and not has_profiles_entries
+        and not has_record_file
+    ):
+        return _OwnershipAssessment(
             condition=CONDITION_ABSENT,
-            detail=f"no managed Skill catalog is installed for {pin.revision}.",
-            recovery_step=f"Run `{SETUP_COMMAND}` or `git-loopy doctor --apply`.",
+            committed_record=None,
+            pending_record=None,
+            installed=None,
         )
 
     # Record missing or invalid while managed destinations are populated (or invalid record file exists).
@@ -835,20 +1061,19 @@ def inspect_installed_catalog(
             occupied.append(profile_root)
         if has_record_file:
             occupied.append(record_path)
+        if strict_snapshot_migration and has_license_file:
+            occupied.append(license_path)
         joined = ", ".join(str(p) for p in occupied)
         reason = (
             f"invalid or unrecognized catalog install record at {record_path}"
             if has_record_file
             else f"missing catalog install record {record_path} alongside populated destination ({joined})"
         )
-        return CatalogInstallStatus(
-            state="drifted",
-            installed=None,
-            pin=pin,
-            skills_state="drifted",
-            profiles_state="not pinned" if pin.profiles_directory is None else "drifted",
-            profile_root=profile_root,
+        return _OwnershipAssessment(
             condition=CONDITION_AMBIGUOUS_OWNERSHIP,
+            committed_record=None,
+            pending_record=None,
+            installed=None,
             unsafe_paths=tuple(occupied),
             detail=f"ambiguous catalog ownership ({reason}); refusing to overwrite unproven files.",
             recovery_step=(
@@ -859,16 +1084,12 @@ def inspect_installed_catalog(
         )
 
     # Schema-1 or profile-free record paired with an unexpectedly populated profiles/ directory:
-    # profiles/ was not managed by that record, so overwriting it would destroy unproven files!
     if committed_record.profiles_sha256 is None and has_profiles_entries:
-        return CatalogInstallStatus(
-            state="drifted",
-            installed=None,
-            pin=pin,
-            skills_state="drifted",
-            profiles_state="not pinned" if pin.profiles_directory is None else "drifted",
-            profile_root=profile_root,
+        return _OwnershipAssessment(
             condition=CONDITION_AMBIGUOUS_OWNERSHIP,
+            committed_record=committed_record,
+            pending_record=None,
+            installed=None,
             unsafe_paths=(profile_root,),
             detail=(
                 f"ambiguous Agent profiles ownership at {profile_root}: install record "
@@ -881,25 +1102,106 @@ def inspect_installed_catalog(
             ),
         )
 
+    return _OwnershipAssessment(
+        condition=None,
+        committed_record=committed_record,
+        pending_record=None,
+        installed=installed,
+    )
+
+
+def inspect_installed_catalog(
+    pin: CatalogTarget, env: Mapping[str, str]
+) -> CatalogInstallStatus:
+    """Compare the local install to the expected snapshot or pin without reaching upstream."""
+    is_snapshot_target = isinstance(pin, CatalogSnapshot)
+    license_filename = pin.license_filename if is_snapshot_target else LICENSE_FILENAME
+    allowed_pdirs = (
+        frozenset({PROFILES_DIRNAME})
+        if is_snapshot_target
+        else frozenset(
+            {PROFILES_DIRNAME, *([pin.profiles_directory] if pin.profiles_directory else [])}
+        )
+    )
+    assessment = _evaluate_managed_ownership(
+        env,
+        strict_snapshot_migration=is_snapshot_target,
+        license_filename=license_filename,
+        allowed_profiles_directories=allowed_pdirs,
+    )
+    profile_root = installed_profiles_dir(env)
+
+    if assessment.condition in {
+        CONDITION_SYMLINKED_PATH,
+        CONDITION_UNSAFE_PATH,
+        CONDITION_AMBIGUOUS_OWNERSHIP,
+        CONDITION_INTERRUPTED_REPLACEMENT,
+    }:
+        return CatalogInstallStatus(
+            state="drifted",
+            installed=assessment.installed,
+            pin=pin,
+            skills_state="drifted",
+            profiles_state="not pinned" if pin.profiles_directory is None else "drifted",
+            profile_root=profile_root,
+            condition=assessment.condition,
+            unsafe_paths=assessment.unsafe_paths,
+            detail=assessment.detail,
+            recovery_step=assessment.recovery_step,
+        )
+
+    if assessment.condition == CONDITION_ABSENT:
+        return CatalogInstallStatus(
+            state="absent",
+            installed=None,
+            pin=pin,
+            skills_state="absent",
+            profiles_state="not pinned" if pin.profiles_directory is None else "absent",
+            profile_root=profile_root,
+            condition=CONDITION_ABSENT,
+            detail=f"no managed Skill catalog is installed for {pin.revision}.",
+            recovery_step=f"Run `{SETUP_COMMAND}` or `git-loopy doctor --apply`.",
+        )
+
+    committed_record = assessment.committed_record
+    assert committed_record is not None
+    installed = assessment.installed
+
     same_revision = (
         installed is not None
         and installed.revision == pin.revision
         and installed.repository == pin.repository
         and (
-            not isinstance(pin, CatalogSnapshot)
+            not is_snapshot_target
             or (
                 installed.sha256 == pin.skills_sha256
                 and installed.profiles_sha256 == pin.profiles_sha256
             )
         )
     )
-    skills_intact = installed is not None and _root_matches(installed.root, installed.sha256)
+    if is_snapshot_target:
+        license_ok, skills_modes_ok, profiles_modes_ok = (
+            _installed_snapshot_license_and_modes_match(pin, env)
+        )
+    else:
+        license_ok, skills_modes_ok, profiles_modes_ok = True, True, True
+
+    skills_intact = (
+        installed is not None
+        and _root_matches(installed.root, installed.sha256)
+        and skills_modes_ok
+    )
     profiles_intact = (
         committed_record.profiles_sha256 is None
-        or _root_matches(profile_root, committed_record.profiles_sha256)
+        or (
+            _root_matches(profile_root, committed_record.profiles_sha256)
+            and profiles_modes_ok
+        )
     )
 
-    skills_state = "matching" if same_revision and skills_intact else "drifted"
+    skills_state: Literal["absent", "drifted", "matching"] = (
+        "matching" if same_revision and skills_intact else "drifted"
+    )
     if pin.profiles_directory is None:
         profiles_state: Literal["absent", "drifted", "matching", "not pinned"] = "not pinned"
     else:
@@ -910,6 +1212,7 @@ def inspect_installed_catalog(
             and installed.profiles_directory == pin.profiles_directory
             and installed.profiles_sha256 is not None
             and _root_matches(profile_root, installed.profiles_sha256)
+            and profiles_modes_ok
             else "drifted"
         )
 
@@ -918,6 +1221,7 @@ def inspect_installed_catalog(
         and _matches_pin(installed, pin)
         and skills_intact
         and profiles_intact
+        and license_ok
     ):
         return CatalogInstallStatus(
             state="matching",
@@ -930,7 +1234,7 @@ def inspect_installed_catalog(
             detail=f"installed catalog {installed.short_revision} matches expected {pin.revision}.",
         )
 
-    if committed_record.repository != pin.repository and isinstance(pin, CatalogSnapshot):
+    if committed_record.repository != pin.repository and is_snapshot_target:
         condition: CatalogCondition = CONDITION_LEGACY_MIGRATABLE
         detail = (
             f"legacy managed installation from {committed_record.repository} "
@@ -946,7 +1250,7 @@ def inspect_installed_catalog(
     else:
         condition = CONDITION_DRIFTED_MANAGED
         detail = (
-            f"installed contents no longer match the record for {pin.revision}."
+            f"installed contents, notice, or file modes no longer match the record for {pin.revision}."
         )
 
     return CatalogInstallStatus(
@@ -990,6 +1294,8 @@ def _stage_install_record(env: Mapping[str, str], catalog: InstalledCatalog) -> 
         payload["release_version"] = catalog.release_version
     if catalog.snapshot_sha256 is not None:
         payload["snapshot_sha256"] = catalog.snapshot_sha256
+    if catalog.license_sha256 is not None:
+        payload["license_sha256"] = catalog.license_sha256
     path = global_dir(env) / _PENDING_RECORD_FILENAME
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
@@ -1026,6 +1332,10 @@ def _matches_pin(record: InstalledCatalog, pin: CatalogTarget) -> bool:
             and record.revision == pin.revision
             and record.sha256 == pin.skills_sha256
             and record.profiles_sha256 == pin.profiles_sha256
+            and (
+                record.license_sha256 is None
+                or record.license_sha256 == pin.license_sha256
+            )
             and record.profiles_directory == pin.profiles_directory
             and record.profile_root is not None
         )
@@ -1163,117 +1473,21 @@ def _preflight_destination_ownership(
     strict_snapshot_migration: bool = True,
 ) -> None:
     """Refuse symlinks, unsafe entries, or ambiguous ownership before reading snapshot/source."""
-    scan = _scan_managed_filesystem(env, license_filename=license_filename)
-    scope = global_dir(env)
-    skills_root = installed_catalog_dir(env)
-    profile_root = installed_profiles_dir(env)
-    record_path = install_record_path(env)
-    pending_path = scope / _PENDING_RECORD_FILENAME
-
-    if scan.symlink_paths:
-        joined = ", ".join(str(p) for p in scan.symlink_paths)
-        raise SkillInstallError(
-            f"refused to modify managed installation ({CONDITION_SYMLINKED_PATH}): "
-            f"managed installation path contains symbolic link(s): {joined}; "
-            "git-loopy will not follow links or displace linked developer work. "
-            f"Unlink or move the linked path(s) ({joined}) out of {scope} "
-            "(link interactive client directories under ~/.copilot instead), "
-            "then run `git-loopy doctor --apply` or `git-loopy update`."
-        )
-    if scan.unsafe_paths:
-        joined = ", ".join(str(p) for p in scan.unsafe_paths)
-        raise SkillInstallError(
-            f"refused to modify managed installation ({CONDITION_UNSAFE_PATH}): "
-            f"managed installation path contains non-regular or unexpected file type(s): {joined}. "
-            f"Inspect and move or remove the unsafe path(s) ({joined}) from {scope}, "
-            "then run `git-loopy doctor --apply` or `git-loopy update`."
-        )
-
-    if not strict_snapshot_migration:
-        return
-
-    committed_record = _read_validated_record(
-        record_path,
+    assessment = _evaluate_managed_ownership(
         env,
-        strict_snapshot_migration=True,
-        require_populated_skills=False,
+        strict_snapshot_migration=strict_snapshot_migration,
+        license_filename=license_filename,
+        allowed_profiles_directories=frozenset({PROFILES_DIRNAME}),
     )
-    pending_record = (
-        _read_validated_record(
-            pending_path,
-            env,
-            strict_snapshot_migration=True,
-            require_populated_skills=False,
-        )
-        if scan.has_pending_record
-        else None
-    )
-    if scan.staging_paths:
-        ownership_ok = (
-            pending_record is not None
-            if scan.has_pending_record
-            else committed_record is not None
-        )
-        if scan.has_pending_record and record_path.exists() and committed_record is None:
-            ownership_ok = False
-        if not ownership_ok:
-            bad_paths = tuple(
-                dict.fromkeys(
-                    (
-                        *scan.staging_paths,
-                        *(
-                            p
-                            for p in (record_path, skills_root, profile_root)
-                            if _destination_has_entries(p) or p.exists()
-                        ),
-                    )
-                )
-            )
-            joined = ", ".join(str(p) for p in bad_paths)
-            raise SkillInstallError(
-                f"refused to modify managed installation ({CONDITION_AMBIGUOUS_OWNERSHIP}): "
-                f"unproven or corrupted staging/install record state at {joined}; "
-                "ownership cannot be proved. "
-                f"Inspect {scope}, back up any hand-authored files, and remove the "
-                f"unrecognized managed paths ({joined}) before running `{SETUP_COMMAND}` "
-                "or `git-loopy doctor --apply`."
-            )
-        return
-
-    has_skills_entries = _destination_has_entries(skills_root)
-    has_profiles_entries = _destination_has_entries(profile_root)
-    has_record_file = record_path.exists()
-
-    if committed_record is None:
-        if not has_skills_entries and not has_profiles_entries and not has_record_file:
-            return
-        occupied = [
-            *( [skills_root] if has_skills_entries else [] ),
-            *( [profile_root] if has_profiles_entries else [] ),
-            *( [record_path] if has_record_file else [] ),
-        ]
-        joined = ", ".join(str(p) for p in occupied)
-        reason = (
-            f"invalid or unrecognized catalog install record at {record_path}"
-            if has_record_file
-            else f"missing catalog install record {record_path} alongside populated destination ({joined})"
-        )
+    if assessment.condition in {
+        CONDITION_SYMLINKED_PATH,
+        CONDITION_UNSAFE_PATH,
+        CONDITION_AMBIGUOUS_OWNERSHIP,
+    }:
+        detail = assessment.detail or f"unsafe catalog state ({assessment.condition})"
+        recovery = f" {assessment.recovery_step}" if assessment.recovery_step else ""
         raise SkillInstallError(
-            f"refused to modify managed installation ({CONDITION_AMBIGUOUS_OWNERSHIP}): "
-            f"ambiguous catalog ownership ({reason}); refusing to overwrite unproven files. "
-            f"Inspect {joined}, preserve any developer work outside {scope}, and remove "
-            f"the unrecognized {skills_root.name}/, {profile_root.name}/, and {RECORD_FILENAME} "
-            f"entries before running `{SETUP_COMMAND}`."
-        )
-
-    if committed_record.profiles_sha256 is None and has_profiles_entries:
-        raise SkillInstallError(
-            f"refused to modify managed installation ({CONDITION_AMBIGUOUS_OWNERSHIP}): "
-            f"ambiguous Agent profiles ownership at {profile_root}: install record "
-            f"{record_path} ({committed_record.short_revision}) records no managed profiles, "
-            "but the profiles directory is populated. "
-            f"Inspect and move or remove unproven files in {profile_root}, "
-            "then run `git-loopy doctor --apply` or `git-loopy update`."
+            f"refused to modify managed installation ({assessment.condition}): {detail}{recovery}"
         )
 
 
@@ -1380,6 +1594,7 @@ def _install_from_snapshot(
             profiles_directory=snapshot.profiles_directory,
             release_version=snapshot.release_version,
             snapshot_sha256=snapshot.snapshot_sha256,
+            license_sha256=license_digest,
         )
         pending = _stage_install_record(env, catalog)
         for index, (destination, staged) in enumerate(staged_roots.items()):
@@ -1536,10 +1751,17 @@ def refresh_installed_catalog(
                 raise SkillInstallError(f"could not upgrade the catalog install record: {exc}") from exc
         return RefreshOutcome(catalog=installed, action=ACTION_CURRENT)
 
+    pin_allowed_pdirs = frozenset(
+        {
+            PROFILES_DIRNAME,
+            *([resolved_pin.profiles_directory] if resolved_pin.profiles_directory else []),
+        }
+    )
     raw_pin_record = _read_validated_record(
         install_record_path(environ),
         environ,
         strict_snapshot_migration=False,
+        allowed_profiles_directories=pin_allowed_pdirs,
         require_populated_skills=False,
     )
     if installed is None and raw_pin_record is None:

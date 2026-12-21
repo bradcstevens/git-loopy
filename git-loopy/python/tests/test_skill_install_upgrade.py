@@ -193,6 +193,11 @@ def _minimal_candidate_snapshot(
             f"---\nname: {sname}\ndescription: Snapshot {sname} ({release_version}).\n---\n\n# {sname}\n",
             encoding="utf-8",
         )
+        if sname == "code-review":
+            (sdir / "scripts").mkdir(exist_ok=True)
+            helper = sdir / "scripts" / "review-clean-record.py"
+            helper.write_text("#!/usr/bin/env python3\nprint('ok')\n", encoding="utf-8")
+            helper.chmod(0o755)
     pdir = cand / "profiles"
     pdir.mkdir(parents=True, exist_ok=True)
     for key in ("planning", "review", "implementation", "bugfix", "test", "docs", "chore"):
@@ -445,6 +450,7 @@ def test_legacy_external_pin_install_migrates_offline_removes_retired_content_an
         ),
         "release_version": full_repo_snapshot.release_version,
         "snapshot_sha256": full_repo_snapshot.snapshot_sha256,
+        "license_sha256": full_repo_snapshot.license_sha256,
         "sha256": full_repo_snapshot.skills_sha256,
         "profiles_sha256": full_repo_snapshot.profiles_sha256,
         "profiles_directory": "profiles",
@@ -526,12 +532,20 @@ def test_genuinely_empty_destinations_install_cleanly_while_populated_unowned_de
     [
         "populated_skills_missing_record",
         "populated_profiles_missing_record",
+        "unowned_license_in_empty_scope",
+        "unowned_license_alongside_legacy_record",
         "malformed_json_record",
         "unknown_repository_record",
         "invalid_digest_record",
         "snapshot_record_bad_identity",
+        "legacy_record_wrong_profiles_directory",
+        "snapshot_record_wrong_profiles_directory",
         "schema1_record_with_unowned_profiles",
         "pending_record_invalid_without_committed_record",
+        "orphan_skills_incoming_without_pending_record",
+        "orphan_profiles_superseded_without_pending_record",
+        "unrelated_skills_incoming_mismatched_with_pending_record",
+        "superseded_without_committed_record_even_with_pending_record",
     ],
 )
 def test_ambiguous_ownership_states_refuse_before_reading_snapshot_or_displacing_files(
@@ -539,7 +553,7 @@ def test_ambiguous_ownership_states_refuse_before_reading_snapshot_or_displacing
     ambiguous_case: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """AC2 & AC3: Missing/invalid ownership records refuse before reading snapshot inputs or altering files."""
+    """AC2 & AC3: Missing/invalid ownership records, unowned LICENSE, wrong profiles_directory, and unrelated staging refuse before reading snapshot inputs or altering files."""
     snapshot = _minimal_candidate_snapshot(tmp_path)
     xdg = tmp_path / f"xdg-{ambiguous_case}"
     env = {"XDG_CONFIG_HOME": str(xdg), "HOME": str(tmp_path / "home")}
@@ -561,6 +575,11 @@ def test_ambiguous_ownership_states_refuse_before_reading_snapshot_or_displacing
     elif ambiguous_case == "populated_profiles_missing_record":
         profiles_root.mkdir(parents=True)
         (profiles_root / "hand-profile.md").write_text("# Hand-authored profile\n", encoding="utf-8")
+    elif ambiguous_case == "unowned_license_in_empty_scope":
+        (scope / "LICENSE").write_text("Proprietary developer notice — do not overwrite.\n", encoding="utf-8")
+    elif ambiguous_case == "unowned_license_alongside_legacy_record":
+        _seed_v0_11_3_legacy_install(env, repo=None, schema_version=2)
+        (scope / "LICENSE").write_text("Hand-placed notice beside legacy install.\n", encoding="utf-8")
     elif ambiguous_case == "malformed_json_record":
         (skills_root / "tdd").mkdir(parents=True)
         (skills_root / "tdd" / "SKILL.md").write_text("---\nname: tdd\ndescription: x.\n---\n", encoding="utf-8")
@@ -613,6 +632,16 @@ def test_ambiguous_ownership_states_refuse_before_reading_snapshot_or_displacing
             ),
             encoding="utf-8",
         )
+    elif ambiguous_case == "legacy_record_wrong_profiles_directory":
+        _seed_v0_11_3_legacy_install(env, repo=None, schema_version=2)
+        rec = json.loads(record_path.read_text(encoding="utf-8"))
+        rec["profiles_directory"] = "roles"
+        record_path.write_text(json.dumps(rec), encoding="utf-8")
+    elif ambiguous_case == "snapshot_record_wrong_profiles_directory":
+        refresh_installed_catalog(snapshot, env=env)
+        rec = json.loads(record_path.read_text(encoding="utf-8"))
+        rec["profiles_directory"] = "roles"
+        record_path.write_text(json.dumps(rec), encoding="utf-8")
     elif ambiguous_case == "schema1_record_with_unowned_profiles":
         (skills_root / "tdd").mkdir(parents=True)
         (skills_root / "tdd" / "SKILL.md").write_text("---\nname: tdd\ndescription: x.\n---\n", encoding="utf-8")
@@ -633,6 +662,47 @@ def test_ambiguous_ownership_states_refuse_before_reading_snapshot_or_displacing
         (scope / ".skill-catalog.json.incoming").write_text("{corrupt pending", encoding="utf-8")
         (skills_root / "tdd").mkdir(parents=True)
         (skills_root / "tdd" / "SKILL.md").write_text("---\nname: tdd\ndescription: x.\n---\n", encoding="utf-8")
+    elif ambiguous_case == "orphan_skills_incoming_without_pending_record":
+        refresh_installed_catalog(snapshot, env=env)
+        orphan = scope / ".skills.incoming" / "hand-draft"
+        orphan.mkdir(parents=True)
+        (orphan / "SKILL.md").write_text("developer draft\n", encoding="utf-8")
+    elif ambiguous_case == "orphan_profiles_superseded_without_pending_record":
+        refresh_installed_catalog(snapshot, env=env)
+        orphan_sup = scope / ".profiles.superseded"
+        orphan_sup.mkdir(parents=True)
+        (orphan_sup / "important.md").write_text("do not delete\n", encoding="utf-8")
+    elif ambiguous_case == "unrelated_skills_incoming_mismatched_with_pending_record":
+        refresh_installed_catalog(snapshot, env=env)
+        # Valid pending record JSON, but `.skills.incoming` holds unrelated files whose digest != pending_record.sha256!
+        (scope / ".skill-catalog.json.incoming").write_text(
+            record_path.read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        foreign_inc = scope / ".skills.incoming" / "foreign"
+        foreign_inc.mkdir(parents=True)
+        (foreign_inc / "notes.txt").write_text("unrelated data\n", encoding="utf-8")
+    elif ambiguous_case == "superseded_without_committed_record_even_with_pending_record":
+        # Valid pending record, NO committed record, yet `.skills.superseded` exists (impossible on clean install!)
+        (scope / ".skill-catalog.json.incoming").write_text(
+            json.dumps(
+                {
+                    "schema_version": 2,
+                    "repository": SNAPSHOT_SOURCE_ID,
+                    "revision": snapshot.revision,
+                    "release_version": snapshot.release_version,
+                    "snapshot_sha256": snapshot.snapshot_sha256,
+                    "license_sha256": snapshot.license_sha256,
+                    "sha256": snapshot.skills_sha256,
+                    "profiles_sha256": snapshot.profiles_sha256,
+                    "profiles_directory": "profiles",
+                    "skills": list(snapshot.top_level_skills),
+                }
+            ),
+            encoding="utf-8",
+        )
+        (scope / ".skills.superseded").mkdir(parents=True)
+        (scope / ".skills.superseded" / "mystery.txt").write_text("unowned\n", encoding="utf-8")
 
     before = _snapshot_tree(xdg)
 
@@ -955,14 +1025,96 @@ def test_validation_failure_preserves_prior_good_install_and_interrupted_replace
         assert catalog_digest(installed_catalog_dir(step_env)) == snap_v2.skills_sha256
         assert catalog_digest(installed_profiles_dir(step_env)) == snap_v2.profiles_sha256
 
-    # 4. Managed content drift on an already-migrated install classifies as `drifted_managed` and repairs cleanly
-    (skills_root / "tdd" / "SKILL.md").write_text("---\nname: tdd\ndescription: locally edited.\n---\n", encoding="utf-8")
-    drifted_status = inspect_installed_catalog(snap_v1, env)
-    assert drifted_status.state == "drifted"
-    assert drifted_status.condition == CONDITION_DRIFTED_MANAGED
-    repaired = refresh_installed_catalog(snap_v1, env=env)
-    assert repaired.action == ACTION_REPAIRED
-    assert inspect_installed_catalog(snap_v1, env).condition == CONDITION_MATCHING
+    # 4. Managed content, notice, and executable-mode drift on an already-migrated install classify
+    #    as `drifted_managed` (never `matching`), refuse Run preflight, and repair cleanly!
+    drift_variants = ["skill_bytes", "missing_license", "modified_license"]
+    if os.name != "nt":
+        drift_variants.extend(["strip_helper_exec_bit", "unexpected_profile_exec_bit"])
+    for drift_kind in drift_variants:
+        if drift_kind == "skill_bytes":
+            (skills_root / "tdd" / "SKILL.md").write_text(
+                "---\nname: tdd\ndescription: locally edited.\n---\n", encoding="utf-8"
+            )
+        elif drift_kind == "missing_license":
+            (scope / "LICENSE").unlink()
+        elif drift_kind == "modified_license":
+            (scope / "LICENSE").write_text("tampered notice\n", encoding="utf-8")
+        elif drift_kind == "strip_helper_exec_bit":
+            (skills_root / "code-review" / "scripts" / "review-clean-record.py").chmod(0o644)
+        elif drift_kind == "unexpected_profile_exec_bit":
+            (profiles_root / "review.md").chmod(0o755)
+
+        drifted_status = inspect_installed_catalog(snap_v1, env)
+        assert drifted_status.state == "drifted", drift_kind
+        assert drifted_status.condition == CONDITION_DRIFTED_MANAGED, drift_kind
+        with monkeypatch.context() as patch:
+            patch.setattr(skill_install, "read_expected_catalog_target", lambda *_a, **_kw: snap_v1)
+            with pytest.raises(SkillInstallError, match="not matching"):
+                installed_required_skills(env)
+
+        repaired = refresh_installed_catalog(snap_v1, env=env)
+        assert repaired.action == ACTION_REPAIRED, drift_kind
+        assert inspect_installed_catalog(snap_v1, env).condition == CONDITION_MATCHING, drift_kind
+
+    # 4b. Also prove initial fresh-install interruption (no prior committed record!) recovers cleanly
+    #     across profiles_swap, license_swap, and record_commit!
+    for fresh_interrupt in ("profiles_swap", "license_swap", "record_commit"):
+        fresh_xdg = tmp_path / f"xdg-fresh-interrupt-{fresh_interrupt}"
+        fresh_env = {"XDG_CONFIG_HOME": str(fresh_xdg), "HOME": str(tmp_path / "home")}
+
+        def _interrupt_fresh(source: Path, target: Path, *, mode: str = fresh_interrupt) -> Path:
+            src_name = Path(source).name
+            tgt_name = Path(target).name
+            if mode == "profiles_swap" and src_name == ".profiles.incoming" and tgt_name == "profiles":
+                raise OSError(f"fresh interrupted at {mode}")
+            if mode == "license_swap" and src_name == ".LICENSE.incoming" and tgt_name == "LICENSE":
+                raise OSError(f"fresh interrupted at {mode}")
+            if mode == "record_commit" and src_name == ".skill-catalog.json.incoming" and tgt_name == "skill-catalog.json":
+                raise OSError(f"fresh interrupted at {mode}")
+            return real_replace(source, target)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "replace", _interrupt_fresh)
+            with pytest.raises(SkillInstallError, match=f"fresh interrupted at {fresh_interrupt}"):
+                refresh_installed_catalog(snap_v1, env=fresh_env)
+
+        fresh_status = inspect_installed_catalog(snap_v1, fresh_env)
+        assert fresh_status.condition == CONDITION_INTERRUPTED_REPLACEMENT, fresh_interrupt
+        assert fresh_status.can_replace_safely is True
+        recovered_fresh = refresh_installed_catalog(snap_v1, env=fresh_env)
+        assert recovered_fresh.action == ACTION_INSTALLED
+        assert inspect_installed_catalog(snap_v1, fresh_env).condition == CONDITION_MATCHING
+
+    # 4c. On POSIX (non-root), unreadable subdirectories inside `skills/` (installed) OR inside
+    #     `_catalog_snapshot/skills/` (source snapshot) are never silently omitted by `os.walk`:
+    #     installed unreadable subtrees classify as `unsafe_path`, refuse refresh, and recover once
+    #     permissions are restored; unreadable snapshot subtrees fail snapshot verification closed!
+    if os.name != "nt" and hasattr(os, "geteuid") and os.geteuid() != 0:
+        unreadable_dir = skills_root / "tdd"
+        unreadable_dir.chmod(0o000)
+        try:
+            unread_status = inspect_installed_catalog(snap_v1, env)
+            assert unread_status.state == "drifted"
+            assert unread_status.condition == CONDITION_UNSAFE_PATH
+            assert unread_status.is_unsafe is True
+            assert unread_status.can_replace_safely is False
+            assert unreadable_dir in unread_status.unsafe_paths
+            with pytest.raises(SkillInstallError, match=CONDITION_UNSAFE_PATH):
+                refresh_installed_catalog(snap_v1, env=env)
+        finally:
+            unreadable_dir.chmod(0o755)
+        assert inspect_installed_catalog(snap_v1, env).condition == CONDITION_MATCHING
+
+        unread_snap_dir = tmp_path / "unreadable-snapshot-copy"
+        shutil.copytree(snap_v2.root, unread_snap_dir)
+        unread_snap_skill = unread_snap_dir / "skills" / "prototype"
+        unread_snap_skill.chmod(0o000)
+        try:
+            with pytest.raises(SkillInstallError, match="invalid or corrupt"):
+                refresh_installed_catalog(env=env, snapshot_root=unread_snap_dir)
+        finally:
+            unread_snap_skill.chmod(0o755)
+        assert inspect_installed_catalog(snap_v1, env).condition == CONDITION_MATCHING
 
     # 5. Explicitly verify the shallow-clone / wheel-only fallback path produces identical
     #    offline migration semantics even when `repo=None` (no Git history available).
