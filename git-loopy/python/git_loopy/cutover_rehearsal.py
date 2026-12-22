@@ -7,19 +7,21 @@ history-preserving pull request (ADR-0109):
    :func:`git_loopy.source_release.write_source_archive` without editing
    ``VERSION``, faking an annotated Release tag, or fabricating a Promotion's
    ``VerifiedPublicationInput``, then run all ten real installed-archive
-   observations shared with :mod:`git_loopy.release_installation` after build
-   tree removal and with catalog fetches denied. The resulting
+   observations via :func:`git_loopy.release_installation.execute_bound_installation_observations`
+   after build-tree removal and with catalog fetches denied. The resulting
    ``git-loopy.cutover-rehearsal/1`` evidence is explicitly ``publishable:
    False`` and rejected by both :func:`confirm_installation_evidence` and
    :func:`confirm_smoke_evidence`.
 
 2. ``check``: repeatable, strictly read-only final comparison against the
    published ``bradcstevens/git-loopy-skills`` and ``bradcstevens/git-loopy``
-   ``refs/heads/main`` tips immediately before merge (including after #1085
-   Acceptance commits). Fails closed on dirty/wrong HEAD or tree, moved
-   published tips, lost two-parent merge ancestry (snapshot, squash, or rebase),
-   unintended GitHub closing references in merged commits, or stale rehearsal
-   evidence that proves an older commit or archive.
+   ``refs/heads/main`` tips, every paginated open destination issue number, and
+   bound rehearsal evidence immediately before merge (including after #1085
+   Acceptance commits). ``status == "ready"`` is emitted ONLY when live tip
+   checks, full paginated open destination issue checks (or an explicitly
+   supplied fresh open-issue file), and bound ``rehearsal-evidence`` all pass.
+   An explicit ``--preview-offline`` run reports ``status == "offline_preview"``
+   and ``ready_to_merge == False``.
 """
 
 from __future__ import annotations
@@ -36,25 +38,22 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from git_loopy import release_installation
 from git_loopy.catalog_snapshot import (
-    SNAPSHOT_SOURCE_ID,
     CatalogSnapshotError,
-    format_snapshot_identity,
     stage_catalog_snapshot,
 )
+from git_loopy.release_installation import (
+    InstallationEvidenceError,
+    compute_evidence_digest,
+    execute_bound_installation_observations,
+    validate_bound_observations_and_snapshot,
+)
 from git_loopy.release_smoke import (
-    BLOCKED,
     EXIT_CODES,
-    FAILED,
-    INCONCLUSIVE,
-    OBSERVED,
     PASSED,
     BoundCandidate,
     CandidateInstaller,
-    Observation,
     SmokeCandidateError,
-    UvToolInstaller,
     extract_candidate,
 )
 from git_loopy.release_version import (
@@ -71,12 +70,19 @@ from git_loopy.source_release import (
 REHEARSAL_EVIDENCE_SCHEMA = "git-loopy.cutover-rehearsal/1"
 PROVENANCE_RELPATH = Path("docs/skills/import-provenance.json")
 
+DEFAULT_SOURCE_REMOTE = "https://github.com/bradcstevens/git-loopy-skills.git"
+DEFAULT_DESTINATION_REMOTE = "https://github.com/bradcstevens/git-loopy.git"
+DEFAULT_DESTINATION_REPO = "bradcstevens/git-loopy"
+
 _HEX_SHA = re.compile(r"^[0-9a-f]{40}$")
+_REPO_SLUG = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _CLOSING_KEYWORD = re.compile(
     r"\b(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)"
     r"(?:\s*:\s*|\s+)(?:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+))?#(\d+)\b",
     re.IGNORECASE,
 )
+
+_evidence_digest = compute_evidence_digest
 
 
 class CutoverRehearsalError(ValueError):
@@ -169,11 +175,31 @@ def _git_text(repo: Path, *args: str, timeout: float = 60.0) -> str:
     return res.stdout.strip()
 
 
-def _evidence_digest(evidence: Mapping[str, Any]) -> str:
-    material = {k: v for k, v in evidence.items() if k != "evidence_digest"}
-    return hashlib.sha256(
-        json.dumps(material, sort_keys=True).encode("utf-8")
-    ).hexdigest()
+def _is_ancestor(repo: Path, ancestor: str, descendant: str) -> bool:
+    return (
+        _git_run(repo, "merge-base", "--is-ancestor", ancestor, descendant).returncode
+        == 0
+    )
+
+
+def _require_reachable_ancestor(
+    repo: Path, *, head: str, sha: str, label: str
+) -> None:
+    if not _HEX_SHA.fullmatch(sha):
+        raise CutoverRehearsalError(
+            f"{label} must be a 40-char lowercase SHA, got {sha!r}"
+        )
+    probe = _git_run(repo, "rev-parse", "--verify", f"{sha}^{{commit}}")
+    if probe.returncode != 0 or probe.stdout.strip() != sha:
+        raise CutoverRehearsalError(
+            f"{label} {sha} is absent from repository history at {head} "
+            "(snapshot, squashed or rebased imports are refused)"
+        )
+    if not _is_ancestor(repo, sha, head):
+        raise CutoverRehearsalError(
+            f"{label} {sha} is not an ancestor of candidate {head} "
+            "(moved tip, squash or lost ancestry stops landing)"
+        )
 
 
 def _require_clean_committed_head(
@@ -226,54 +252,199 @@ def _load_provenance(repo: Path, commit: str) -> dict[str, Any]:
     return data
 
 
-def _verify_two_parent_join(
-    repo: Path, *, head: str, first_tip: str, second_tip: str, label: str
-) -> str:
-    for tip_label, sha in (
-        (f"{label} destination tip", first_tip),
-        (f"{label} source tip", second_tip),
-    ):
-        if not _HEX_SHA.fullmatch(sha):
-            raise CutoverRehearsalError(
-                f"{tip_label} must be a 40-char lowercase SHA, got {sha!r}"
-            )
-        probe = _git_run(repo, "rev-parse", "--verify", f"{sha}^{{commit}}")
-        if probe.returncode != 0 or probe.stdout.strip() != sha:
-            raise CutoverRehearsalError(
-                f"{tip_label} {sha} is absent from repository history at {head} "
-                "(snapshot, squashed or rebased imports are refused)"
-            )
-        anc = _git_run(repo, "merge-base", "--is-ancestor", sha, head)
-        if anc.returncode != 0:
-            raise CutoverRehearsalError(
-                f"{tip_label} {sha} is not an ancestor of candidate {head} "
-                "(moved tip, squash or lost ancestry stops landing)"
-            )
+def _verify_merge_ancestry(
+    repo: Path,
+    *,
+    head: str,
+    provenance: Mapping[str, Any],
+) -> dict[str, object]:
+    """Verify exact initial two-parent import merge, reconciliation merges, and current tips.
 
-    merges = [
+    - Requires the exact initial two-parent merge whose parents are ``(destination_base_commit,
+      source_commit)`` (or finds the earliest chronological two-parent merge joining them,
+      never the latest tip merge!).
+    - Validates every recorded entry in ``reconciliation_merges`` (supporting two or more
+      reconciliations as well as subsequent destination-only or source-only advances, so
+      either side may advance last without assuming order).
+    - Requires both ``current_destination_commit`` and ``current_source_commit`` to be
+      reachable ancestors of ``head`` joined by two-parent merge history.
+    """
+    initial_dest = str(provenance.get("destination_base_commit") or "")
+    initial_src = str(provenance.get("source_commit") or "")
+    current_dest = str(provenance.get("current_destination_commit") or initial_dest)
+    current_src = str(provenance.get("current_source_commit") or initial_src)
+
+    _require_reachable_ancestor(
+        repo, head=head, sha=initial_dest, label="initial destination base"
+    )
+    _require_reachable_ancestor(
+        repo, head=head, sha=initial_src, label="initial source commit"
+    )
+    _require_reachable_ancestor(
+        repo, head=head, sha=current_dest, label="current destination tip"
+    )
+    _require_reachable_ancestor(
+        repo, head=head, sha=current_src, label="current source tip"
+    )
+
+    # Walk merges oldest-first (`--reverse`) so `initial_import_merge` resolves the actual
+    # first two-parent import merge (`93a11f6a...`), never a later tip reconciliation merge!
+    merges_oldest_first = [
         line.split()
-        for line in _git_text(repo, "rev-list", "--merges", "--parents", head).splitlines()
+        for line in _git_text(
+            repo, "rev-list", "--reverse", "--merges", "--parents", head
+        ).splitlines()
         if line.strip()
     ]
-    for parts in merges:
-        if len(parts) < 3:
-            continue
-        p1_ok = (
-            _git_run(repo, "merge-base", "--is-ancestor", first_tip, parts[1]).returncode
-            == 0
-        )
-        p2_ok = any(
-            _git_run(repo, "merge-base", "--is-ancestor", second_tip, parent).returncode
-            == 0
-            for parent in parts[2:]
-        )
-        if p1_ok and p2_ok:
-            return parts[0]
 
-    raise CutoverRehearsalError(
-        f"candidate {head} lacks a history-preserving two-parent merge joining "
-        f"{first_tip} and {second_tip} ({label})"
+    exact_initial = [
+        parts[0]
+        for parts in merges_oldest_first
+        if len(parts) == 3 and parts[1] == initial_dest and parts[2] == initial_src
+    ]
+    if exact_initial:
+        initial_import_merge = exact_initial[0]
+    else:
+        joining_initial = [
+            parts[0]
+            for parts in merges_oldest_first
+            if len(parts) >= 3
+            and _is_ancestor(repo, initial_dest, parts[1])
+            and any(_is_ancestor(repo, initial_src, p) for p in parts[2:])
+        ]
+        if not joining_initial:
+            raise CutoverRehearsalError(
+                f"candidate {head} lacks a two-parent merge joining initial destination "
+                f"base {initial_dest} and initial source {initial_src}"
+            )
+        initial_import_merge = joining_initial[0]
+
+    # Verify every recorded reconciliation merge entry (supports destination+source pairs,
+    # destination-only advances, or source-only advances in any order).
+    verified_reconciliations: list[dict[str, str]] = []
+    merge_commits_to_audit: list[str] = [initial_import_merge]
+    raw_reconciliations = provenance.get("reconciliation_merges") or ()
+    if not isinstance(raw_reconciliations, Sequence) or isinstance(
+        raw_reconciliations, (str, bytes)
+    ):
+        raise CutoverRehearsalError("reconciliation_merges must be a JSON array")
+
+    for index, rec in enumerate(raw_reconciliations):
+        if not isinstance(rec, Mapping):
+            raise CutoverRehearsalError(
+                f"reconciliation_merges[{index}] must be a JSON object"
+            )
+        verified_entry: dict[str, str] = {}
+        has_side = False
+        for merge_key, parents_key, side_label in (
+            ("destination_merge_commit", "destination_parents", "destination"),
+            ("source_merge_commit", "source_parents", "source"),
+        ):
+            msha = rec.get(merge_key)
+            if msha is None:
+                continue
+            has_side = True
+            msha_str = str(msha)
+            _require_reachable_ancestor(
+                repo,
+                head=head,
+                sha=msha_str,
+                label=f"reconciliation_merges[{index}].{merge_key}",
+            )
+            expected_parents = rec.get(parents_key)
+            if (
+                not isinstance(expected_parents, list)
+                or len(expected_parents) < 2
+                or not all(
+                    isinstance(p, str) and _HEX_SHA.fullmatch(p)
+                    for p in expected_parents
+                )
+            ):
+                raise CutoverRehearsalError(
+                    f"reconciliation_merges[{index}].{parents_key} must list >=2 40-char parent SHAs"
+                )
+            actual_parents = _git_text(
+                repo, "show", "-s", "--format=%P", msha_str
+            ).split()
+            if actual_parents != expected_parents:
+                raise CutoverRehearsalError(
+                    f"reconciliation_merges[{index}].{merge_key} ({side_label}) has parents "
+                    f"{actual_parents!r}, expected {expected_parents!r}"
+                )
+            verified_entry[merge_key] = msha_str
+            merge_commits_to_audit.append(msha_str)
+
+        if not has_side:
+            raise CutoverRehearsalError(
+                f"reconciliation_merges[{index}] must record destination_merge_commit and/or source_merge_commit"
+            )
+        for delta_sha in rec.get("source_delta_commits", ()):
+            _require_reachable_ancestor(
+                repo,
+                head=head,
+                sha=str(delta_sha),
+                label=f"reconciliation_merges[{index}].source_delta_commits",
+            )
+        verified_reconciliations.append(verified_entry)
+
+    # Find the earliest merge joining BOTH `current_dest` and `current_src` regardless of
+    # which side advanced last (`(dest_branch, src_branch)` OR `(merged_src_branch, newer_dest)`).
+    joining_current = [
+        parts[0]
+        for parts in merges_oldest_first
+        if len(parts) >= 3
+        and (
+            (
+                _is_ancestor(repo, current_dest, parts[1])
+                and any(_is_ancestor(repo, current_src, p) for p in parts[2:])
+            )
+            or (
+                _is_ancestor(repo, current_src, parts[1])
+                and any(_is_ancestor(repo, current_dest, p) for p in parts[2:])
+            )
+        )
+    ]
+    if not joining_current:
+        raise CutoverRehearsalError(
+            f"candidate {head} lacks a history-preserving two-parent merge joining "
+            f"current destination tip {current_dest} and current source tip {current_src}"
+        )
+
+    latest_dest_merge = (
+        initial_import_merge
+        if current_dest == initial_dest
+        else next(
+            (
+                parts[0]
+                for parts in merges_oldest_first
+                if len(parts) >= 3
+                and any(_is_ancestor(repo, current_dest, p) for p in parts[2:])
+            ),
+            joining_current[0],
+        )
     )
+    latest_src_merge = (
+        initial_import_merge
+        if current_src == initial_src
+        else next(
+            (
+                parts[0]
+                for parts in merges_oldest_first
+                if len(parts) >= 3
+                and any(_is_ancestor(repo, current_src, p) for p in parts[2:])
+            ),
+            joining_current[0],
+        )
+    )
+
+    return {
+        "initial_import_merge": initial_import_merge,
+        "current_tips_merge": joining_current[0],
+        "latest_destination_merge": latest_dest_merge,
+        "latest_source_merge": latest_src_merge,
+        "reconciliation_merges": verified_reconciliations,
+        "merge_commits_to_audit": tuple(dict.fromkeys(merge_commits_to_audit)),
+    }
 
 
 def _read_published_tip(remote_url: str, ref: str = "refs/heads/main") -> str:
@@ -311,15 +482,113 @@ def _read_published_tip(remote_url: str, ref: str = "refs/heads/main") -> str:
     return sha
 
 
+def read_open_destination_issue_numbers(
+    destination_repository: str = DEFAULT_DESTINATION_REPO,
+    *,
+    former_source_repository: str = "bradcstevens/git-loopy-skills",
+) -> frozenset[int]:
+    """Read every open issue number in `destination_repository` via paginated read-only `gh api`.
+
+    Strictly read-only (`GET repos/<owner>/<repo>/issues?state=open&per_page=100`
+    with `--paginate --slurp`), excludes pull requests the REST issues endpoint
+    mixes in, and refuses to query `former_source_repository`.
+    """
+    target = destination_repository.strip()
+    if not _REPO_SLUG.fullmatch(target):
+        raise CutoverRehearsalError(
+            f"destination repository must be owner/repo, got {destination_repository!r}"
+        )
+    if target.lower() == former_source_repository.strip().lower():
+        raise CutoverRehearsalError(
+            f"refusing to query former Skills repository {target}; only destination issues are checked"
+        )
+    query = f"repos/{target}/issues?state=open&per_page=100"
+    try:
+        res = subprocess.run(
+            ["gh", "api", query, "--paginate", "--slurp"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+            env={
+                **os.environ,
+                "GH_PROMPT_DISABLED": "1",
+            },
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CutoverRehearsalError(
+            f"cannot query paginated open destination issues for {target}: {exc}"
+        ) from exc
+    if res.returncode != 0:
+        raise CutoverRehearsalError(
+            f"paginated open destination issue read failed for {target}: "
+            f"{res.stderr.strip() or f'exit {res.returncode}'}"
+        )
+    try:
+        pages = json.loads(res.stdout)
+    except json.JSONDecodeError as exc:
+        raise CutoverRehearsalError(
+            f"malformed JSON from gh api {query}: {exc}"
+        ) from exc
+    if not isinstance(pages, list):
+        raise CutoverRehearsalError(
+            f"expected paginated list of pages from gh api {query}, got {type(pages).__name__}"
+        )
+    numbers: set[int] = set()
+    for page in pages:
+        if not isinstance(page, list):
+            raise CutoverRehearsalError(
+                f"expected list page from gh api {query}, got {type(page).__name__}"
+            )
+        for item in page:
+            if not isinstance(item, dict) or not isinstance(item.get("number"), int):
+                raise CutoverRehearsalError(
+                    f"malformed issue entry from gh api {query}: {item!r}"
+                )
+            if "pull_request" in item:
+                continue
+            numbers.add(int(item["number"]))
+    return frozenset(numbers)
+
+
+def read_open_issue_numbers_file(path: Path) -> frozenset[int]:
+    """Read an explicit JSON array or newline-delimited file of open destination issue numbers."""
+    raw = Path(path).read_text(encoding="utf-8").strip()
+    if not raw:
+        return frozenset()
+    if raw.startswith("["):
+        parsed = json.loads(raw)
+        if not isinstance(parsed, list) or not all(
+            isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in parsed
+        ):
+            raise CutoverRehearsalError(
+                f"{path} must contain a JSON array of positive integer issue numbers"
+            )
+        return frozenset(parsed)
+    nums: set[int] = set()
+    for line in raw.splitlines():
+        token = line.strip()
+        if not token:
+            continue
+        if not token.isdigit() or int(token) <= 0:
+            raise CutoverRehearsalError(
+                f"invalid issue number {token!r} in {path}"
+            )
+        nums.add(int(token))
+    return frozenset(nums)
+
+
 def _audit_closing_references(
     repo: Path,
     *,
     head: str,
     provenance: Mapping[str, Any],
+    merge_commits_to_audit: Sequence[str],
     allowed_closing_issues: frozenset[int] = frozenset(),
     open_destination_issues: frozenset[int] | None = None,
+    open_issues_source: str = "unchecked",
 ) -> dict[str, object]:
-    dest_repo = str(provenance.get("destination_repository", "bradcstevens/git-loopy")).lower()
+    dest_repo = str(provenance.get("destination_repository", DEFAULT_DESTINATION_REPO)).lower()
     current_dest = str(provenance["current_destination_commit"])
     current_src = str(provenance["current_source_commit"])
 
@@ -353,23 +622,7 @@ def _audit_closing_references(
         )
 
     # 2. Verify every recorded import/reconciliation merge commit has zero closing keywords.
-    initial_src = str(provenance["source_commit"])
-    import_merges = _git_text(
-        repo, "rev-list", "--merges", "--ancestry-path", f"{initial_src}..{head}"
-    ).splitlines()
-    if not import_merges:
-        raise CutoverRehearsalError(
-            f"cannot locate initial import merge between {initial_src} and {head}"
-        )
-    merge_commits = [
-        import_merges[-1],
-        *(
-            str(rec[key])
-            for rec in provenance.get("reconciliation_merges", ())
-            for key in ("destination_merge_commit", "source_merge_commit")
-        ),
-    ]
-    for msha in merge_commits:
+    for msha in merge_commits_to_audit:
         msg = _git_text(repo, "log", "-1", "--format=%B", msha)
         found = _CLOSING_KEYWORD.search(msg)
         if found is not None:
@@ -378,7 +631,7 @@ def _audit_closing_references(
             )
 
     # 3. Audit historical closing keywords across all reachable source commits against provenance
-    #    and optional live open destination issues.
+    #    and destination open issues.
     src_raw = _git_text(repo, "log", "--format=%H%x00%B%x1e", current_src)
     src_entries = [entry for entry in src_raw.split("\x1e") if entry.strip()]
     bare_targets: set[int] = set()
@@ -406,19 +659,30 @@ def _audit_closing_references(
             f"for source tip {current_src}"
         )
 
-    colliding_open: list[int] = []
-    if open_destination_issues is not None:
-        colliding_open = sorted(bare_targets & set(open_destination_issues))
-        if colliding_open:
-            raise CutoverRehearsalError(
-                "historical bare closing references in imported Skills commits "
-                f"collide with open destination issues: {colliding_open}"
-            )
+    if open_destination_issues is None:
+        return {
+            "source_commits_scanned": len(src_entries),
+            "closing_keyword_occurrences": occurrences,
+            "distinct_bare_targets": len(bare_targets),
+            "open_destination_issues_checked": None,
+            "open_destination_issues_source": "unchecked",
+            "open_destination_collisions": None,
+            "own_closing_references": 0,
+        }
+
+    colliding_open = sorted(bare_targets & set(open_destination_issues))
+    if colliding_open:
+        raise CutoverRehearsalError(
+            "historical bare closing references in imported Skills commits "
+            f"collide with open destination issues: {colliding_open}"
+        )
     return {
         "source_commits_scanned": len(src_entries),
         "closing_keyword_occurrences": occurrences,
         "distinct_bare_targets": len(bare_targets),
-        "open_destination_collisions": colliding_open,
+        "open_destination_issues_checked": len(open_destination_issues),
+        "open_destination_issues_source": open_issues_source,
+        "open_destination_collisions": [],
         "own_closing_references": 0,
     }
 
@@ -433,8 +697,16 @@ def verify_cutover_state(
     rehearsal_evidence_path: Path | None = None,
     allowed_closing_issues: frozenset[int] = frozenset(),
     open_destination_issues: frozenset[int] | None = None,
+    open_issues_source: str = "supplied",
+    live_tips_verified: bool = False,
+    allow_offline_preview: bool = False,
 ) -> dict[str, object]:
-    """Read-only verification of HEAD, provenance, ancestry, tips, closing refs and proof."""
+    """Read-only verification of HEAD, provenance, ancestry, tips, closing refs and proof.
+
+    Emits ``status == "ready"`` and ``ready_to_merge == True`` ONLY when
+    ``rehearsal_evidence_path`` is confirmed, ``open_destination_issues`` was
+    checked, and ``live_tips_verified`` is ``True`` (never on ``allow_offline_preview``).
+    """
     repo = Path(repository_root).resolve()
     head, tree = _require_clean_committed_head(
         repo, expected_head=expected_head, expected_tree=expected_tree
@@ -454,9 +726,13 @@ def verify_cutover_state(
             "import-provenance.json records migrated or proxy issues; backlog migration is forbidden"
         )
 
-    recorded_source = str(provenance.get("current_source_commit") or provenance.get("source_commit") or "")
+    recorded_source = str(
+        provenance.get("current_source_commit") or provenance.get("source_commit") or ""
+    )
     recorded_dest = str(
-        provenance.get("current_destination_commit") or provenance.get("destination_base_commit") or ""
+        provenance.get("current_destination_commit")
+        or provenance.get("destination_base_commit")
+        or ""
     )
     if not _HEX_SHA.fullmatch(published_source_tip):
         raise CutoverRehearsalError(
@@ -480,20 +756,7 @@ def verify_cutover_state(
             "and repeat the proofs"
         )
 
-    initial_merge = _verify_two_parent_join(
-        repo,
-        head=head,
-        first_tip=str(provenance["destination_base_commit"]),
-        second_tip=str(provenance["source_commit"]),
-        label="initial import",
-    )
-    current_merge = _verify_two_parent_join(
-        repo,
-        head=head,
-        first_tip=recorded_dest,
-        second_tip=recorded_source,
-        label="current published tips",
-    )
+    ancestry = _verify_merge_ancestry(repo, head=head, provenance=provenance)
 
     # Confirm HEAD did not mutate VERSION without a Release-line commit or create a fake Release tag.
     try:
@@ -506,12 +769,31 @@ def verify_cutover_state(
             f"cutover branch altered VERSION from {dest_version!r} to {committed_version!r}"
         )
 
+    if not allow_offline_preview:
+        if rehearsal_evidence_path is None:
+            raise CutoverRehearsalError(
+                "final readiness check requires --rehearsal-evidence bound to this exact HEAD "
+                "(pass --preview-offline only for a non-ready offline preview)"
+            )
+        if open_destination_issues is None:
+            raise CutoverRehearsalError(
+                "final readiness check requires paginated destination open-issue verification "
+                "(live gh api or explicit --open-destination-issues-file)"
+            )
+        if not live_tips_verified:
+            raise CutoverRehearsalError(
+                "final readiness check requires live remote tip reads via git ls-remote "
+                "(pass --preview-offline when supplying static tip SHAs offline)"
+            )
+
     closing_report = _audit_closing_references(
         repo,
         head=head,
         provenance=provenance,
+        merge_commits_to_audit=ancestry["merge_commits_to_audit"],  # type: ignore[arg-type]
         allowed_closing_issues=allowed_closing_issues,
         open_destination_issues=open_destination_issues,
+        open_issues_source=open_issues_source if open_destination_issues is not None else "unchecked",
     )
 
     rehearsal_summary: dict[str, object] | None = None
@@ -539,8 +821,16 @@ def verify_cutover_state(
             "catalog_snapshot": evidence["catalog_snapshot"]["revision"],
         }
 
+    is_ready = (
+        not allow_offline_preview
+        and live_tips_verified
+        and rehearsal_summary is not None
+        and open_destination_issues is not None
+    )
     return {
-        "status": "ready",
+        "status": "ready" if is_ready else "offline_preview",
+        "ready_to_merge": is_ready,
+        "live_tips_verified": live_tips_verified,
         "publishable_release": False,
         "merge_strategy_required": "merge-commit-only (--merge; never --squash or --rebase)",
         "head": head,
@@ -548,8 +838,10 @@ def verify_cutover_state(
         "version": committed_version,
         "published_source_tip": published_source_tip,
         "published_destination_tip": published_destination_tip,
-        "initial_import_merge": initial_merge,
-        "current_tips_merge": current_merge,
+        "initial_import_merge": ancestry["initial_import_merge"],
+        "current_tips_merge": ancestry["current_tips_merge"],
+        "latest_destination_merge": ancestry["latest_destination_merge"],
+        "latest_source_merge": ancestry["latest_source_merge"],
         "closing_reference_audit": closing_report,
         "rehearsal": rehearsal_summary,
     }
@@ -568,22 +860,14 @@ def prepare_cutover_archive(
         repo, expected_head=expected_head, expected_tree=expected_tree
     )
     provenance = _load_provenance(repo, head)
-    recorded_source = str(provenance["current_source_commit"])
-    recorded_dest = str(provenance["current_destination_commit"])
-    _verify_two_parent_join(
-        repo,
-        head=head,
-        first_tip=str(provenance["destination_base_commit"]),
-        second_tip=str(provenance["source_commit"]),
-        label="initial import",
+    recorded_source = str(
+        provenance.get("current_source_commit") or provenance["source_commit"]
     )
-    _verify_two_parent_join(
-        repo,
-        head=head,
-        first_tip=recorded_dest,
-        second_tip=recorded_source,
-        label="current recorded tips",
+    recorded_dest = str(
+        provenance.get("current_destination_commit")
+        or provenance["destination_base_commit"]
     )
+    _verify_merge_ancestry(repo, head=head, provenance=provenance)
 
     try:
         version = validate_repository_release_version(repo)
@@ -616,8 +900,6 @@ def prepare_cutover_archive(
         destination_commit=recorded_dest,
     )
 
-    # Verify the Git-free archive's Runner-family `--version` surfaces, offline Skill
-    # candidate contract, and staged CatalogSnapshot before installing it.
     with tempfile.TemporaryDirectory(prefix="git-loopy-cutover-archive-") as scratch:
         scratch_dir = Path(scratch)
         try:
@@ -667,14 +949,14 @@ def confirm_cutover_rehearsal_evidence(
     expected_source_commit: str | None = None,
     expected_destination_commit: str | None = None,
 ) -> CutoverCandidate:
-    """Confirm unedited, passed, non-publishable rehearsal evidence against its on-disk archive."""
+    """Confirm unedited, passed, non-publishable rehearsal evidence via shared observation validation."""
     if evidence.get("schema") != REHEARSAL_EVIDENCE_SCHEMA:
         raise CutoverRehearsalError("this is not cutover rehearsal evidence")
     if evidence.get("publishable") is not False:
         raise CutoverRehearsalError(
             "cutover rehearsal evidence must explicitly declare publishable=false"
         )
-    if evidence.get("evidence_digest") != _evidence_digest(evidence):
+    if evidence.get("evidence_digest") != compute_evidence_digest(evidence):
         raise CutoverRehearsalError("cutover rehearsal evidence was modified after recording")
     if evidence.get("verdict") != PASSED:
         raise CutoverRehearsalError(
@@ -695,7 +977,9 @@ def confirm_cutover_rehearsal_evidence(
             destination_commit=str(cand_raw["destination_commit"]),
         )
     except (KeyError, TypeError, ValueError) as exc:
-        raise CutoverRehearsalError(f"cutover rehearsal candidate metadata is incomplete: {exc}") from exc
+        raise CutoverRehearsalError(
+            f"cutover rehearsal candidate metadata is incomplete: {exc}"
+        ) from exc
 
     if candidate.candidate_proof != cand_raw.get("candidate_proof"):
         raise CutoverRehearsalError(
@@ -737,41 +1021,14 @@ def confirm_cutover_rehearsal_evidence(
             f"not rehearsed digest {candidate.archive_digest}"
         )
 
-    snap = evidence.get("catalog_snapshot")
-    if not isinstance(snap, Mapping):
-        raise CutoverRehearsalError("cutover rehearsal evidence lacks catalog_snapshot")
-    expected_snap = release_installation._expected_snapshot_identity_from_bound_candidate(
-        candidate.as_bound_candidate()
-    )
-    if dict(snap) != expected_snap or snap.get("revision") != format_snapshot_identity(
-        candidate.version, str(snap.get("snapshot_sha256", ""))
-    ):
-        raise CutoverRehearsalError(
-            "cutover rehearsal catalog_snapshot does not match the bound archive"
+    try:
+        validate_bound_observations_and_snapshot(
+            evidence,
+            candidate.as_bound_candidate(),
+            label="cutover rehearsal",
         )
-
-    observations = evidence.get("observations")
-    if not isinstance(observations, list) or len(observations) != len(
-        release_installation.REQUIRED_OBSERVATIONS
-    ):
-        raise CutoverRehearsalError("cutover rehearsal lacks required observations")
-    seen_names: list[str] = []
-    for item in observations:
-        if (
-            not isinstance(item, Mapping)
-            or set(item.keys()) - {"name", "status", "detail", "host"}
-            or item.get("host") is not None
-            or item.get("status") != OBSERVED
-            or not isinstance(item.get("name"), str)
-            or not isinstance(item.get("detail"), str)
-            or not item.get("detail")
-        ):
-            raise CutoverRehearsalError("cutover rehearsal observation entry is invalid")
-        seen_names.append(str(item["name"]))
-    if tuple(seen_names) != release_installation.REQUIRED_OBSERVATIONS:
-        raise CutoverRehearsalError("cutover rehearsal observations do not match REQUIRED_OBSERVATIONS")
-    if evidence.get("residue") != []:
-        raise CutoverRehearsalError("cutover rehearsal left workspace residue")
+    except InstallationEvidenceError as exc:
+        raise CutoverRehearsalError(str(exc)) from exc
     return candidate
 
 
@@ -785,7 +1042,7 @@ def run_cutover_rehearsal(
     expected_tree: str | None = None,
     installer: CandidateInstaller | None = None,
 ) -> tuple[int, dict[str, Any]]:
-    """Generate exact HEAD archive and run all ten `release_installation` observations."""
+    """Generate exact HEAD archive and delegate all ten observations to `release_installation`."""
     workspace = Path(workspace).resolve()
     output = Path(evidence_output).resolve()
     archive_path = Path(archive_output).resolve()
@@ -802,159 +1059,28 @@ def run_cutover_rehearsal(
         expected_head=expected_head,
         expected_tree=expected_tree,
     )
-    observations: list[Observation] = []
-    diagnostics: list[str] = []
-    residue: list[str] = []
-    snapshot_identity: dict[str, object] | None = None
-    status = INCONCLUSIVE
-    current = "clean-install"
-    owned = False
-    chosen_installer = installer if installer is not None else UvToolInstaller()
-
-    try:
-        with release_installation._interruptions_block():
-            workspace.mkdir(parents=True)
-            owned = True
-            installed = release_installation.install_candidate(
-                candidate.as_bound_candidate(),
-                workspace=workspace,
-                installer=chosen_installer,
-                ambient=os.environ,
-            )
-            (
-                installed,
-                expected_snapshot,
-                git_guard_log,
-            ) = release_installation._prepare_post_build_environment(
-                installed, workspace, expected_version=candidate.version
-            )
-            snapshot_identity = {
-                "source": SNAPSHOT_SOURCE_ID,
-                "revision": expected_snapshot.revision,
-                "release_version": expected_snapshot.release_version,
-                "snapshot_sha256": expected_snapshot.snapshot_sha256,
-                "skills_sha256": expected_snapshot.skills_sha256,
-                "profiles_sha256": expected_snapshot.profiles_sha256,
-                "license_sha256": expected_snapshot.license_sha256,
-            }
-            observations.append(
-                Observation(
-                    current,
-                    OBSERVED,
-                    f"{installed.detail}; build tree removed; post-removal --version verified; catalog fetches denied",
-                )
-            )
-            steps = (
-                ("command-inventory", lambda: release_installation._inventory(installed)),
-                ("init-cancelled", lambda: release_installation._cancelled(installed, workspace)),
-                (
-                    "init-saved",
-                    lambda: release_installation._saved(
-                        installed, expected_snapshot, git_guard_log
-                    ),
-                ),
-                (
-                    "refresh-unchanged",
-                    lambda: release_installation._refresh_unchanged(
-                        installed, workspace, expected_snapshot, git_guard_log
-                    ),
-                ),
-                (
-                    "legacy-upgrade",
-                    lambda: release_installation._legacy_upgrade(
-                        installed, workspace, expected_snapshot, git_guard_log
-                    ),
-                ),
-                (
-                    "inspection-readonly",
-                    lambda: release_installation._inspection_readonly(
-                        installed, workspace, expected_snapshot, git_guard_log
-                    ),
-                ),
-                (
-                    "update-and-repair",
-                    lambda: release_installation._update_and_repair(
-                        installed, workspace, expected_snapshot, git_guard_log
-                    ),
-                ),
-                (
-                    "planner-and-preflight",
-                    lambda: release_installation._planner_and_preflight(
-                        installed, workspace, expected_snapshot, git_guard_log
-                    ),
-                ),
-                (
-                    "refusals-and-recovery",
-                    lambda: release_installation._refusals_and_recovery(
-                        installed, workspace, expected_snapshot, git_guard_log
-                    ),
-                ),
-            )
-            for step_name, run_step in steps:
-                current = step_name
-                observations.append(run_step())
-    except release_installation._ObservationFailed as exc:
-        status = FAILED
-        observations.append(Observation(current, FAILED, str(exc)))
-    except release_installation.SmokeBlocked as exc:
-        status = BLOCKED
-        observations.append(Observation(current, BLOCKED, str(exc)))
-    except release_installation.CandidateInstallationError as exc:
-        status = (
-            BLOCKED
-            if (
-                isinstance(exc.__cause__, subprocess.TimeoutExpired)
-                or release_installation._service_unavailable(str(exc))
-            )
-            else FAILED
-        )
-        observations.append(Observation(current, status, str(exc)))
-    except SmokeCandidateError as exc:
-        status = FAILED
-        observations.append(Observation(current, FAILED, str(exc)))
-    except subprocess.TimeoutExpired as exc:
-        status = FAILED if current == "clean-install" else BLOCKED
-        observations.append(Observation(current, status, f"command timed out: {exc}"))
-    except Exception as exc:
-        status = FAILED
-        observations.append(Observation(current, FAILED, f"{type(exc).__name__}: {exc}"))
-    finally:
-        if owned:
-            try:
-                release_installation._reclaim_workspace(workspace)
-            except OSError as exc:
-                status = BLOCKED
-                residue.append(str(workspace))
-                diagnostics.append(f"could not reclaim the private workspace: {exc}")
-
-    if any(item.status == FAILED for item in observations):
-        status = FAILED
-    elif any(item.status == BLOCKED for item in observations):
-        status = BLOCKED
-    elif status != BLOCKED:
-        status = (
-            PASSED
-            if (
-                len(observations) == len(release_installation.REQUIRED_OBSERVATIONS)
-                and all(item.status == OBSERVED for item in observations)
-            )
-            else INCONCLUSIVE
-        )
+    run_res = execute_bound_installation_observations(
+        lambda: (candidate.as_bound_candidate(), candidate.payload()),
+        workspace=workspace,
+        protected_outputs=(output, archive_path),
+        installer=installer,
+        initial_identity=candidate.payload(),
+    )
 
     evidence: dict[str, Any] = {
         "schema": REHEARSAL_EVIDENCE_SCHEMA,
         "publishable": False,
-        "verdict": status,
-        "candidate": candidate.payload(),
-        "catalog_snapshot": snapshot_identity,
-        "observations": [item.payload() for item in observations],
-        "residue": residue,
-        "diagnostics": diagnostics,
+        "verdict": run_res.verdict,
+        "candidate": run_res.candidate_identity,
+        "catalog_snapshot": run_res.catalog_snapshot,
+        "observations": [item.payload() for item in run_res.observations],
+        "residue": list(run_res.residue),
+        "diagnostics": list(run_res.diagnostics),
     }
-    evidence["evidence_digest"] = _evidence_digest(evidence)
+    evidence["evidence_digest"] = compute_evidence_digest(evidence)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return EXIT_CODES[status], evidence
+    return EXIT_CODES[run_res.verdict], evidence
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -986,18 +1112,23 @@ def _build_parser() -> argparse.ArgumentParser:
 
     check = sub.add_parser(
         "check",
-        help="Repeatable read-only final comparison against published Skills and destination main tips.",
+        help="Repeatable read-only final comparison against published tips, open destination issues, and proof.",
     )
     check.add_argument("--repository-root", type=Path, default=Path.cwd())
     check.add_argument(
         "--source-remote",
-        default="https://github.com/bradcstevens/git-loopy-skills.git",
+        default=DEFAULT_SOURCE_REMOTE,
         help="Git URL or local repository path for published Skills main (read-only ls-remote)",
     )
     check.add_argument(
         "--destination-remote",
-        default="https://github.com/bradcstevens/git-loopy.git",
+        default=DEFAULT_DESTINATION_REMOTE,
         help="Git URL or local repository path for published destination main (read-only ls-remote)",
+    )
+    check.add_argument(
+        "--destination-repo",
+        default=DEFAULT_DESTINATION_REPO,
+        help="GitHub owner/repo for paginated read-only open destination issue check",
     )
     check.add_argument("--published-source-tip", help="explicit 40-char published source SHA")
     check.add_argument(
@@ -1008,7 +1139,17 @@ def _build_parser() -> argparse.ArgumentParser:
     check.add_argument(
         "--rehearsal-evidence",
         type=Path,
-        help="optional cutover-rehearsal evidence JSON that must bind this exact HEAD and tips",
+        help="cutover-rehearsal evidence JSON bound to this exact HEAD and tips (required unless --preview-offline)",
+    )
+    check.add_argument(
+        "--open-destination-issues-file",
+        type=Path,
+        help="explicit fresh JSON/line list of open destination issue numbers (replaces live gh api query)",
+    )
+    check.add_argument(
+        "--preview-offline",
+        action="store_true",
+        help="run an offline ancestry/provenance preview (`status: offline_preview`, never `ready`)",
     )
     check.add_argument(
         "--allow-closing-issue",
@@ -1053,10 +1194,31 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
 
         if args.subcommand == "check":
-            src_tip = args.published_source_tip or _read_published_tip(args.source_remote)
-            dst_tip = args.published_destination_tip or _read_published_tip(
-                args.destination_remote
+            live_src = _read_published_tip(args.source_remote) if not args.published_source_tip else None
+            live_dst = (
+                _read_published_tip(args.destination_remote)
+                if not args.published_destination_tip
+                else None
             )
+            src_tip = args.published_source_tip or live_src
+            dst_tip = args.published_destination_tip or live_dst
+            assert src_tip is not None and dst_tip is not None
+            live_tips_verified = (
+                args.published_source_tip is None and args.published_destination_tip is None
+            )
+
+            open_issues: frozenset[int] | None
+            open_source: str
+            if args.open_destination_issues_file is not None:
+                open_issues = read_open_issue_numbers_file(args.open_destination_issues_file)
+                open_source = f"file:{Path(args.open_destination_issues_file).resolve().as_posix()}"
+            elif args.preview_offline:
+                open_issues = None
+                open_source = "unchecked"
+            else:
+                open_issues = read_open_destination_issue_numbers(args.destination_repo)
+                open_source = f"gh-api:{args.destination_repo}"
+
             report = verify_cutover_state(
                 args.repository_root,
                 published_source_tip=src_tip,
@@ -1065,6 +1227,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 expected_tree=args.expected_tree,
                 rehearsal_evidence_path=args.rehearsal_evidence,
                 allowed_closing_issues=frozenset(args.allow_closing_issue),
+                open_destination_issues=open_issues,
+                open_issues_source=open_source,
+                live_tips_verified=live_tips_verified,
+                allow_offline_preview=args.preview_offline,
             )
             print(json.dumps(report, indent=2, sort_keys=True))
             return 0

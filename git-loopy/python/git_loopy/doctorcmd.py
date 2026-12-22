@@ -28,12 +28,8 @@ from .skill_catalog import (
 )
 from .skill_install import (
     CONDITION_ABSENT,
-    CONDITION_AMBIGUOUS_OWNERSHIP,
-    CONDITION_INTERRUPTED_REPLACEMENT,
     CONDITION_LEGACY_MIGRATABLE,
     CONDITION_STALE_SNAPSHOT,
-    CONDITION_SYMLINKED_PATH,
-    CONDITION_UNSAFE_PATH,
     CatalogInstallStatus,
     CatalogTarget,
     SkillInstallError,
@@ -218,12 +214,7 @@ def _render_unverified_expected_snapshot(
 ) -> None:
     """Report a corrupt/missing packaged snapshot alongside shared local ownership facts."""
     ownership = inspect_managed_ownership(env)
-    if ownership.condition in {
-        CONDITION_SYMLINKED_PATH,
-        CONDITION_AMBIGUOUS_OWNERSHIP,
-        CONDITION_UNSAFE_PATH,
-        CONDITION_INTERRUPTED_REPLACEMENT,
-    }:
+    if ownership.is_unsafe or ownership.is_interrupted:
         local_note = (
             f"local state {ownership.condition}: "
             f"{_join_detail_and_recovery(ownership.detail, ownership.recovery_step)}"

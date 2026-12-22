@@ -46,6 +46,7 @@ from .catalog_snapshot import (
     CatalogSnapshotError,
     load_packaged_snapshot,
     parse_snapshot_identity,
+    regular_tree_digest_lines,
 )
 from .skill_candidate import LICENSE_FILENAME
 from .settings import global_dir
@@ -98,6 +99,15 @@ CatalogCondition = Literal[
     "ambiguous_ownership",
     "unsafe_path",
 ]
+
+#: Single canonical unsafe-ownership condition set shared by inspection, refresh, and `doctor`.
+UNSAFE_CATALOG_CONDITIONS: frozenset[CatalogCondition] = frozenset(
+    {
+        CONDITION_SYMLINKED_PATH,
+        CONDITION_AMBIGUOUS_OWNERSHIP,
+        CONDITION_UNSAFE_PATH,
+    }
+)
 
 #: What one refresh did, for callers that report it.
 ACTION_INSTALLED = "installed"
@@ -214,11 +224,7 @@ class CatalogInstallStatus:
     @property
     def is_unsafe(self) -> bool:
         """True when ownership cannot be proved or a managed path is linked/unsafe."""
-        return self.condition in {
-            CONDITION_SYMLINKED_PATH,
-            CONDITION_AMBIGUOUS_OWNERSHIP,
-            CONDITION_UNSAFE_PATH,
-        }
+        return self.condition in UNSAFE_CATALOG_CONDITIONS
 
     @property
     def is_interrupted(self) -> bool:
@@ -403,51 +409,13 @@ def _catalog_skills(root: Path) -> tuple[str, ...]:
 def catalog_digest(root: Path) -> str:
     """A digest over the installed catalog's layout and content without following symlinks.
 
-    What makes "the installed catalog is a copy of the pin" checkable rather
-    than asserted: a Run compares this against the recorded digest, so a Skill
-    edited in place is repaired on the next start instead of quietly becoming
-    guidance nobody pinned. A symlink contributes its *target* rather than what
-    it points at, and linked directories are never descended into, so nothing
-    outside the catalog can be read or absorbed into the digest. Any unreadable
-    directory or file raises ``OSError`` rather than silently omitting entries.
+    Delegates regular/symlink/special line formatting to
+    :func:`git_loopy.catalog_snapshot.regular_tree_digest_lines` so snapshot
+    staging (`tree_content_digest`) and installed root checks share one digest
+    format while preserving explicit legacy symlink-target and special-entry
+    detection without descending into linked directories.
     """
-    def _onerror(err: OSError) -> None:
-        raise err
-
-    lines: list[str] = []
-    if not root.is_symlink() and root.is_dir():
-        for dirpath, dirnames, filenames in os.walk(
-            root, followlinks=False, onerror=_onerror
-        ):
-            dirnames.sort()
-            filenames.sort()
-            current = Path(dirpath)
-            kept_dirs: list[str] = []
-            entries: list[tuple[str, bool]] = []
-            for dname in dirnames:
-                dpath = current / dname
-                if dpath.is_symlink():
-                    entries.append((dname, False))
-                else:
-                    kept_dirs.append(dname)
-                    entries.append((dname, True))
-            dirnames[:] = kept_dirs
-            for fname in filenames:
-                entries.append((fname, False))
-            for name, is_dir_entry in entries:
-                path = current / name
-                relative = path.relative_to(root).as_posix()
-                if path.is_symlink():
-                    lines.append(f"l {relative} {path.readlink().as_posix()}")
-                elif is_dir_entry:
-                    lines.append(f"d {relative}")
-                elif path.is_file():
-                    lines.append(
-                        f"f {relative} {hashlib.sha256(path.read_bytes()).hexdigest()}"
-                    )
-                else:
-                    lines.append(f"o {relative}")
-        lines.sort(key=lambda row: row.split(" ", 2)[1])
+    lines = regular_tree_digest_lines(root, reject_non_regular=False)
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
 
 
@@ -861,6 +829,14 @@ class CatalogOwnershipAssessment:
     detail: str | None = None
     recovery_step: str | None = None
 
+    @property
+    def is_unsafe(self) -> bool:
+        return self.condition in UNSAFE_CATALOG_CONDITIONS
+
+    @property
+    def is_interrupted(self) -> bool:
+        return self.condition == CONDITION_INTERRUPTED_REPLACEMENT
+
 
 _OwnershipAssessment = CatalogOwnershipAssessment
 
@@ -1208,12 +1184,8 @@ def inspect_installed_catalog(
     skills_root = installed_catalog_dir(env)
     profile_root = installed_profiles_dir(env)
 
-    if assessment.condition in {
-        CONDITION_SYMLINKED_PATH,
-        CONDITION_UNSAFE_PATH,
-        CONDITION_AMBIGUOUS_OWNERSHIP,
-        CONDITION_INTERRUPTED_REPLACEMENT,
-    }:
+    if assessment.is_unsafe or assessment.is_interrupted:
+        assert assessment.condition is not None
         if assessment.condition == CONDITION_INTERRUPTED_REPLACEMENT:
             obs_parts = [
                 f"committed {assessment.committed_record.identity}"
@@ -1539,11 +1511,7 @@ def _preflight_destination_ownership(
         license_filename=license_filename,
         allowed_profiles_directories=frozenset({PROFILES_DIRNAME}),
     )
-    if assessment.condition in {
-        CONDITION_SYMLINKED_PATH,
-        CONDITION_UNSAFE_PATH,
-        CONDITION_AMBIGUOUS_OWNERSHIP,
-    }:
+    if assessment.is_unsafe:
         detail = assessment.detail or f"unsafe catalog state ({assessment.condition})"
         recovery = f" {assessment.recovery_step}" if assessment.recovery_step else ""
         raise SkillInstallError(

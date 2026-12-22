@@ -372,16 +372,34 @@ def test_combined_head_switches_authoring_consumers_contract_notices_guidance_an
         )
         head = _git(clean_clone, "rev-parse", "HEAD")
         tree = _git(clean_clone, "rev-parse", "HEAD^{tree}")
+        # Without live remote tips + bound rehearsal evidence + open-issue check, `verify_cutover_state`
+        # refuses final readiness unless `allow_offline_preview=True` (which reports `offline_preview`,
+        # never `ready`!).
+        with pytest.raises(CutoverRehearsalError, match="requires --rehearsal-evidence"):
+            verify_cutover_state(
+                clean_clone,
+                published_source_tip=provenance["current_source_commit"],
+                published_destination_tip=provenance["current_destination_commit"],
+                expected_head=head,
+                expected_tree=tree,
+            )
         report = verify_cutover_state(
             clean_clone,
             published_source_tip=provenance["current_source_commit"],
             published_destination_tip=provenance["current_destination_commit"],
             expected_head=head,
             expected_tree=tree,
+            allow_offline_preview=True,
         )
-        assert report["status"] == "ready"
+        assert report["status"] == "offline_preview"
+        assert report["ready_to_merge"] is False
         assert report["publishable_release"] is False
         assert report["version"] == "0.11.3"
+        # Crucially: `initial_import_merge` resolves the actual first import merge (`93a11f6a...`),
+        # distinct from the later reconciliation merge (`91ce9b38...`)!
+        assert str(report["initial_import_merge"]).startswith("93a11f6a")
+        assert str(report["current_tips_merge"]).startswith("91ce9b38")
+        assert report["initial_import_merge"] != report["current_tips_merge"]
 
 
 def test_rehearsal_shares_all_ten_observations_without_version_bump_and_keeps_evidence_nonpublishable(
@@ -454,7 +472,110 @@ def test_rehearsal_shares_all_ten_observations_without_version_bump_and_keeps_ev
     with pytest.raises(release_smoke.SmokeEvidenceError, match="not release smoke"):
         release_smoke.confirm_smoke_evidence(evidence, fake_pub_input)
 
-    # CLI `check` against the disposable remote repositories passes on exact clean HEAD + bound evidence.
+    # CLI `check` refuses to print `status: ready` without paginated destination open-issue check
+    # (or explicit `--open-destination-issues-file`), and refuses without `--rehearsal-evidence`!
+    no_ev = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "git_loopy.cutover_rehearsal",
+            "check",
+            "--repository-root",
+            str(cand_repo),
+            "--source-remote",
+            str(fx["source_repo"]),
+            "--destination-remote",
+            str(fx["dest_repo"]),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert no_ev.returncode != 0
+    assert "requires --rehearsal-evidence" in no_ev.stderr
+
+    # Static `--published-source-tip` / `--published-destination-tip` without `--preview-offline`
+    # refuses final readiness so offline test flags can never masquerade as live `ready`!
+    open_issues_file = tmp_path / "open-issues.json"
+    open_issues_file.write_text("[1068, 1084, 1085]\n", encoding="utf-8")
+    static_no_preview = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "git_loopy.cutover_rehearsal",
+            "check",
+            "--repository-root",
+            str(cand_repo),
+            "--published-source-tip",
+            fx["current_src_sha"],
+            "--published-destination-tip",
+            fx["current_dest_sha"],
+            "--rehearsal-evidence",
+            str(evidence_path),
+            "--open-destination-issues-file",
+            str(open_issues_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert static_no_preview.returncode != 0
+    assert "requires live remote tip reads" in static_no_preview.stderr
+
+    # With `--preview-offline`, CLI prints `status: offline_preview` and `ready_to_merge: false`.
+    preview_check = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "git_loopy.cutover_rehearsal",
+            "check",
+            "--repository-root",
+            str(cand_repo),
+            "--published-source-tip",
+            fx["current_src_sha"],
+            "--published-destination-tip",
+            fx["current_dest_sha"],
+            "--preview-offline",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert preview_check.returncode == 0, preview_check.stderr
+    preview_doc = json.loads(preview_check.stdout)
+    assert preview_doc["status"] == "offline_preview"
+    assert preview_doc["ready_to_merge"] is False
+
+    # CLI `check` against live `ls-remote` repositories + paginated `gh api` substitute (multi-page,
+    # filtering out PRs and confirming zero former-repo queries!) + bound evidence prints `status: ready`!
+    fake_gh_dir = tmp_path / "fake-gh-bin"
+    fake_gh_dir.mkdir()
+    gh_calls_log = tmp_path / "gh-calls.jsonl"
+    fake_gh = fake_gh_dir / "gh"
+    fake_gh.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        f"with open({str(gh_calls_log)!r}, 'a', encoding='utf-8') as fh:\n"
+        "    fh.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "args = sys.argv[1:]\n"
+        "if args == ['api', 'repos/bradcstevens/git-loopy/issues?state=open&per_page=100', '--paginate', '--slurp']:\n"
+        "    # Multi-page output: page 1 has issues; page 2 has an open PR #12 (must be ignored) + issue #1085!\n"
+        "    pages = [\n"
+        "        [{'number': 1068, 'state': 'open'}, {'number': 1084, 'state': 'open'}],\n"
+        "        [{'number': 12, 'state': 'open', 'pull_request': {'url': 'https://api.github.com/pulls/12'}}, {'number': 1085, 'state': 'open'}],\n"
+        "    ]\n"
+        "    print(json.dumps(pages))\n"
+        "    raise SystemExit(0)\n"
+        "sys.stderr.write(f'unexpected gh call: {args}\\n')\n"
+        "raise SystemExit(99)\n",
+        encoding="utf-8",
+    )
+    fake_gh.chmod(0o755)
+    check_env = {
+        **dict(__import__("os").environ),
+        "PATH": f"{fake_gh_dir}:{__import__('os').environ.get('PATH', '')}",
+    }
+
     out_check = subprocess.run(
         [
             sys.executable,
@@ -474,13 +595,29 @@ def test_rehearsal_shares_all_ten_observations_without_version_bump_and_keeps_ev
             "--rehearsal-evidence",
             str(evidence_path),
         ],
+        env=check_env,
         capture_output=True,
         text=True,
         check=False,
     )
     assert out_check.returncode == 0, out_check.stderr
     report = json.loads(out_check.stdout)
+    assert report["status"] == "ready"
+    assert report["ready_to_merge"] is True
+    assert report["live_tips_verified"] is True
+    assert report["initial_import_merge"] == fx["import_merge_sha"]
+    assert report["initial_import_merge"] != report["current_tips_merge"]
+    assert report["closing_reference_audit"]["open_destination_issues_checked"] == 3
+    assert report["closing_reference_audit"]["open_destination_collisions"] == []
     assert report["rehearsal"]["candidate_proof"] == confirmed.candidate_proof
+    gh_calls = [json.loads(line) for line in gh_calls_log.read_text(encoding="utf-8").splitlines()]
+    assert gh_calls == [
+        ["api", "repos/bradcstevens/git-loopy/issues?state=open&per_page=100", "--paginate", "--slurp"]
+    ]
+
+    # Attempting to pass `bradcstevens/git-loopy-skills` as destination repo is refused outright!
+    with pytest.raises(CutoverRehearsalError, match="refusing to query former Skills repository"):
+        cutover_rehearsal.read_open_destination_issue_numbers("bradcstevens/git-loopy-skills")
 
 
 def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_refs_fail_closed(
@@ -527,6 +664,7 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
             published_source_tip=fx["current_src_sha"],
             published_destination_tip=fx["current_dest_sha"],
             expected_head="f" * 40,
+            allow_offline_preview=True,
         )
     with pytest.raises(CutoverRehearsalError, match="candidate tree is"):
         verify_cutover_state(
@@ -534,6 +672,7 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
             published_source_tip=fx["current_src_sha"],
             published_destination_tip=fx["current_dest_sha"],
             expected_tree="e" * 40,
+            allow_offline_preview=True,
         )
 
     # 2. Dirty working tree fails both `prepare_cutover_archive` and `verify_cutover_state`.
@@ -547,6 +686,7 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
                 cand_repo,
                 published_source_tip=fx["current_src_sha"],
                 published_destination_tip=fx["current_dest_sha"],
+                allow_offline_preview=True,
             )
     finally:
         untracked.unlink()
@@ -566,6 +706,8 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
             published_source_tip=fx["current_src_sha"],
             published_destination_tip=fx["current_dest_sha"],
             rehearsal_evidence_path=evidence_path,
+            open_destination_issues=frozenset({1068, 1084, 1085}),
+            live_tips_verified=True,
         )
 
     # 4. Published Skills `main` advances -> check stops landing, requires reconciliation, and invalidates prior proof!
@@ -579,6 +721,7 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
             cand_repo,
             published_source_tip=moved_src_sha,
             published_destination_tip=fx["current_dest_sha"],
+            allow_offline_preview=True,
         )
 
     # Even if someone edits `import-provenance.json` to name `moved_src_sha` via a squash merge
@@ -606,6 +749,7 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
             squash_clone,
             published_source_tip=moved_src_sha,
             published_destination_tip=fx["current_dest_sha"],
+            allow_offline_preview=True,
         )
 
     # 5. Published destination `main` advances -> check stops landing until reconciled!
@@ -622,6 +766,7 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
             cand_repo,
             published_source_tip=fx["current_src_sha"],
             published_destination_tip=moved_dest_sha,
+            allow_offline_preview=True,
         )
 
     # 6. Reconcile both moved tips with genuine two-parent merges, update provenance, and verify
@@ -662,6 +807,8 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
             published_source_tip=moved_src_sha,
             published_destination_tip=moved_dest_sha,
             rehearsal_evidence_path=evidence_path,
+            open_destination_issues=frozenset({1068, 1084, 1085}),
+            live_tips_verified=True,
         )
 
     # Fresh archive + bound evidence on `reconciled_head` restores readiness!
@@ -697,16 +844,111 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
         expected_head=reconciled_head,
         rehearsal_evidence_path=new_ev_path,
         open_destination_issues=frozenset({1068, 1084, 1085}),
+        live_tips_verified=True,
     )
     assert ready_report["status"] == "ready"
+    assert ready_report["ready_to_merge"] is True
+    assert ready_report["initial_import_merge"] == fx["import_merge_sha"]
+    assert ready_report["current_tips_merge"] == s_m2
+    assert ready_report["initial_import_merge"] != ready_report["current_tips_merge"]
+
+    # 6b. Subsequent destination-only advance (where destination `main` moves AGAIN while Skills `main`
+    #     stays at `moved_src_sha`!) validates both original parents and both newer tips without assuming
+    #     which side advanced last!
+    (dest_repo / "GLOSSARY.md").write_text(
+        (dest_repo / "GLOSSARY.md").read_text(encoding="utf-8") + "\n",
+        encoding="utf-8",
+    )
+    _git(dest_repo, "add", "-A")
+    _git(dest_repo, "commit", "-q", "-m", "docs: second destination-only advance")
+    dest_only_sha = _git(dest_repo, "rev-parse", "HEAD")
+
+    with pytest.raises(CutoverRehearsalError, match="published destination main moved"):
+        verify_cutover_state(
+            cand_repo,
+            published_source_tip=moved_src_sha,
+            published_destination_tip=dest_only_sha,
+            rehearsal_evidence_path=new_ev_path,
+            open_destination_issues=frozenset({1068, 1084, 1085}),
+            live_tips_verified=True,
+        )
+
+    _git(cand_repo, "fetch", "--no-tags", str(dest_repo), dest_only_sha)
+    _git(
+        cand_repo,
+        "merge",
+        "--no-ff",
+        "-m",
+        "chore(skills): merge destination-only advance (#1084)",
+        "FETCH_HEAD",
+    )
+    d_m3 = _git(cand_repo, "rev-parse", "HEAD")
+    d_p3 = _git(cand_repo, "show", "-s", "--format=%P", d_m3).split()
+
+    dest_only_prov = json.loads((cand_repo / PROVENANCE_RELPATH).read_text(encoding="utf-8"))
+    dest_only_prov["current_destination_commit"] = dest_only_sha
+    dest_only_prov["reconciliation_merges"].append(
+        {
+            "destination_merge_commit": d_m3,
+            "destination_parents": d_p3,
+        }
+    )
+    (cand_repo / PROVENANCE_RELPATH).write_text(
+        json.dumps(dest_only_prov, indent=2) + "\n", encoding="utf-8"
+    )
+    _git(cand_repo, "add", PROVENANCE_RELPATH.as_posix())
+    _git(cand_repo, "commit", "-q", "-m", "chore(skills): record destination-only advance (#1084)")
+    reconciled_head = _git(cand_repo, "rev-parse", "HEAD")
+
+    cand3 = prepare_cutover_archive(
+        cand_repo,
+        archive_output=tmp_path / "proof3" / "candidate.tar",
+        expected_head=reconciled_head,
+    )
+    snap3 = release_installation.expected_snapshot_identity_for_bound_candidate(
+        cand3.as_bound_candidate()
+    )
+    ev3_body: dict[str, Any] = {
+        "schema": REHEARSAL_EVIDENCE_SCHEMA,
+        "publishable": False,
+        "verdict": "passed",
+        "candidate": cand3.payload(),
+        "catalog_snapshot": snap3,
+        "observations": [
+            {"name": obs_name, "host": None, "status": "observed", "detail": "verified"}
+            for obs_name in release_installation.REQUIRED_OBSERVATIONS
+        ],
+        "residue": [],
+        "diagnostics": [],
+    }
+    ev3_body["evidence_digest"] = cutover_rehearsal._evidence_digest(ev3_body)
+    ev3_path = tmp_path / "proof3" / "rehearsal-evidence.json"
+    ev3_path.write_text(json.dumps(ev3_body, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    dest_only_report = verify_cutover_state(
+        cand_repo,
+        published_source_tip=moved_src_sha,
+        published_destination_tip=dest_only_sha,
+        expected_head=reconciled_head,
+        rehearsal_evidence_path=ev3_path,
+        open_destination_issues=frozenset({1068, 1084, 1085}),
+        live_tips_verified=True,
+    )
+    assert dest_only_report["status"] == "ready"
+    assert dest_only_report["initial_import_merge"] == fx["import_merge_sha"]
+    assert dest_only_report["current_tips_merge"] == d_m3
+    assert dest_only_report["latest_destination_merge"] == d_m3
+    assert dest_only_report["latest_source_merge"] == s_m2
 
     # 7. Historical bare closing reference (`Closes #12`) colliding with an open destination issue fails closed!
     with pytest.raises(CutoverRehearsalError, match="collide with open destination issues"):
         verify_cutover_state(
             cand_repo,
             published_source_tip=moved_src_sha,
-            published_destination_tip=moved_dest_sha,
+            published_destination_tip=dest_only_sha,
+            rehearsal_evidence_path=ev3_path,
             open_destination_issues=frozenset({12, 1084}),
+            live_tips_verified=True,
         )
 
     # 8. Unintended closing keyword in an integration-branch commit fails closed unless explicitly allowed!
@@ -717,7 +959,8 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
         verify_cutover_state(
             cand_repo,
             published_source_tip=moved_src_sha,
-            published_destination_tip=moved_dest_sha,
+            published_destination_tip=dest_only_sha,
+            allow_offline_preview=True,
         )
 
     # 9. Squash-merging the PR onto `main` loses original source commit IDs and fails the ancestry check!
@@ -736,7 +979,8 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
         verify_cutover_state(
             squashed_main,
             published_source_tip=moved_src_sha,
-            published_destination_tip=moved_dest_sha,
+            published_destination_tip=dest_only_sha,
+            allow_offline_preview=True,
         )
 
     # 10. Modified VERSION on the cutover branch without advancing destination `main` is refused!
@@ -760,7 +1004,8 @@ def test_moved_tips_squash_lost_ancestry_stale_proofs_dirty_head_and_closing_ref
         verify_cutover_state(
             version_bump_clone,
             published_source_tip=moved_src_sha,
-            published_destination_tip=moved_dest_sha,
+            published_destination_tip=dest_only_sha,
+            allow_offline_preview=True,
         )
 
     # 11. Tampered rehearsal evidence (`publishable=True` or altered archive bytes) is refused!

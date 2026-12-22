@@ -23,8 +23,9 @@ import sys
 import tempfile
 import threading
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterator, Mapping, Sequence
+from typing import Any, Callable, Iterator, Mapping, Sequence
 
 from git_loopy._installation_proof_fakes import (
     install_substitute_tools,
@@ -49,6 +50,7 @@ from git_loopy.release_smoke import (
     PASSED,
     BoundCandidate,
     CandidateInstallationError,
+    CandidateInstaller,
     InstalledCandidate,
     Observation,
     SmokeBlocked,
@@ -92,12 +94,16 @@ class InstallationEvidenceError(ValueError):
     """Evidence that cannot prove this candidate's Installation proof."""
 
 
-def _digest(evidence: Mapping[str, Any]) -> str:
+def compute_evidence_digest(evidence: Mapping[str, Any]) -> str:
+    """Deterministic SHA-256 over every field in ``evidence`` except ``evidence_digest``."""
     material = {key: value for key, value in evidence.items() if key != "evidence_digest"}
     return hashlib.sha256(json.dumps(material, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def _expected_snapshot_identity_from_bound_candidate(bound: BoundCandidate) -> dict[str, str]:
+_digest = compute_evidence_digest
+
+
+def expected_snapshot_identity_for_bound_candidate(bound: BoundCandidate) -> dict[str, str]:
     """Extract `bound` via `extract_candidate` and compute its `CatalogSnapshot` identity."""
     try:
         with tempfile.TemporaryDirectory(prefix="git-loopy-confirm-snapshot-") as scratch:
@@ -112,15 +118,63 @@ def _expected_snapshot_identity_from_bound_candidate(bound: BoundCandidate) -> d
         raise InstallationEvidenceError(
             f"cannot verify bound archive Catalog snapshot: {exc}"
         ) from exc
-    return {
-        "source": SNAPSHOT_SOURCE_ID,
-        "revision": snapshot.revision,
-        "release_version": snapshot.release_version,
-        "snapshot_sha256": snapshot.snapshot_sha256,
-        "skills_sha256": snapshot.skills_sha256,
-        "profiles_sha256": snapshot.profiles_sha256,
-        "license_sha256": snapshot.license_sha256,
-    }
+    return snapshot.to_identity_dict()
+
+
+_expected_snapshot_identity_from_bound_candidate = expected_snapshot_identity_for_bound_candidate
+
+
+def validate_bound_observations_and_snapshot(
+    evidence: Mapping[str, Any],
+    bound: BoundCandidate,
+    *,
+    label: str = "the Installation proof",
+) -> None:
+    """Shared strict validation of `catalog_snapshot`, `observations`, and `residue` for a bound archive."""
+    snap = evidence.get("catalog_snapshot")
+    if not isinstance(snap, Mapping):
+        raise InstallationEvidenceError(f"{label} lacks catalog_snapshot identity")
+    expected_version = bound.version
+    for sha_field in ("snapshot_sha256", "skills_sha256", "profiles_sha256", "license_sha256"):
+        val = snap.get(sha_field)
+        if not isinstance(val, str) or len(val) != 64:
+            raise InstallationEvidenceError(
+                f"{label} has invalid catalog_snapshot.{sha_field}"
+            )
+    if (
+        snap.get("source") != SNAPSHOT_SOURCE_ID
+        or snap.get("release_version") != expected_version
+        or snap.get("revision")
+        != format_snapshot_identity(expected_version, str(snap["snapshot_sha256"]))
+    ):
+        raise InstallationEvidenceError(
+            f"{label} catalog_snapshot identity is mismatched"
+        )
+    expected_snap = expected_snapshot_identity_for_bound_candidate(bound)
+    if dict(snap) != expected_snap:
+        raise InstallationEvidenceError(
+            f"{label} catalog_snapshot does not match the proved archive"
+        )
+    observations = evidence.get("observations")
+    if not isinstance(observations, list) or len(observations) != len(REQUIRED_OBSERVATIONS):
+        raise InstallationEvidenceError(f"{label} lacks required observations")
+    seen_names: list[str] = []
+    for item in observations:
+        if (
+            not isinstance(item, Mapping)
+            or set(item.keys()) - {"name", "status", "detail", "host"}
+            or item.get("host") is not None
+            or not isinstance(item.get("name"), str)
+            or item.get("status") != OBSERVED
+            or not isinstance(item.get("detail"), str)
+            or not item.get("detail")
+        ):
+            raise InstallationEvidenceError(f"{label} lacks required observations")
+        seen_names.append(str(item["name"]))
+    if tuple(seen_names) != REQUIRED_OBSERVATIONS:
+        raise InstallationEvidenceError(f"{label} lacks required observations")
+    if evidence.get("residue") != []:
+        raise InstallationEvidenceError(f"{label} left residue")
 
 
 def confirm_installation_evidence(
@@ -129,7 +183,7 @@ def confirm_installation_evidence(
     """Accept only an unedited, passed Installation proof of this bound archive."""
     if evidence.get("schema") != EVIDENCE_SCHEMA:
         raise InstallationEvidenceError("this is not Installation proof evidence")
-    if evidence.get("evidence_digest") != _digest(evidence):
+    if evidence.get("evidence_digest") != compute_evidence_digest(evidence):
         raise InstallationEvidenceError("the Installation proof evidence was changed")
     if evidence.get("verdict") != PASSED:
         raise InstallationEvidenceError(
@@ -149,50 +203,9 @@ def confirm_installation_evidence(
         raise InstallationEvidenceError(
             "the Installation proof candidate identity does not match publication input"
         )
-    snap = evidence.get("catalog_snapshot")
-    if not isinstance(snap, Mapping):
-        raise InstallationEvidenceError("the Installation proof lacks catalog_snapshot identity")
-    expected_version = bound.version
-    for sha_field in ("snapshot_sha256", "skills_sha256", "profiles_sha256", "license_sha256"):
-        val = snap.get(sha_field)
-        if not isinstance(val, str) or len(val) != 64:
-            raise InstallationEvidenceError(
-                f"the Installation proof has invalid catalog_snapshot.{sha_field}"
-            )
-    if (
-        snap.get("source") != SNAPSHOT_SOURCE_ID
-        or snap.get("release_version") != expected_version
-        or snap.get("revision")
-        != format_snapshot_identity(expected_version, str(snap["snapshot_sha256"]))
-    ):
-        raise InstallationEvidenceError(
-            "the Installation proof catalog_snapshot identity is mismatched"
-        )
-    expected_snap = _expected_snapshot_identity_from_bound_candidate(bound)
-    if dict(snap) != expected_snap:
-        raise InstallationEvidenceError(
-            "the Installation proof catalog_snapshot does not match the proved archive"
-        )
-    observations = evidence.get("observations")
-    if not isinstance(observations, list) or len(observations) != len(REQUIRED_OBSERVATIONS):
-        raise InstallationEvidenceError("the Installation proof lacks required observations")
-    seen_names: list[str] = []
-    for item in observations:
-        if (
-            not isinstance(item, Mapping)
-            or set(item.keys()) - {"name", "status", "detail", "host"}
-            or item.get("host") is not None
-            or not isinstance(item.get("name"), str)
-            or item.get("status") != OBSERVED
-            or not isinstance(item.get("detail"), str)
-            or not item.get("detail")
-        ):
-            raise InstallationEvidenceError("the Installation proof lacks required observations")
-        seen_names.append(str(item["name"]))
-    if tuple(seen_names) != REQUIRED_OBSERVATIONS:
-        raise InstallationEvidenceError("the Installation proof lacks required observations")
-    if evidence.get("residue") != []:
-        raise InstallationEvidenceError("the Installation proof left residue")
+    validate_bound_observations_and_snapshot(
+        evidence, bound, label="the Installation proof"
+    )
 
 
 class _ObservationFailed(RuntimeError):
@@ -2020,54 +2033,57 @@ def _reclaim_workspace(workspace: Path) -> None:
     shutil.rmtree(workspace)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Write digested evidence for every verdict; only a passed proof exits zero."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--publication-input", type=Path, required=True)
-    parser.add_argument("--workspace", type=Path, required=True)
-    parser.add_argument("--evidence-output", type=Path, required=True)
-    args = parser.parse_args(argv)
-    workspace = args.workspace.resolve()
-    output = args.evidence_output.resolve()
+@dataclass(frozen=True)
+class InstallationRunResult:
+    """Shared execution outcome of the ten installed archive observations."""
+
+    verdict: str
+    candidate_identity: dict[str, object] | None
+    catalog_snapshot: dict[str, str] | None
+    observations: tuple[Observation, ...]
+    residue: tuple[str, ...]
+    diagnostics: tuple[str, ...]
+
+
+def execute_bound_installation_observations(
+    resolve_candidate: Callable[[], tuple[BoundCandidate, dict[str, object]]],
+    *,
+    workspace: Path,
+    protected_outputs: Sequence[Path] = (),
+    installer: CandidateInstaller | None = None,
+    initial_identity: dict[str, object] | None = None,
+) -> InstallationRunResult:
+    """Run all ten installed archive observations with shared failure, signal and cleanup handling."""
+    resolved_workspace = workspace.resolve()
     observations: list[Observation] = []
     diagnostics: list[str] = []
     residue: list[str] = []
-    identity: dict[str, object] | None = None
-    snapshot_identity: dict[str, object] | None = None
+    identity: dict[str, object] | None = initial_identity
+    snapshot_identity: dict[str, str] | None = None
     owned = False
     status = INCONCLUSIVE
     current = "clean-install"
+    chosen_installer = installer if installer is not None else UvToolInstaller()
     try:
         with _interruptions_block():
-            payload = read_publication_input(args.publication_input)
-            identity = {
-                key: payload.get(key) for key in (
-                    "version", "tag", "commit", "tree", "tag_object", "archive_digest", "proof",
-                )
-            }
-            candidate = bind_candidate(payload)
-            identity = candidate.identity()
-            if output.is_relative_to(workspace):
-                raise SmokeBlocked("evidence-output must be outside the private workspace")
-            if workspace.exists():
-                raise SmokeBlocked(f"the private workspace already exists: {workspace}")
-            workspace.mkdir(parents=True)
+            candidate, identity = resolve_candidate()
+            for protected in protected_outputs:
+                if protected.resolve().is_relative_to(resolved_workspace):
+                    raise SmokeBlocked("output paths must be outside the private workspace")
+            if resolved_workspace.exists():
+                raise SmokeBlocked(f"the private workspace already exists: {resolved_workspace}")
+            resolved_workspace.mkdir(parents=True)
             owned = True
             installed = install_candidate(
-                candidate, workspace=workspace, installer=UvToolInstaller(), ambient=os.environ,
+                candidate,
+                workspace=resolved_workspace,
+                installer=chosen_installer,
+                ambient=os.environ,
             )
             installed, expected_snapshot, git_guard_log = _prepare_post_build_environment(
-                installed, workspace, expected_version=candidate.version
+                installed, resolved_workspace, expected_version=candidate.version
             )
-            snapshot_identity = {
-                "source": SNAPSHOT_SOURCE_ID,
-                "revision": expected_snapshot.revision,
-                "release_version": expected_snapshot.release_version,
-                "snapshot_sha256": expected_snapshot.snapshot_sha256,
-                "skills_sha256": expected_snapshot.skills_sha256,
-                "profiles_sha256": expected_snapshot.profiles_sha256,
-                "license_sha256": expected_snapshot.license_sha256,
-            }
+            snapshot_identity = expected_snapshot.to_identity_dict()
             observations.append(
                 Observation(
                     current,
@@ -2077,14 +2093,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             steps = (
                 ("command-inventory", lambda: _inventory(installed)),
-                ("init-cancelled", lambda: _cancelled(installed, workspace)),
+                ("init-cancelled", lambda: _cancelled(installed, resolved_workspace)),
                 ("init-saved", lambda: _saved(installed, expected_snapshot, git_guard_log)),
-                ("refresh-unchanged", lambda: _refresh_unchanged(installed, workspace, expected_snapshot, git_guard_log)),
-                ("legacy-upgrade", lambda: _legacy_upgrade(installed, workspace, expected_snapshot, git_guard_log)),
-                ("inspection-readonly", lambda: _inspection_readonly(installed, workspace, expected_snapshot, git_guard_log)),
-                ("update-and-repair", lambda: _update_and_repair(installed, workspace, expected_snapshot, git_guard_log)),
-                ("planner-and-preflight", lambda: _planner_and_preflight(installed, workspace, expected_snapshot, git_guard_log)),
-                ("refusals-and-recovery", lambda: _refusals_and_recovery(installed, workspace, expected_snapshot, git_guard_log)),
+                ("refresh-unchanged", lambda: _refresh_unchanged(installed, resolved_workspace, expected_snapshot, git_guard_log)),
+                ("legacy-upgrade", lambda: _legacy_upgrade(installed, resolved_workspace, expected_snapshot, git_guard_log)),
+                ("inspection-readonly", lambda: _inspection_readonly(installed, resolved_workspace, expected_snapshot, git_guard_log)),
+                ("update-and-repair", lambda: _update_and_repair(installed, resolved_workspace, expected_snapshot, git_guard_log)),
+                ("planner-and-preflight", lambda: _planner_and_preflight(installed, resolved_workspace, expected_snapshot, git_guard_log)),
+                ("refusals-and-recovery", lambda: _refusals_and_recovery(installed, resolved_workspace, expected_snapshot, git_guard_log)),
             )
             for step_name, run_step in steps:
                 current = step_name
@@ -2113,10 +2129,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     finally:
         if owned:
             try:
-                _reclaim_workspace(workspace)
+                _reclaim_workspace(resolved_workspace)
             except OSError as exc:
                 status = BLOCKED
-                residue.append(str(workspace))
+                residue.append(str(resolved_workspace))
                 diagnostics.append(f"could not reclaim the private installation: {exc}")
     if any(item.status == FAILED for item in observations):
         status = FAILED
@@ -2127,29 +2143,69 @@ def main(argv: Sequence[str] | None = None) -> int:
             len(observations) == len(REQUIRED_OBSERVATIONS)
             and all(item.status == OBSERVED for item in observations)
         ) else INCONCLUSIVE
+    return InstallationRunResult(
+        verdict=status,
+        candidate_identity=identity,
+        catalog_snapshot=snapshot_identity,
+        observations=tuple(observations),
+        residue=tuple(residue),
+        diagnostics=tuple(diagnostics),
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Write digested evidence for every verdict; only a passed proof exits zero."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--publication-input", type=Path, required=True)
+    parser.add_argument("--workspace", type=Path, required=True)
+    parser.add_argument("--evidence-output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    workspace = args.workspace.resolve()
+    output = args.evidence_output.resolve()
+    partial_identity: dict[str, object] | None = None
+
+    def _resolve() -> tuple[BoundCandidate, dict[str, object]]:
+        nonlocal partial_identity
+        payload = read_publication_input(args.publication_input)
+        partial_identity = {
+            key: payload.get(key) for key in (
+                "version", "tag", "commit", "tree", "tag_object", "archive_digest", "proof",
+            )
+        }
+        bound = bind_candidate(payload)
+        return bound, bound.identity()
+
+    run_res = execute_bound_installation_observations(
+        _resolve,
+        workspace=workspace,
+        protected_outputs=(output,),
+    )
+    final_identity = (
+        run_res.candidate_identity if run_res.candidate_identity is not None else partial_identity
+    )
     evidence: dict[str, Any] = {
         "schema": EVIDENCE_SCHEMA,
-        "verdict": status,
-        "candidate": identity,
-        "catalog_snapshot": snapshot_identity,
-        "observations": [item.payload() for item in observations],
-        "residue": residue,
-        "diagnostics": diagnostics,
+        "verdict": run_res.verdict,
+        "candidate": final_identity,
+        "catalog_snapshot": run_res.catalog_snapshot,
+        "observations": [item.payload() for item in run_res.observations],
+        "residue": list(run_res.residue),
+        "diagnostics": list(run_res.diagnostics),
     }
-    evidence["evidence_digest"] = _digest(evidence)
+    evidence["evidence_digest"] = compute_evidence_digest(evidence)
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     except OSError as exc:
         print(f"Installation proof: cannot write evidence: {exc}", file=sys.stderr)
         return EXIT_CODES[FAILED]
-    stream = sys.stdout if status == PASSED else sys.stderr
-    print(f"Installation proof: {status}", file=stream)
-    for observation in observations:
+    stream = sys.stdout if run_res.verdict == PASSED else sys.stderr
+    print(f"Installation proof: {run_res.verdict}", file=stream)
+    for observation in run_res.observations:
         print(f"  {observation.name}: {observation.status}: {observation.detail}", file=stream)
-    for diagnostic in diagnostics:
+    for diagnostic in run_res.diagnostics:
         print(f"  {diagnostic}", file=stream)
-    return EXIT_CODES[status]
+    return EXIT_CODES[run_res.verdict]
 
 
 if __name__ == "__main__":

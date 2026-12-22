@@ -101,29 +101,40 @@ Python 3.9 chain check in CI).
 ## Cutover rehearsal and pre-merge check
 
 Before landing #1068's history-preserving cutover pull request (and again after
-any Acceptance commit in #1085), prove the exact clean committed `HEAD` archive
-without editing `VERSION` or faking a Release tag, then run the read-only tip,
-ancestry, closing-reference, and rehearsal-binding check:
+any Acceptance commit in #1085), allocate a fresh per-SHA proof directory and
+workspace path (never destructively clear old proof directories), prove the exact
+clean committed `HEAD` archive without editing `VERSION` or faking a Release tag,
+then run the read-only live tip, paginated destination open-issue, ancestry,
+closing-reference, and rehearsal-binding check:
 
 ```bash
+CANDIDATE_HEAD="$(git rev-parse HEAD)"
+CANDIDATE_TREE="$(git rev-parse 'HEAD^{tree}')"
+
 uv run --no-sync --project git-loopy/python --all-extras \
   python -m git_loopy.cutover_rehearsal prove \
   --repository-root . \
-  --archive-output "$PROOF_DIR/candidate.tar" \
-  --workspace "$PROOF_DIR/workspace" \
-  --evidence-output "$PROOF_DIR/rehearsal-evidence.json"
+  --archive-output "$PROOF_DIR/candidate-${CANDIDATE_HEAD:0:8}.tar" \
+  --workspace "$WORKSPACE_PARENT/rehearsal-${CANDIDATE_HEAD:0:8}" \
+  --evidence-output "$PROOF_DIR/rehearsal-evidence-${CANDIDATE_HEAD:0:8}.json" \
+  --expected-head "$CANDIDATE_HEAD" \
+  --expected-tree "$CANDIDATE_TREE"
 
 uv run --no-sync --project git-loopy/python --all-extras \
   python -m git_loopy.cutover_rehearsal check \
   --repository-root . \
-  --expected-head "$(git rev-parse HEAD)" \
-  --expected-tree "$(git rev-parse 'HEAD^{tree}')" \
-  --rehearsal-evidence "$PROOF_DIR/rehearsal-evidence.json"
+  --expected-head "$CANDIDATE_HEAD" \
+  --expected-tree "$CANDIDATE_TREE" \
+  --rehearsal-evidence "$PROOF_DIR/rehearsal-evidence-${CANDIDATE_HEAD:0:8}.json"
 ```
 
 The rehearsal evidence (`git-loopy.cutover-rehearsal/1`) is explicitly
 `publishable: false` and cannot stand in for a Promotion's Release Installation
-or smoke evidence. Keep the single pull request on a history-preserving merge
+or smoke evidence. `check` prints `status: "ready"` only when bound rehearsal
+evidence, live remote `refs/heads/main` tip reads, and all paginated destination
+open issue numbers (or an explicitly supplied fresh `--open-destination-issues-file`)
+all pass; `--preview-offline` reports `status: "offline_preview"` and is never
+ready-to-merge proof. Keep the single pull request on a history-preserving merge
 (`gh pr merge --merge`, never `--squash` or `--rebase`) so the imported
 `bradcstevens/git-loopy-skills` commits stay reachable ancestors on `main`.
 If either published `main` tip moves before merge, `check` fails closed: merge
