@@ -2543,7 +2543,11 @@ def test_installed_runner_doctor_and_update_diagnose_repair_and_refuse_offline(
     """Public CLI proof: install Git-free archive Runner, delete build tree, deny fetches, exercise `doctor`, `doctor --apply`, and `update`."""
     import sys
     from git_loopy.catalog_snapshot import SNAPSHOT_SOURCE_ID, stage_catalog_snapshot
-    from tests.test_catalog_snapshot import _copy_git_free_candidate, _repo_root
+    from tests.test_catalog_snapshot import (
+        _assert_unshared_inodes,
+        _copy_git_free_candidate,
+        _repo_root,
+    )
     from tests.test_skill_install_upgrade import (
         LEGACY_EXTERNAL_REPOSITORY,
         LEGACY_V0_11_3_PIN,
@@ -2596,6 +2600,7 @@ def test_installed_runner_doctor_and_update_diagnose_repair_and_refuse_offline(
     build_env["USERPROFILE"] = str(tmp_path / "build-home")
     build_env["XDG_CONFIG_HOME"] = str(tmp_path / "build-xdg")
     build_env["UV_CACHE_DIR"] = uv_cache_dir
+    build_env["UV_LINK_MODE"] = "copy"
     build_env["UV_PYTHON"] = sys.executable
     build_env["UV_TOOL_DIR"] = str(tool_dir)
     build_env["UV_TOOL_BIN_DIR"] = str(bin_dir)
@@ -2607,8 +2612,13 @@ def test_installed_runner_doctor_and_update_diagnose_repair_and_refuse_offline(
             uv,
             "tool",
             "install",
+            "--link-mode",
+            "copy",
             "--constraints",
             str(constraints_path),
+            "--python",
+            sys.executable,
+            "--force",
             str(archive_src / "git-loopy" / "python"),
         ],
         env=build_env,
@@ -2617,6 +2627,7 @@ def test_installed_runner_doctor_and_update_diagnose_repair_and_refuse_offline(
         text=True,
         timeout=240,
     )
+    _assert_unshared_inodes(tool_dir)
     exe = bin_dir / ("git-loopy.exe" if os.name == "nt" else "git-loopy")
     assert exe.is_file()
 
@@ -2916,12 +2927,15 @@ def test_installed_runner_doctor_and_update_diagnose_repair_and_refuse_offline(
         assert _snapshot_tree(copilot_ambig) == copilot_ambig_before
 
     # Case E (final step): Corrupt and remove `_catalog_snapshot` inside the disposable installed Runner.
-    # Refuses `doctor`, `doctor --apply`, and `update` without network retry, policy prune, or overwrite!
+    # Assert unshared inodes BEFORE writing so no cache entry can ever be modified in place!
     snap_manifests = list(tool_dir.rglob("_catalog_snapshot/snapshot.json"))
     assert len(snap_manifests) == 1
     installed_snap_root = snap_manifests[0].parent
+    _assert_unshared_inodes(installed_snap_root)
+    tdd_skill_in_pkg = installed_snap_root / "skills" / "tdd" / "SKILL.md"
+    assert tdd_skill_in_pkg.stat().st_nlink == 1
 
-    (installed_snap_root / "skills" / "tdd" / "SKILL.md").write_text(
+    tdd_skill_in_pkg.write_text(
         "corrupted packaged snapshot\n", encoding="utf-8"
     )
     managed_b_valid_before = _managed_state(env_b)

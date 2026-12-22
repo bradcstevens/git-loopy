@@ -2011,6 +2011,8 @@ class UvToolInstaller:
                     uv,
                     "tool",
                     "install",
+                    "--link-mode",
+                    "copy",
                     *constraints_args,
                     "--python",
                     install_env["UV_PYTHON"],

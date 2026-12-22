@@ -178,8 +178,25 @@ def uv_runtime_setup(tmp_path_factory: pytest.TempPathFactory) -> tuple[str, Pat
     return cache_dir, constraints_path
 
 
+def _assert_unshared_inodes(root: Path) -> None:
+    """Assert every regular file under ``root`` has ``st_nlink == 1`` before destructive tampering.
+
+    Guards any ``UV_CACHE_DIR`` (even if a host overrides ``UV_LINK_MODE=hardlink``)
+    from ever being mutated in place through a shared hardlink.
+    """
+    for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
+        base = Path(dirpath)
+        for fname in filenames:
+            fpath = base / fname
+            if not fpath.is_symlink():
+                nlink = fpath.stat().st_nlink
+                assert nlink == 1, (
+                    f"refusing destructive test mutation on shared hardlink {fpath} (st_nlink={nlink})"
+                )
+
+
 def _isolated_uv_env(workspace: Path, uv_cache_dir: str) -> dict[str, str]:
-    """Isolated HOME and XDG_CONFIG_HOME retaining uv's managed cache and configured feed."""
+    """Isolated HOME and XDG_CONFIG_HOME retaining uv's managed cache in copy mode."""
     home = workspace / "uv-home"
     xdg = workspace / "uv-xdg"
     home.mkdir(parents=True, exist_ok=True)
@@ -194,6 +211,7 @@ def _isolated_uv_env(workspace: Path, uv_cache_dir: str) -> dict[str, str]:
     env["USERPROFILE"] = str(home)
     env["XDG_CONFIG_HOME"] = str(xdg)
     env["UV_CACHE_DIR"] = uv_cache_dir
+    env["UV_LINK_MODE"] = "copy"
     env["UV_PYTHON"] = sys.executable
     return env
 
@@ -641,12 +659,15 @@ def test_supported_uv_channel_installs_verified_snapshot_and_runs_after_build_tr
     install_env = dict(env)
     install_env["UV_TOOL_BIN_DIR"] = str(bin_dir)
     install_env["UV_TOOL_DIR"] = str(tool_dir)
+    install_env["UV_LINK_MODE"] = "copy"
 
     res_install = subprocess.run(
         [
             uv,
             "tool",
             "install",
+            "--link-mode",
+            "copy",
             "--constraints",
             str(constraints_path),
             "--python",
@@ -661,6 +682,7 @@ def test_supported_uv_channel_installs_verified_snapshot_and_runs_after_build_tr
         timeout=300,
     )
     assert res_install.returncode == 0, res_install.stderr
+    _assert_unshared_inodes(tool_dir)
 
     # Remove the entire build/source tree before running any command!
     shutil.rmtree(build_tree)
@@ -816,10 +838,13 @@ def test_supported_uv_channel_installs_verified_snapshot_and_runs_after_build_tr
             assert not (cancel_xdg / "git-loopy" / "PROMPT.md").exists()
             assert (cancel_xdg / "git-loopy" / "skills" / "tdd" / "SKILL.md").is_file()
 
-        # Locate the installed package's _catalog_snapshot inside tool_dir and prove both
-        # wrong-version manifest AND missing _catalog_snapshot refuse via the installed command!
+        # Locate the installed package's _catalog_snapshot inside tool_dir, assert unshared
+        # inodes BEFORE writing, and prove both wrong-version manifest AND missing _catalog_snapshot
+        # refuse via the installed command!
         (installed_snap_dir,) = list(tool_dir.rglob(SNAPSHOT_DIRNAME))
+        _assert_unshared_inodes(installed_snap_dir)
         installed_manifest_path = installed_snap_dir / "snapshot.json"
+        assert installed_manifest_path.stat().st_nlink == 1
         manifest_data = json.loads(installed_manifest_path.read_text(encoding="utf-8"))
         manifest_data["release_version"] = "9.9.9"
         installed_manifest_path.write_text(json.dumps(manifest_data), encoding="utf-8")

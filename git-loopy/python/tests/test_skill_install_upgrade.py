@@ -1171,7 +1171,12 @@ def test_installed_archive_runner_migrates_legacy_install_and_refuses_developer_
         shutil.copytree(
             repo / dname,
             archive_src / dname,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"),
+            ignore=shutil.ignore_patterns(
+                "__pycache__",
+                "*.pyc",
+                ".DS_Store",
+                "azure-mcaps-resource-deployment",
+            ),
         )
     (archive_src / "git-loopy").mkdir()
     shutil.copytree(
@@ -1199,6 +1204,7 @@ def test_installed_archive_runner_migrates_legacy_install_and_refuses_developer_
     base_env["USERPROFILE"] = str(tmp_path / "build-home")
     base_env["XDG_CONFIG_HOME"] = str(tmp_path / "build-xdg")
     base_env["UV_CACHE_DIR"] = uv_cache_dir
+    base_env["UV_LINK_MODE"] = "copy"
     base_env["UV_PYTHON"] = sys.executable
     base_env["UV_TOOL_DIR"] = str(tool_dir)
     base_env["UV_TOOL_BIN_DIR"] = str(bin_dir)
@@ -1210,8 +1216,13 @@ def test_installed_archive_runner_migrates_legacy_install_and_refuses_developer_
             uv,
             "tool",
             "install",
+            "--link-mode",
+            "copy",
             "--constraints",
             str(constraints_path),
+            "--python",
+            sys.executable,
+            "--force",
             str(archive_src / "git-loopy" / "python"),
         ],
         env=base_env,
@@ -1220,6 +1231,9 @@ def test_installed_archive_runner_migrates_legacy_install_and_refuses_developer_
         text=True,
         timeout=240,
     )
+    from tests.test_catalog_snapshot import _assert_unshared_inodes
+
+    _assert_unshared_inodes(tool_dir)
     exe = bin_dir / ("git-loopy.exe" if os.name == "nt" else "git-loopy")
     assert exe.is_file()
 

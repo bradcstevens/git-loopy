@@ -1194,27 +1194,89 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
 
         if args.subcommand == "check":
-            live_src = _read_published_tip(args.source_remote) if not args.published_source_tip else None
-            live_dst = (
-                _read_published_tip(args.destination_remote)
-                if not args.published_destination_tip
-                else None
-            )
-            src_tip = args.published_source_tip or live_src
-            dst_tip = args.published_destination_tip or live_dst
-            assert src_tip is not None and dst_tip is not None
-            live_tips_verified = (
-                args.published_source_tip is None and args.published_destination_tip is None
-            )
+            # 1. Validate local preflight requirements BEFORE any remote `git ls-remote` or `gh api`
+            #    calls so missing/unreadable rehearsal evidence or static-tip misuse fails immediately
+            #    without reaching remote services or requiring GitHub credentials!
+            if not args.preview_offline:
+                if args.rehearsal_evidence is None:
+                    raise CutoverRehearsalError(
+                        "final readiness check requires --rehearsal-evidence bound to this exact HEAD "
+                        "(pass --preview-offline only for a non-ready offline preview)"
+                    )
+                if not Path(args.rehearsal_evidence).is_file():
+                    raise CutoverRehearsalError(
+                        f"cannot read cutover rehearsal evidence {args.rehearsal_evidence}: file does not exist"
+                    )
+                if args.published_source_tip is not None or args.published_destination_tip is not None:
+                    raise CutoverRehearsalError(
+                        "final readiness check requires live remote tip reads via git ls-remote "
+                        "(pass --preview-offline when supplying static tip SHAs offline)"
+                    )
+                # Confirm local HEAD/tree/provenance and bound rehearsal evidence against local archive
+                # BEFORE touching remote services!
+                head_pre, tree_pre = _require_clean_committed_head(
+                    args.repository_root,
+                    expected_head=args.expected_head,
+                    expected_tree=args.expected_tree,
+                )
+                pre_ev = json.loads(Path(args.rehearsal_evidence).read_text(encoding="utf-8"))
+                if not isinstance(pre_ev, dict):
+                    raise CutoverRehearsalError("cutover rehearsal evidence is not a JSON object")
+                confirm_cutover_rehearsal_evidence(
+                    pre_ev,
+                    expected_commit=head_pre,
+                    expected_tree=tree_pre,
+                )
+            else:
+                # `--preview-offline` MUST NEVER reach remote Git or GitHub services:
+                # default unspecified tips to the candidate's committed `import-provenance.json`!
+                head_pre, _ = _require_clean_committed_head(
+                    args.repository_root,
+                    expected_head=args.expected_head,
+                    expected_tree=args.expected_tree,
+                )
+                prov_pre = _load_provenance(Path(args.repository_root).resolve(), head_pre)
+                src_tip = args.published_source_tip or str(
+                    prov_pre.get("current_source_commit") or prov_pre["source_commit"]
+                )
+                dst_tip = args.published_destination_tip or str(
+                    prov_pre.get("current_destination_commit")
+                    or prov_pre["destination_base_commit"]
+                )
+                open_issues = (
+                    read_open_issue_numbers_file(args.open_destination_issues_file)
+                    if args.open_destination_issues_file is not None
+                    else None
+                )
+                open_source = (
+                    f"file:{Path(args.open_destination_issues_file).resolve().as_posix()}"
+                    if args.open_destination_issues_file is not None
+                    else "unchecked"
+                )
+                report = verify_cutover_state(
+                    args.repository_root,
+                    published_source_tip=src_tip,
+                    published_destination_tip=dst_tip,
+                    expected_head=args.expected_head,
+                    expected_tree=args.expected_tree,
+                    rehearsal_evidence_path=args.rehearsal_evidence,
+                    allowed_closing_issues=frozenset(args.allow_closing_issue),
+                    open_destination_issues=open_issues,
+                    open_issues_source=open_source,
+                    live_tips_verified=False,
+                    allow_offline_preview=True,
+                )
+                print(json.dumps(report, indent=2, sort_keys=True))
+                return 0
 
-            open_issues: frozenset[int] | None
-            open_source: str
+            # 2. Live pre-merge check: read published `main` tips via `git ls-remote`, then
+            #    paginated open destination issues via `gh api` (or explicit fresh file).
+            src_tip = _read_published_tip(args.source_remote)
+            dst_tip = _read_published_tip(args.destination_remote)
+
             if args.open_destination_issues_file is not None:
                 open_issues = read_open_issue_numbers_file(args.open_destination_issues_file)
                 open_source = f"file:{Path(args.open_destination_issues_file).resolve().as_posix()}"
-            elif args.preview_offline:
-                open_issues = None
-                open_source = "unchecked"
             else:
                 open_issues = read_open_destination_issue_numbers(args.destination_repo)
                 open_source = f"gh-api:{args.destination_repo}"
@@ -1229,8 +1291,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 allowed_closing_issues=frozenset(args.allow_closing_issue),
                 open_destination_issues=open_issues,
                 open_issues_source=open_source,
-                live_tips_verified=live_tips_verified,
-                allow_offline_preview=args.preview_offline,
+                live_tips_verified=True,
+                allow_offline_preview=False,
             )
             print(json.dumps(report, indent=2, sort_keys=True))
             return 0

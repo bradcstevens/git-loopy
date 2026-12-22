@@ -472,8 +472,38 @@ def test_rehearsal_shares_all_ten_observations_without_version_bump_and_keeps_ev
     with pytest.raises(release_smoke.SmokeEvidenceError, match="not release smoke"):
         release_smoke.confirm_smoke_evidence(evidence, fake_pub_input)
 
-    # CLI `check` refuses to print `status: ready` without paginated destination open-issue check
-    # (or explicit `--open-destination-issues-file`), and refuses without `--rehearsal-evidence`!
+    # Put a failing `gh` and a `ls-remote`-forbidding `git` wrapper on PATH for all missing-evidence,
+    # static-tip, and `--preview-offline` checks to prove ZERO remote Git/GitHub calls occur before
+    # local evidence validation or during offline previews!
+    offline_guard_bin = tmp_path / "offline-guard-bin"
+    offline_guard_bin.mkdir()
+    real_git = shutil.which("git")
+    assert real_git is not None
+    guard_git = offline_guard_bin / "git"
+    guard_git.write_text(
+        f"#!{sys.executable}\n"
+        "import os, sys\n"
+        "if 'ls-remote' in sys.argv[1:]:\n"
+        "    sys.stderr.write('FATAL: git ls-remote called before local validation or during offline preview\\n')\n"
+        "    raise SystemExit(98)\n"
+        f"os.execv({str(real_git)!r}, [{str(real_git)!r}, *sys.argv[1:]])\n",
+        encoding="utf-8",
+    )
+    guard_git.chmod(0o755)
+    guard_gh = offline_guard_bin / "gh"
+    guard_gh.write_text(
+        "#!/bin/sh\necho 'FATAL: gh called before local validation or during offline preview' >&2\nexit 99\n",
+        encoding="utf-8",
+    )
+    guard_gh.chmod(0o755)
+    offline_guard_env = {
+        k: v
+        for k, v in __import__("os").environ.items()
+        if k not in {"GH_TOKEN", "GITHUB_TOKEN", "COPILOT_GITHUB_TOKEN"}
+    }
+    offline_guard_env["PATH"] = f"{offline_guard_bin}:{offline_guard_env.get('PATH', '')}"
+
+    # CLI `check` refuses missing `--rehearsal-evidence` BEFORE any `git ls-remote` or `gh` call!
     no_ev = subprocess.run(
         [
             sys.executable,
@@ -483,19 +513,42 @@ def test_rehearsal_shares_all_ten_observations_without_version_bump_and_keeps_ev
             "--repository-root",
             str(cand_repo),
             "--source-remote",
-            str(fx["source_repo"]),
+            "https://unreachable.example.invalid/source.git",
             "--destination-remote",
-            str(fx["dest_repo"]),
+            "https://unreachable.example.invalid/dest.git",
         ],
+        env=offline_guard_env,
         capture_output=True,
         text=True,
         check=False,
     )
     assert no_ev.returncode != 0
     assert "requires --rehearsal-evidence" in no_ev.stderr
+    assert "FATAL:" not in no_ev.stderr
+
+    # Nonexistent `--rehearsal-evidence` path also fails BEFORE any `git ls-remote` or `gh` call!
+    missing_ev_file = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "git_loopy.cutover_rehearsal",
+            "check",
+            "--repository-root",
+            str(cand_repo),
+            "--rehearsal-evidence",
+            str(tmp_path / "does-not-exist-evidence.json"),
+        ],
+        env=offline_guard_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert missing_ev_file.returncode != 0
+    assert "cannot read cutover rehearsal evidence" in missing_ev_file.stderr
+    assert "FATAL:" not in missing_ev_file.stderr
 
     # Static `--published-source-tip` / `--published-destination-tip` without `--preview-offline`
-    # refuses final readiness so offline test flags can never masquerade as live `ready`!
+    # refuses final readiness BEFORE any `git ls-remote` or `gh` call!
     open_issues_file = tmp_path / "open-issues.json"
     open_issues_file.write_text("[1068, 1084, 1085]\n", encoding="utf-8")
     static_no_preview = subprocess.run(
@@ -515,14 +568,17 @@ def test_rehearsal_shares_all_ten_observations_without_version_bump_and_keeps_ev
             "--open-destination-issues-file",
             str(open_issues_file),
         ],
+        env=offline_guard_env,
         capture_output=True,
         text=True,
         check=False,
     )
     assert static_no_preview.returncode != 0
     assert "requires live remote tip reads" in static_no_preview.stderr
+    assert "FATAL:" not in static_no_preview.stderr
 
-    # With `--preview-offline`, CLI prints `status: offline_preview` and `ready_to_merge: false`.
+    # With `--preview-offline` (even with NO static tip flags supplied!), CLI uses committed
+    # `import-provenance.json`, makes ZERO `git ls-remote` or `gh` calls, and prints `offline_preview`!
     preview_check = subprocess.run(
         [
             sys.executable,
@@ -531,17 +587,19 @@ def test_rehearsal_shares_all_ten_observations_without_version_bump_and_keeps_ev
             "check",
             "--repository-root",
             str(cand_repo),
-            "--published-source-tip",
-            fx["current_src_sha"],
-            "--published-destination-tip",
-            fx["current_dest_sha"],
+            "--source-remote",
+            "https://unreachable.example.invalid/source.git",
+            "--destination-remote",
+            "https://unreachable.example.invalid/dest.git",
             "--preview-offline",
         ],
+        env=offline_guard_env,
         capture_output=True,
         text=True,
         check=False,
     )
     assert preview_check.returncode == 0, preview_check.stderr
+    assert "FATAL:" not in preview_check.stderr
     preview_doc = json.loads(preview_check.stdout)
     assert preview_doc["status"] == "offline_preview"
     assert preview_doc["ready_to_merge"] is False
