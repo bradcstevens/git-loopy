@@ -38,11 +38,14 @@ from .release_version import (
     read_runtime_release_version,
 )
 from .skill_candidate import (
+    EXCLUDED_MAINTAINER_SCRATCH_DIRNAMES,
+    EXCLUDED_MAINTAINER_SCRATCH_FILENAMES,
     LICENSE_FILENAME,
     PROFILES_DIRECTORY,
     SKILLS_DIRECTORY,
     CandidateCheckoutError,
     SnapshotInputs,
+    is_excluded_local_only_skill,
     validate_snapshot_inputs,
 )
 
@@ -68,6 +71,7 @@ EXCLUDED_SNAPSHOT_DIRNAMES: frozenset[str] = frozenset(
         ".venv",
         "venv",
         "node_modules",
+        *EXCLUDED_MAINTAINER_SCRATCH_DIRNAMES,
     }
 )
 EXCLUDED_SNAPSHOT_FILENAMES: frozenset[str] = frozenset(
@@ -75,6 +79,7 @@ EXCLUDED_SNAPSHOT_FILENAMES: frozenset[str] = frozenset(
         ".DS_Store",
         ".git",
         ".gitignore",
+        *EXCLUDED_MAINTAINER_SCRATCH_FILENAMES,
     }
 )
 EXCLUDED_SNAPSHOT_SUFFIXES: tuple[str, ...] = (
@@ -84,6 +89,7 @@ EXCLUDED_SNAPSHOT_SUFFIXES: tuple[str, ...] = (
     ".swp",
     ".swo",
     "~",
+    ".log",
 )
 _TEXT_SCRIPT_SUFFIXES: frozenset[str] = frozenset({".py", ".sh", ".ps1"})
 
@@ -145,6 +151,18 @@ class CatalogSnapshot:
     @property
     def manifest_path(self) -> Path:
         return self.root / SNAPSHOT_MANIFEST_FILENAME
+
+    def to_identity_dict(self) -> dict[str, str]:
+        """Canonical identity mapping recorded in installation and rehearsal evidence."""
+        return {
+            "source": SNAPSHOT_SOURCE_ID,
+            "revision": self.revision,
+            "release_version": self.release_version,
+            "snapshot_sha256": self.snapshot_sha256,
+            "skills_sha256": self.skills_sha256,
+            "profiles_sha256": self.profiles_sha256,
+            "license_sha256": self.license_sha256,
+        }
 
     def to_manifest_dict(self) -> dict[str, object]:
         return {
@@ -224,21 +242,33 @@ def _normalized_mode_label(path: Path) -> str:
     return "0644"
 
 
-def tree_content_digest(root: Path) -> str:
-    """Deterministic digest over a clean snapshot directory's regular layout and bytes.
+def regular_tree_digest_lines(
+    root: Path,
+    *,
+    reject_non_regular: bool = False,
+) -> list[str]:
+    """Canonical ``d <rel>`` / ``f <rel> <sha256>`` lines shared by snapshot and install digests.
 
-    Matches :func:`git_loopy.skill_install.catalog_digest` on regular directory
-    trees so installed ``skills/`` and ``profiles/`` digests reconcile directly.
-    Refuses symlinks or non-regular entries without following links.
+    When ``reject_non_regular`` is ``True``, symlinks or special entries raise
+    :class:`CatalogSnapshotError` immediately (strict snapshot staging/loading).
+    When ``False`` (legacy/installed :func:`git_loopy.skill_install.catalog_digest`),
+    symlinks record their target without descending (`l <rel> <target>`) and
+    special entries record `o <rel>`, preserving explicit legacy semantics while
+    sharing one identical regular-file digest format.
     """
     if root.is_symlink():
-        raise CatalogSnapshotError(f"Catalog snapshot root {root} is a symlink")
-    lines: list[str] = []
-    def _onerror(err: OSError) -> None:
-        raise CatalogSnapshotError(
-            f"cannot traverse Catalog snapshot directory {root}: {err}"
-        ) from err
+        if reject_non_regular:
+            raise CatalogSnapshotError(f"Catalog snapshot root {root} is a symlink")
+        return []
 
+    def _onerror(err: OSError) -> None:
+        if reject_non_regular:
+            raise CatalogSnapshotError(
+                f"cannot traverse Catalog snapshot directory {root}: {err}"
+            ) from err
+        raise err
+
+    lines: list[str] = []
     if root.is_dir():
         for dirpath, dirnames, filenames in os.walk(
             root, followlinks=False, onerror=_onerror
@@ -246,32 +276,60 @@ def tree_content_digest(root: Path) -> str:
             dirnames.sort()
             filenames.sort()
             current = Path(dirpath)
-            entries = [(name, True) for name in dirnames] + [(name, False) for name in filenames]
+            kept_dirs: list[str] = []
+            entries: list[tuple[str, bool]] = []
+            for dname in dirnames:
+                dpath = current / dname
+                if dpath.is_symlink():
+                    if reject_non_regular:
+                        relative = dpath.relative_to(root).as_posix()
+                        raise CatalogSnapshotError(
+                            f"Catalog snapshot contains forbidden symlink: {relative}"
+                        )
+                    entries.append((dname, False))
+                else:
+                    kept_dirs.append(dname)
+                    entries.append((dname, True))
+            dirnames[:] = kept_dirs
+            for fname in filenames:
+                entries.append((fname, False))
             entries.sort(key=lambda item: item[0])
             for name, is_dir_entry in entries:
                 path = current / name
                 relative = path.relative_to(root).as_posix()
                 if path.is_symlink():
-                    raise CatalogSnapshotError(
-                        f"Catalog snapshot contains forbidden symlink: {relative}"
-                    )
-                if is_dir_entry:
+                    if reject_non_regular:
+                        raise CatalogSnapshotError(
+                            f"Catalog snapshot contains forbidden symlink: {relative}"
+                        )
+                    lines.append(f"l {relative} {path.readlink().as_posix()}")
+                elif is_dir_entry:
                     lines.append(f"d {relative}")
                 elif path.is_file():
                     try:
                         file_bytes = path.read_bytes()
                     except OSError as exc:
-                        raise CatalogSnapshotError(
-                            f"cannot read Catalog snapshot file {relative}: {exc}"
-                        ) from exc
+                        if reject_non_regular:
+                            raise CatalogSnapshotError(
+                                f"cannot read Catalog snapshot file {relative}: {exc}"
+                            ) from exc
+                        raise
                     lines.append(
                         f"f {relative} {hashlib.sha256(file_bytes).hexdigest()}"
                     )
                 else:
-                    raise CatalogSnapshotError(
-                        f"Catalog snapshot contains non-regular entry: {relative}"
-                    )
+                    if reject_non_regular:
+                        raise CatalogSnapshotError(
+                            f"Catalog snapshot contains non-regular entry: {relative}"
+                        )
+                    lines.append(f"o {relative}")
         lines.sort(key=lambda row: row.split(" ", 2)[1])
+    return lines
+
+
+def tree_content_digest(root: Path) -> str:
+    """Deterministic digest over a clean snapshot directory's regular layout and bytes."""
+    lines = regular_tree_digest_lines(root, reject_non_regular=True)
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
 
 
@@ -393,22 +451,27 @@ def _copy_clean_subtree(
         kept_dirs: list[str] = []
         for dname in sorted(dirnames):
             child_dir = current / dname
+            rel_sub = (rel_dir / dname).as_posix()
+            if label == SKILLS_DIRECTORY and is_excluded_local_only_skill(rel_sub):
+                continue
+            if is_excluded_snapshot_dirname(dname):
+                continue
             if child_dir.is_symlink():
                 raise CatalogSnapshotError(
-                    f"{label} contains symlink directory {(rel_dir / dname).as_posix()}"
+                    f"{label} contains symlink directory {rel_sub}"
                 )
             if not child_dir.resolve().is_relative_to(root_resolved):
                 raise CatalogSnapshotError(
-                    f"{label} directory {(rel_dir / dname).as_posix()} resolves outside {root_resolved}"
+                    f"{label} directory {rel_sub} resolves outside {root_resolved}"
                 )
-            if is_excluded_snapshot_dirname(dname):
-                continue
             kept_dirs.append(dname)
             (dest_dir / rel_dir / dname).mkdir(parents=True, exist_ok=True)
         dirnames[:] = kept_dirs
 
         for fname in sorted(filenames):
             child_file = current / fname
+            if is_excluded_snapshot_filename(fname):
+                continue
             if child_file.is_symlink():
                 raise CatalogSnapshotError(
                     f"{label} contains symlink file {(rel_dir / fname).as_posix()}"
@@ -421,8 +484,6 @@ def _copy_clean_subtree(
                 raise CatalogSnapshotError(
                     f"{label} entry {(rel_dir / fname).as_posix()} is not a regular file"
                 )
-            if is_excluded_snapshot_filename(fname):
-                continue
             target_file = dest_dir / rel_dir / fname
             target_file.parent.mkdir(parents=True, exist_ok=True)
             target_file.write_bytes(child_file.read_bytes())

@@ -159,9 +159,37 @@ def test_adr_cutover_relationships_and_preserved_history_are_recorded(repo_root:
         "0025-installed-skill-catalog.md",
         "0086-agent-profiles-are-markdown-beside-the-skills-proved-and-installed-with-the-catalog.md",
         "0087-the-planner-is-generated-from-the-pin-and-launched-into-the-loop-engineers-harness.md",
+        "0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md",
     ):
         earlier_text = (repo_root / "docs" / "adr" / earlier).read_text(encoding="utf-8")
         assert "ADR-0109" in earlier_text, earlier
+
+    adr_94 = " ".join(
+        (
+            repo_root
+            / "docs"
+            / "adr"
+            / "0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md"
+        )
+        .read_text(encoding="utf-8")
+        .split()
+    )
+    assert "ten observations" in adr_94
+    assert "denies catalog network fetches" in adr_94
+    assert "no live spend" in adr_94
+
+    glossary = " ".join((repo_root / "GLOSSARY.md").read_text(encoding="utf-8").split())
+    assert "ten observations with substitute external services and no live spend" in glossary
+    assert "denies catalog network fetches" in glossary
+
+    gitignore_comments = "\n".join(
+        line
+        for line in (repo_root / ".gitignore").read_text(encoding="utf-8").splitlines()
+        if line.lstrip().startswith("#")
+    )
+    assert "checks the pinned revision out here" not in gitignore_comments
+    assert "installs from the pin" not in gitignore_comments
+    assert "ADR-0109" in gitignore_comments
 
 
 def test_the_gate_still_runs_from_this_repository_alone(

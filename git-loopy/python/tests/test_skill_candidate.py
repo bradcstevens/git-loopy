@@ -558,6 +558,137 @@ def test_a_candidate_missing_a_required_skill_names_that_skill(tmp_path: Path) -
     assert "required-skills 'tdd'" in str(absent[0])
 
 
+def test_disposable_local_only_skill_and_maintainer_scratch_are_excluded_and_match_git_free_archive_snapshot(
+    tmp_path: Path,
+) -> None:
+    """Synthetic decoy `skills/azure-mcaps-resource-deployment` + maintainer scratch stay out of snapshots without Git."""
+    from git_loopy.catalog_snapshot import stage_catalog_snapshot
+    from git_loopy.source_release import write_source_archive
+
+    repo = _repo_root()
+    license_bytes = (repo / "LICENSE").read_bytes()
+
+    # 1. Create a disposable Git checkout with 5 tracked public Skills, 7 profiles, and `.gitignore`.
+    checkout = tmp_path / "disposable-checkout"
+    checkout.mkdir()
+    (checkout / "VERSION").write_text("0.11.3\n", encoding="utf-8")
+    (checkout / "LICENSE").write_bytes(license_bytes)
+    (checkout / ".gitignore").write_bytes((repo / ".gitignore").read_bytes())
+    (checkout / "README.md").write_text(
+        "# git-loopy\n\n| Skill | Purpose |\n| --- | --- |\n"
+        "| [`/tdd`](skills/tdd/SKILL.md) | TDD |\n"
+        "| [`/code-review`](skills/code-review/SKILL.md) | Review |\n",
+        encoding="utf-8",
+    )
+    for name in ("code-review", "diagnosing-bugs", "setup-git-loopy-skills", "tdd", "to-tickets"):
+        _write_skill(checkout / "skills", name, notice=license_bytes.decode("utf-8"))
+    _write_triage_template(checkout / "skills")
+    _write_profiles(checkout)
+    (checkout / "git-loopy" / "python" / "git_loopy").mkdir(parents=True)
+    (checkout / "git-loopy" / "python" / "git_loopy" / "VERSION").write_text("0.11.3\n", encoding="utf-8")
+
+    subprocess.run(["git", "-C", str(checkout), "init", "-q", "-b", "main"], check=True)
+    subprocess.run(["git", "-C", str(checkout), "config", "user.name", "Test"], check=True)
+    subprocess.run(["git", "-C", str(checkout), "config", "user.email", "test@git-loopy.invalid"], check=True)
+    subprocess.run(["git", "-C", str(checkout), "config", "commit.gpgsign", "false"], check=True)
+    subprocess.run(["git", "-C", str(checkout), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(checkout), "commit", "-qm", "initial tracked tree"], check=True)
+    head_sha = subprocess.check_output(
+        ["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True
+    ).strip()
+
+    # 2. Export the exact `write_source_archive` tarball (Git-free, contains only tracked files).
+    tar_path = tmp_path / "archive.tar"
+    write_source_archive(checkout, head_sha, "0.11.3", tar_path)
+    archive_extract = tmp_path / "archive-extracted"
+    archive_extract.mkdir()
+    import tarfile
+
+    with tarfile.open(tar_path) as tf:
+        tf.extractall(archive_extract, filter="data")
+    archive_tree = archive_extract / "git-loopy-0.11.3"
+    assert not (archive_tree / ".git").exists()
+
+    # 3. Plant synthetic, structurally valid decoy private material inside `checkout` (and in a
+    #    second Git-free copy!) — NEVER touching real host files:
+    #    - `skills/azure-mcaps-resource-deployment/SKILL.md` + `scripts/private_helper.sh` + `references/guide.md`
+    #    - maintainer scratch files (`git-loopy.env`, `.scratch/notes.md`, `.references/ref.md`, `skills/debug.log`, `profiles/WAYFINDER-MAP.md`)
+    for target_root in (checkout,):
+        decoy_skill = target_root / "skills" / "azure-mcaps-resource-deployment"
+        (decoy_skill / "scripts").mkdir(parents=True)
+        (decoy_skill / "references").mkdir(parents=True)
+        (decoy_skill / "LICENSE").write_bytes(license_bytes)
+        (decoy_skill / "scripts" / "private_helper.sh").write_text(
+            "#!/usr/bin/env bash\necho 'synthetic decoy private helper'\n", encoding="utf-8"
+        )
+        (decoy_skill / "scripts" / "private_helper.sh").chmod(0o755)
+        (decoy_skill / "references" / "guide.md").write_text("# Synthetic decoy guide\n", encoding="utf-8")
+        (decoy_skill / "SKILL.md").write_text(
+            "---\nname: azure-mcaps-resource-deployment\n"
+            "description: Synthetic decoy local-only Skill.\n---\n\n"
+            "See [guide](./references/guide.md) and `scripts/private_helper.sh`.\n",
+            encoding="utf-8",
+        )
+        (target_root / "git-loopy.env").write_text("# synthetic shell env\n", encoding="utf-8")
+        (target_root / "skills" / "git-loopy.env").write_text("# stray env\n", encoding="utf-8")
+        (target_root / "skills" / "debug.log").write_text("synthetic log\n", encoding="utf-8")
+        (target_root / "skills" / ".scratch").mkdir()
+        (target_root / "skills" / ".scratch" / "scratch.md").write_text("# scratch\n", encoding="utf-8")
+        (target_root / "skills" / "tdd" / ".references").mkdir()
+        (target_root / "skills" / "tdd" / ".references" / "local.md").write_text("# local\n", encoding="utf-8")
+        (target_root / "profiles" / "WAYFINDER-MAP.md").write_text("# map\n", encoding="utf-8")
+        (target_root / "profiles" / "trace.log").write_text("log\n", encoding="utf-8")
+
+    # Confirm `.gitignore` actually ignores the planted decoy in `checkout` (`git status` stays clean!).
+    dirty = subprocess.check_output(
+        ["git", "-C", str(checkout), "status", "--porcelain=v1"], text=True
+    ).strip()
+    assert dirty == "", f"synthetic decoy paths were not git-ignored: {dirty}"
+
+    # Also copy `checkout` WITHOUT `.git` so we prove Git-free directory builds exclude them identically!
+    git_free_with_decoy = tmp_path / "git-free-with-decoy"
+    shutil.copytree(checkout, git_free_with_decoy, ignore=shutil.ignore_patterns(".git"))
+    assert not (git_free_with_decoy / ".git").exists()
+
+    for candidate_root in (checkout, git_free_with_decoy):
+        verdict = verify_candidate(candidate_root, repo_root=candidate_root)
+        assert verdict.passed, verdict.breaches
+        inputs = validate_snapshot_inputs(candidate_root)
+        assert "azure-mcaps-resource-deployment" not in inputs.top_level_skills
+        assert "azure-mcaps-resource-deployment" not in inputs.selectable_skills
+
+    snap_from_checkout = stage_catalog_snapshot(checkout, tmp_path / "snap-checkout")
+    snap_from_git_free_decoy = stage_catalog_snapshot(
+        git_free_with_decoy, tmp_path / "snap-git-free-decoy"
+    )
+    snap_from_archive = stage_catalog_snapshot(archive_tree, tmp_path / "snap-archive")
+
+    assert snap_from_checkout.to_manifest_dict() == snap_from_archive.to_manifest_dict()
+    assert snap_from_git_free_decoy.to_manifest_dict() == snap_from_archive.to_manifest_dict()
+    staged_paths = {entry.path for entry in snap_from_checkout.files}
+    assert not any("azure-mcaps-resource-deployment" in p for p in staged_paths)
+    assert not any(
+        token in p
+        for p in staged_paths
+        for token in (".scratch", ".references", "git-loopy.env", "WAYFINDER-MAP.md", ".log")
+    )
+
+    # Referencing the local-only Skill from a profile fails closed rather than treating it as public!
+    bad_profile_cand = tmp_path / "bad-profile-cand"
+    shutil.copytree(git_free_with_decoy, bad_profile_cand)
+    (bad_profile_cand / "profiles" / "implementation.md").write_text(
+        "---\nrequired-skills:\n  - tdd\npermitted-skills:\n  - azure-mcaps-resource-deployment\naccess: full\n---\n# Impl\n",
+        encoding="utf-8",
+    )
+    bad_verdict = verify_candidate(bad_profile_cand, repo_root=bad_profile_cand)
+    assert not bad_verdict.passed
+    assert any(
+        b.contract == CONTRACT_AGENT_PROFILE and "local-only" in b.subject
+        for b in bad_verdict.breaches
+    )
+
+
+
 def test_a_broken_skill_reference_names_the_reference_that_does_not_resolve(
     tmp_path: Path,
 ) -> None:

@@ -207,7 +207,12 @@ def _copy_git_free_candidate(repo: Path, destination: Path) -> Path:
     shutil.copytree(
         repo / "skills",
         destination / "skills",
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"),
+        ignore=shutil.ignore_patterns(
+            "__pycache__",
+            "*.pyc",
+            ".DS_Store",
+            "azure-mcaps-resource-deployment",
+        ),
     )
     shutil.copytree(
         repo / "profiles",

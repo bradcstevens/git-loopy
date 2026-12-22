@@ -10,6 +10,36 @@ from .config import EXECUTION_TASK_TYPE_KEYS, TASK_TYPE_KEYS
 from .prompt import PromptMetadataError, PromptMetadataFailure, parse_required_skills
 from .skill_catalog import SkillCatalogError, read_skill_metadata
 
+#: Top-level local-only Skill names excluded by `.gitignore` (`skills/<name>/`).
+_LOCAL_ONLY_SKILL_NAMES: frozenset[str] = frozenset(
+    {
+        "azure-mcaps-resource-deployment",
+    }
+)
+_EXCLUDED_PROFILE_SCRATCH_NAMES: frozenset[str] = frozenset(
+    {
+        "__pycache__",
+        ".DS_Store",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".git",
+        ".gitignore",
+        ".git-loopy",
+        ".copilot",
+        ".scratch",
+        ".references",
+        ".reference",
+        ".worktrees",
+        ".wiki",
+        ".tools",
+        ".test-tmp",
+        "git-loopy.env",
+        "WAYFINDER-MAP.md",
+        "OPERATIONAL-SURFACES.md",
+    }
+)
+
 _KEY = re.compile(r"([a-z][a-z-]*):[ \t]*(.*)")
 _FIELDS = {"required-skills", "permitted-skills", "access"}
 
@@ -156,7 +186,9 @@ def _parse_profile(
             skill = skills / skill_name
             metadata = skill / "SKILL.md"
             detail = ""
-            if skills.is_symlink() or skill.is_symlink() or metadata.is_symlink():
+            if skill_name in _LOCAL_ONLY_SKILL_NAMES:
+                detail = "Skill is local-only and excluded from the public catalog"
+            elif skills.is_symlink() or skill.is_symlink() or metadata.is_symlink():
                 detail = "a symlink is not a Skill in this checkout"
             elif not metadata.is_file():
                 detail = "Skill must have a regular SKILL.md file"
@@ -239,8 +271,8 @@ def validate_profiles(
             entry.name: entry
             for entry in root.iterdir()
             if not (
-                entry.name in {"__pycache__", ".DS_Store", ".pytest_cache"}
-                or entry.name.endswith((".pyc", ".pyo", ".pyd", ".swp", ".swo", "~"))
+                entry.name in _EXCLUDED_PROFILE_SCRATCH_NAMES
+                or entry.name.endswith((".pyc", ".pyo", ".pyd", ".swp", ".swo", "~", ".log"))
             )
             or entry.is_symlink()
         }

@@ -122,6 +122,45 @@ _FORBIDDEN_SNAPSHOT_DIRNAMES: frozenset[str] = frozenset(
     }
 )
 
+#: Root-level `.gitignore` local-only Skill directories and maintainer scratch
+#: that must never be walked, validated as public Skills, or staged into a
+#: Catalog snapshot when building from a checkout — without calling `git` so
+#: Git-free source archives and `sdist` builds behave identically.
+LOCAL_ONLY_SKILL_SUBPATHS: frozenset[str] = frozenset(
+    {
+        "azure-mcaps-resource-deployment",
+    }
+)
+EXCLUDED_MAINTAINER_SCRATCH_DIRNAMES: frozenset[str] = frozenset(
+    {
+        ".git-loopy",
+        ".copilot",
+        ".scratch",
+        ".references",
+        ".reference",
+        ".worktrees",
+        ".wiki",
+        ".tools",
+        ".test-tmp",
+    }
+)
+EXCLUDED_MAINTAINER_SCRATCH_FILENAMES: frozenset[str] = frozenset(
+    {
+        "git-loopy.env",
+        "WAYFINDER-MAP.md",
+        "OPERATIONAL-SURFACES.md",
+    }
+)
+
+
+def is_excluded_local_only_skill(rel_to_skills: str) -> bool:
+    """True when ``rel_to_skills`` (POSIX path under ``skills/``) is a designated local-only Skill."""
+    normalized = rel_to_skills.strip("/")
+    return any(
+        normalized == prefix or normalized.startswith(f"{prefix}/")
+        for prefix in LOCAL_ONLY_SKILL_SUBPATHS
+    )
+
 
 class CandidateCheckoutError(ValueError):
     """The named path cannot be judged: an authoritative root or input is absent or unsafe."""
@@ -216,7 +255,26 @@ def _walk_safe_subtree(
         kept_dirs: list[str] = []
         for dname in dirnames:
             child = current / dname
-            rel = f"{prefix}/{child.relative_to(base).as_posix()}"
+            rel_sub = child.relative_to(base).as_posix()
+            rel = f"{prefix}/{rel_sub}"
+            if prefix == SKILLS_DIRECTORY and is_excluded_local_only_skill(rel_sub):
+                if forbid_build_junk:
+                    breaches.append(
+                        ContractBreach(
+                            contract,
+                            f"{rel} is a local-only Skill and must be excluded from snapshots",
+                        )
+                    )
+                continue
+            if dname in EXCLUDED_MAINTAINER_SCRATCH_DIRNAMES:
+                if forbid_build_junk:
+                    breaches.append(
+                        ContractBreach(
+                            contract,
+                            f"{rel} is maintainer scratch and must be excluded from snapshots",
+                        )
+                    )
+                continue
             if child.is_symlink():
                 breaches.append(
                     ContractBreach(contract, f"{rel} is a symlink; snapshot inputs must be regular content")
@@ -238,7 +296,17 @@ def _walk_safe_subtree(
         dirnames[:] = kept_dirs
         for fname in filenames:
             child = current / fname
-            rel = f"{prefix}/{child.relative_to(base).as_posix()}"
+            rel_sub = child.relative_to(base).as_posix()
+            rel = f"{prefix}/{rel_sub}"
+            if fname in EXCLUDED_MAINTAINER_SCRATCH_FILENAMES or fname.endswith(".log"):
+                if forbid_build_junk:
+                    breaches.append(
+                        ContractBreach(
+                            contract,
+                            f"{rel} is maintainer scratch and must be excluded from snapshots",
+                        )
+                    )
+                continue
             if child.is_symlink():
                 breaches.append(
                     ContractBreach(contract, f"{rel} is a symlink; snapshot inputs must be regular content")
@@ -302,8 +370,13 @@ def _check_skills_tree(
     )
 
     entries = [
-        child for child in sorted(skills_dir.iterdir(), key=lambda p: p.name)
+        child
+        for child in sorted(skills_dir.iterdir(), key=lambda p: p.name)
         if not child.name.startswith(".")
+        and not is_excluded_local_only_skill(child.name)
+        and child.name not in EXCLUDED_MAINTAINER_SCRATCH_DIRNAMES
+        and child.name not in EXCLUDED_MAINTAINER_SCRATCH_FILENAMES
+        and not child.name.endswith(".log")
     ]
     if not entries:
         raise CandidateCheckoutError(
@@ -362,10 +435,19 @@ def _check_skills_tree(
     # (for example skills/microsoft-foundry/models/deploy-model/*/SKILL.md) and forbid
     # maintenance-only `upstream-sync` inside the public `skills/` root.
     for dirpath, dirnames, filenames in os.walk(skills_dir, followlinks=False):
-        dirnames[:] = sorted(
-            d for d in dirnames if not d.startswith(".") and not (Path(dirpath) / d).is_symlink()
-        )
         current = Path(dirpath)
+        dirnames[:] = sorted(
+            d
+            for d in dirnames
+            if not d.startswith(".")
+            and d not in EXCLUDED_MAINTAINER_SCRATCH_DIRNAMES
+            and not is_excluded_local_only_skill((current / d).relative_to(skills_dir).as_posix())
+            and not (current / d).is_symlink()
+        )
+        if current != skills_dir and is_excluded_local_only_skill(
+            current.relative_to(skills_dir).as_posix()
+        ):
+            continue
         if "SKILL.md" not in filenames:
             continue
         skill_md = current / "SKILL.md"
@@ -475,17 +557,22 @@ def _check_skill_resources(
         return breaches
 
     for dirpath, dirnames, filenames in os.walk(skills_dir, followlinks=False):
+        current = Path(dirpath)
         dirnames[:] = sorted(
             d
             for d in dirnames
             if not d.startswith(".")
             and d not in _FORBIDDEN_SNAPSHOT_DIRNAMES
+            and d not in EXCLUDED_MAINTAINER_SCRATCH_DIRNAMES
+            and not is_excluded_local_only_skill((current / d).relative_to(skills_dir).as_posix())
             and not d.endswith(".egg-info")
-            and not (Path(dirpath) / d).is_symlink()
+            and not (current / d).is_symlink()
         )
         for fname in sorted(filenames):
-            if fname in _FORBIDDEN_SNAPSHOT_FILENAMES or fname.endswith(
-                (".pyc", ".pyo", ".pyd", ".swp", ".swo", "~")
+            if (
+                fname in _FORBIDDEN_SNAPSHOT_FILENAMES
+                or fname in EXCLUDED_MAINTAINER_SCRATCH_FILENAMES
+                or fname.endswith((".pyc", ".pyo", ".pyd", ".swp", ".swo", "~", ".log"))
             ):
                 continue
             path = Path(dirpath) / fname
