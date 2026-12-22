@@ -18,17 +18,17 @@ if ! [[ "$MODEL_NAME" =~ ^[A-Za-z0-9._-]{2,60}$ ]]; then
   exit 1
 fi
 
-SUB_ARGS=()
+AZ_ARGS=(
+  cognitiveservices account deployment list
+  --name "$ACCOUNT_NAME"
+  --resource-group "$RESOURCE_GROUP"
+)
 if [ -n "$SUBSCRIPTION_ID" ]; then
-  SUB_ARGS=(--subscription "$SUBSCRIPTION_ID")
+  AZ_ARGS+=(--subscription "$SUBSCRIPTION_ID")
 fi
+AZ_ARGS+=(--query "[].name" -o json)
 
-EXISTING_JSON=$(az cognitiveservices account deployment list \
-  --name "$ACCOUNT_NAME" \
-  --resource-group "$RESOURCE_GROUP" \
-  "${SUB_ARGS[@]}" \
-  --query "[].name" \
-  -o json)
+EXISTING_JSON=$(az "${AZ_ARGS[@]}")
 
 python3 - "$MODEL_NAME" "$EXISTING_JSON" <<'PY'
 import json

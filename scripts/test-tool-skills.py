@@ -231,6 +231,14 @@ def _make_substitute_az(
         "    print(json.dumps(cfg.get('usages', {}).get(loc, [])))\n"
         "    raise SystemExit(0)\n"
         "if args[:4] == ['cognitiveservices', 'account', 'deployment', 'list']:\n"
+        "    if '' in args:\n"
+        "        sys.stderr.write('ERROR: unrecognized empty argument\\n')\n"
+        "        raise SystemExit(2)\n"
+        "    if '--subscription' in args:\n"
+        "        sub_idx = args.index('--subscription')\n"
+        "        if sub_idx + 1 >= len(args) or not args[sub_idx + 1] or args[sub_idx + 1].startswith('-'):\n"
+        "            sys.stderr.write('ERROR: --subscription requires a non-empty value\\n')\n"
+        "            raise SystemExit(2)\n"
         "    acct_name = args[args.index('--name') + 1]\n"
         "    deps = cfg.get('deployments', {}).get(acct_name, [])\n"
         "    if '[].name' in query_str:\n"
@@ -820,6 +828,70 @@ class NestedAndToolBackedSkillsSuite(unittest.TestCase):
             self.assertEqual(pre_fast["capacity"], 60)
             self.assertTrue(pre_fast["portal_url"].startswith("https://ai.azure.com/nextgen/r/"))
             self.assertIn("/build/models/deployments/gpt-4o-2/details", pre_fast["portal_url"])
+
+            # Exercise every installed copy of `generate_deployment_name.sh` (`preset`, `customize`,
+            # `deploy-model`) with EXACTLY three arguments (no optional subscription) under both `PATH`
+            # `bash` and stock `/bin/bash` (Bash 3.2 on macOS with `set -u`), verifying collision suffixing
+            # and confirming `az` receives no `--subscription` or empty argument!
+            three_arg_shells = [str(rbin / "bash")]
+            if Path("/bin/bash").is_file():
+                three_arg_shells.append("/bin/bash")
+            calls_log = az_state / "az-calls.jsonl"
+            for skill_label, installed_root in (
+                ("preset", pre_dir),
+                ("customize", cus_dir),
+                ("deploy-model", dep_dir),
+            ):
+                script_copy = installed_root / "scripts" / "generate_deployment_name.sh"
+                self.assertTrue(script_copy.is_file(), f"missing installed script in {skill_label}: {script_copy}")
+                for shell_exe in three_arg_shells:
+                    before_lines = (
+                        len(calls_log.read_text(encoding="utf-8").splitlines())
+                        if calls_log.is_file()
+                        else 0
+                    )
+                    three_env = self._isolated_env(
+                        case / f"three-arg-{skill_label}-{Path(shell_exe).name}", rbin
+                    )
+                    proc = subprocess.run(
+                        [shell_exe, str(script_copy), "foundry-east", "rg-ai", "gpt-4o"],
+                        cwd=str(pre_proj),
+                        env=three_env,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(
+                        proc.returncode,
+                        0,
+                        f"3-arg generate_deployment_name.sh failed in {skill_label} under {shell_exe}: {proc.stderr}",
+                    )
+                    # `foundry-east` now holds `gpt-4o` and `gpt-4o-2`, so 3-arg call yields `gpt-4o-3`!
+                    self.assertEqual(proc.stdout.strip(), "gpt-4o-3")
+                    recorded_calls = [
+                        json.loads(line)
+                        for line in calls_log.read_text(encoding="utf-8").splitlines()[before_lines:]
+                        if line.strip()
+                    ]
+                    self.assertEqual(
+                        recorded_calls,
+                        [
+                            [
+                                "cognitiveservices",
+                                "account",
+                                "deployment",
+                                "list",
+                                "--name",
+                                "foundry-east",
+                                "--resource-group",
+                                "rg-ai",
+                                "--query",
+                                "[].name",
+                                "-o",
+                                "json",
+                            ]
+                        ],
+                    )
 
             # Cross-region fallback when westus2 has 0 capacity -> falls back to `swedencentral` (160 -> 80 TPM)!
             pre_fallback = tool_mod.run_preset_standalone(
