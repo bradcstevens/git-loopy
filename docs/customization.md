@@ -12,13 +12,18 @@
 .
 ├── AGENTS.md                       # Repository guidance and exact feedback loops.
 ├── GLOSSARY.md                     # Shared loop-engineering vocabulary.
-├── LICENSE
+├── LICENSE                         # Dual-MIT notices (including mattpocock/skills attribution).
 ├── README.md                       # git-loopy front door and complete workflow overview.
-├── docs/                           # Loop-engineering and Runner family references.
+├── skills/                         # Authoritative public Skills (`skills/<name>/SKILL.md`).
+├── profiles/                       # Seven Task-type Agent profiles (`profiles/<task-type>.md`).
+├── scripts/                        # Maintainer generators, linters, link helper, and authoring suites.
+├── agents/                         # Opt-in interactive custom agents (outside automatic discovery).
+├── docs/                           # Loop-engineering, Runner family, and Skills references.
 │   ├── concepts.md
 │   ├── workflow.md
 │   ├── runners.md
 │   ├── skills-setup.md
+│   ├── skills/                     # Per-Skill guides, generated index, and archived Skills ADRs.
 │   └── customization.md
 └── git-loopy/
     ├── PROMPT.md                   # Agent prompt loaded each iteration.
@@ -68,15 +73,16 @@ Preflight and `git-loopy doctor` refuse that retired key. Required and
 Permitted Skills come from the installed profiles alone; select optional
 exposure through the [Skill policy](skill-policy.md#profiles-and-exposure).
 
-Profiles are fixed definitions from the pinned Skills repository, installed
-under `<config-home>/git-loopy/profiles/` and repaired with the catalog.
-Repository and personal sources cannot override them. To change a profile,
-make a paired upstream change, publish and prove it, then move the pin
-(ADR-0064); editing the install is not customization. Models and reasoning
-effort belong to Routing, not to profiles or `PROMPT.md`.
+Profiles are fixed definitions from the Python Runner's verified **Catalog
+snapshot**, installed under `<config-home>/git-loopy/profiles/` and repaired
+with the catalog. Repository and personal sources cannot override them. To
+change a profile in `git-loopy`, edit `profiles/*.md` in this checkout, run the
+offline candidate check and tests, and rebuild the Runner ([ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md));
+editing `<config-home>/git-loopy/profiles/` is not customization. Models and
+reasoning effort belong to Routing, not to profiles or `PROMPT.md`.
 
 The Planner is the exception to prompt layering, not an override mechanism.
-`git-loopy plan` generates it from the pinned planning profile and launches
+`git-loopy plan` generates it from the verified installed planning profile and launches
 the engineer's interactive Copilot CLI without the Run's `PROMPT.md`.
 It works outside a Run, behind approval of the recorded issue graph. See
 [Planning](../git-loopy/python/README.md#planning-git-loopy-plan) for launch
@@ -125,7 +131,7 @@ git-loopy provides a **two-layer auto-bootstrap** so a forgotten
 | **Interactive sessions** | The "First-run bootstrap" directive at the top of `AGENTS.md` (loaded into every Copilot CLI invocation — [add it yourself](#first-run-bootstrap-directive) to enable this layer) | If `docs/agents/issue-tracker.md` does not exist, the agent invokes `/setup-git-loopy-skills` as its first action — **before** acting on the user's request — then returns to the original ask. |
 | **Autonomous Run** | Preflight check in [`git-loopy/python/`](../git-loopy/python/) | If `docs/agents/issue-tracker.md` does not exist, the Orchestrator exits non-zero **before** the first Iteration with a stderr message pointing the loop engineer at `/setup-git-loopy-skills`. The skill is interactive and cannot safely run inside the autonomous agent session. |
 
-The two layers compose: a human starts a fresh repo, runs `uv run --project git-loopy/python git-loopy`, gets a clear error, opens `copilot` interactively, and — if the [First-run bootstrap directive](#first-run-bootstrap-directive) is in their `AGENTS.md` — sees it auto-trigger `/setup-git-loopy-skills`, answers the three questions, then re-runs the loop. Detection uses the existence of `docs/agents/issue-tracker.md` as the signal that the skill has run.
+The two layers compose: a human starts a fresh repo, runs an installed `git-loopy` build, gets a clear error, opens `copilot` interactively, and — if the [First-run bootstrap directive](#first-run-bootstrap-directive) is in their `AGENTS.md` — sees it auto-trigger `/setup-git-loopy-skills`, answers the three questions, then re-runs `git-loopy`. Detection uses the existence of `docs/agents/issue-tracker.md` as the signal that the skill has run.
 
 ### First-run bootstrap directive
 
@@ -197,18 +203,19 @@ Three different things supply Skills, and they are not interchangeable:
 
 | Layer | Where it lives | Who reads it |
 | --- | --- | --- |
-| **The external catalog** — the source of record | [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills) at the revision git-loopy pins | nobody directly; it is what an install resolves against |
-| **The installed catalog** | `<config-home>/git-loopy/skills/`, written by `git-loopy init` and refreshed at the start of every Run | **git-loopy Runs** — this is the only Skill source git-loopy provides for itself |
-| **Copilot CLI's own sources** | your personal, plugin, built-in, and custom Skills, including `~/.copilot/skills/` | **Copilot CLI**, when you type a slash command yourself |
+| **Skills project** — the source of record | [`bradcstevens/git-loopy`](https://github.com/bradcstevens/git-loopy) (`skills/` and `profiles/`), captured into each Python Runner build's **Catalog snapshot** | standalone installers (`npx skills add bradcstevens/git-loopy`) and the Python build; no Run reads a checkout directly |
+| **The installed catalog** | `<config-home>/git-loopy/skills/`, installed from the Runner's local **Catalog snapshot** by `git-loopy init` and verified at the start of every Run | **git-loopy Runs** — this is the only Skill source git-loopy provides for itself |
+| **Copilot CLI's own sources** | your personal, plugin, built-in, and custom Skills, including `~/.copilot/skills/` | **Copilot CLI** (and the shell/PowerShell ports that spawn `copilot` directly) when you invoke a Skill there |
 
-A git-loopy distribution ships **no** Skills, and a Run reads **no** Skill from
-the repository it is pointed at — committing a `SKILL.md` into a project does
-not hand a Run a Skill
-([ADR-0025](adr/0025-installed-skill-catalog.md)). Which of Copilot's own
-sources a Run may expose is decided by the closed-world
+A Run reads **no** Skill from a repository checkout (`skills/` or
+`<repo>/.copilot/skills/`) — editing `skills/tdd/` or committing a `SKILL.md`
+into a project does not change what an installed Runner's Run executes
+([ADR-0025](adr/0025-installed-skill-catalog.md),
+[ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md)). Which of Copilot's own
+sources a Python Run may expose is decided by the closed-world
 [Skill policy](skill-policy.md), and a name the installed catalog also provides
-resolves to the installed copy. Installing the catalog into Copilot for your
-own use is [`docs/skills-setup.md` §1.3](skills-setup.md#13-also-give-copilot-cli-the-slash-commands).
+resolves to the installed copy. Installing public Skills directly into Copilot CLI
+for standalone use is [`docs/skills-setup.md` §1.3](skills-setup.md#13-also-give-copilot-cli-the-slash-commands).
 
 The GitHub Copilot CLI marketplace contains additional skills for work outside
 this catalog. To discover them:

@@ -1,6 +1,10 @@
 # The Planner is generated from the pin and launched into the Loop engineer's own harness
 
-**Status:** accepted design; implementation acceptance is tracked by the delivery issues.
+**Status:** accepted; external pin refresh replaced at cutover by
+[ADR-0109](0109-git-loopy-owns-the-skills-project.md), which verifies the
+installed catalog and `profiles/planning.md` against the Runner's local
+**Catalog snapshot** while keeping `git-loopy plan` outside every Run and behind
+the Loop engineer's approval.
 
 Decided by [Decide how a Loop engineer's harness gets the named
 Planner](https://github.com/bradcstevens/git-loopy/issues/773). Builds on

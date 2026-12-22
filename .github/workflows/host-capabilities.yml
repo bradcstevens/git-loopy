@@ -39,7 +39,7 @@ jobs:
       - name: Observe harness capabilities
         shell: bash
         run: >-
-          uv run --project git-loopy/python --all-extras
+          uv run --no-sync --project git-loopy/python --all-extras
           python -m git_loopy.host_capability_worker
 
       - name: Upload the capability report

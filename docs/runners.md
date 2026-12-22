@@ -133,8 +133,8 @@ runner-authored work as agent progress.
 
 | Surface                          | [`git-loopy/python/`](../git-loopy/python/) (Python SDK)                                                                                                                  |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Invocation                       | `uv run --project git-loopy/python git-loopy`                                                                                                      |
-| Positional arg (iteration cap)   | `uv run --project git-loopy/python git-loopy 50` (0 / omitted = unlimited)                                                                         |
+| Invocation                       | `git-loopy` (from an installed Release or built wheel; editable `uv run` carries no `_catalog_snapshot`)                                       |
+| Positional arg (iteration cap)   | `git-loopy 50` (0 / omitted = unlimited)                                                                                                       |
 | `GIT_LOOPY_MODEL`                          | env var (default `claude-opus-5`; use a bare base id — see [`git-loopy/python/README.md`](../git-loopy/python/README.md))                            |
 | `GIT_LOOPY_ISSUE_SOURCE`                   | env var; `github` (default) or `prds`                                                                                                          |
 | `GIT_LOOPY_INCLUDE_PRS`                    | env var; `1`/`true`/`yes` to also collect `ready-for-agent` PRs (GitHub mode). Overrides `docs/agents/issue-tracker.md`; default auto-detects from that file, off unless opted in |
@@ -143,7 +143,7 @@ runner-authored work as agent progress.
 | Exit `1` — aborted               | every remaining issue skipped (`all_skipped`), each having spent its `GIT_LOOPY_MAX_NMT_STRIKES` **or** been refused at Pickup, **or** preflight/setup failure (gh not authed, prompt file missing, etc.), **or** a terminal account refusal (`account_failure`, [Wrapper contract §19.1](wrapper-contract.md)) |
 | Observability artefacts          | `.git-loopy/logs/<iso>-<run_id>.jsonl` (replay JSONL) + `.git-loopy/runs/<iso>-<run_id>.json` (per-iteration rollup) + `.git-loopy/logs/<iso>-<run_id>.log` (stderr mirror) |
 | Terminal UX                      | Detached TTY worker + `git-loopy-tui` attach client when available, line-printer fallback otherwise; Rich-rendered iteration `Panel`s, per-iteration token + harness-billed **AI Credits** signal, run-end summary table |
-| OpenTelemetry tracing            | opt-in via `uv sync --project git-loopy/python --extra otel` + `GIT_LOOPY_OTEL_ENABLED=1` (or `OTEL_EXPORTER_OTLP_ENDPOINT`)                            |
+| OpenTelemetry tracing            | opt-in `[otel]` extra + `GIT_LOOPY_OTEL_ENABLED=1` (or `OTEL_EXPORTER_OTLP_ENDPOINT`)                                                      |
 | Prerequisites                    | `gh`, `git`, `copilot`, Python ≥ 3.11, `uv` (or `pip ≥ 24`)                                                                                    |
 
 The runner gives you a richer terminal experience — frozen iteration `Panel`s showing tool calls / tokens / billed **AI Credits**, a JSONL replay log under `.git-loopy/logs/` you can grep through later, a run-summary JSON for post-hoc analysis, and (optionally) OpenTelemetry tracing of the full SDK + wrapper span tree. Its dependencies (Python ≥ 3.11, `uv`) are one-time and stay scoped to `git-loopy/python/` — they do not touch your project's runtime.
@@ -152,39 +152,42 @@ The cost figure surfaced by the runner is an **estimate** based on provider list
 
 ## Invocation
 
+Install a built Python Runner first (for example `uv tool install "git+https://github.com/bradcstevens/git-loopy@v0.11.3#subdirectory=git-loopy/python"`, or `uv tool install --reinstall ./git-loopy/python` from a local checkout so Hatchling builds the **Catalog snapshot**; an unbuilt editable `uv run --project git-loopy/python git-loopy` omits `_catalog_snapshot` and refuses catalog setup/Run preflight):
+
 ```bash
-# Unlimited iterations, default model (claude-opus-5 at `max` reasoning effort).
-uv run --project git-loopy/python git-loopy
+# Unlimited iterations, default model (gpt-6.1-sol at `max` reasoning effort).
+git-loopy
 
 # Cap at 50 iterations.
-uv run --project git-loopy/python git-loopy 50
+git-loopy 50
 
 # Pick a different model.
-GIT_LOOPY_MODEL=gpt-5.6-sol uv run --project git-loopy/python git-loopy
+GIT_LOOPY_MODEL=gpt-5.6-sol git-loopy
 
 # Explicitly request no reasoning (omitting the effort lets the backend choose
 # when no configured/default effort applies).
 GIT_LOOPY_MODEL=gpt-5.6-sol GIT_LOOPY_REASONING_EFFORT=none \
-  uv run --project git-loopy/python git-loopy
+  git-loopy
 
 # Tolerate more no-progress iterations before aborting (default: 3).
-GIT_LOOPY_MAX_NMT_STRIKES=5 uv run --project git-loopy/python git-loopy
+GIT_LOOPY_MAX_NMT_STRIKES=5 git-loopy
 
 # Use the legacy local-markdown mode (prds/<feature>/NNN-*.md).
-GIT_LOOPY_ISSUE_SOURCE=prds uv run --project git-loopy/python git-loopy
+GIT_LOOPY_ISSUE_SOURCE=prds git-loopy
 
 # Also advance ready-for-agent pull requests (GitHub mode only).
-GIT_LOOPY_INCLUDE_PRS=1 uv run --project git-loopy/python git-loopy
+GIT_LOOPY_INCLUDE_PRS=1 git-loopy
 ```
 
 First-run setup: `git-loopy init` is an interactive wizard that installs the
-pinned **workflow Skill catalog** from
-[`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills)
-into `<config-home>/git-loopy/skills/`, then writes a `config.toml` (and, by
+verified **Catalog snapshot** of public Skills, seven Agent profiles, and
+license notices packaged with the Python Runner build into
+`<config-home>/git-loopy/{skills,profiles,LICENSE}` without fetching a separate
+repository ([ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md)), then writes a `config.toml` (and, by
 default, scaffolds an editable `PROMPT.md` override) into a **global** or
 **project** scope, then exits without running the loop. The catalog install is
-machine-wide and scope-independent; the Skills themselves are never shipped in
-a distribution ([ADR-0025](adr/0025-installed-skill-catalog.md)).
+machine-wide and scope-independent, and a Run still reads only that
+**installed catalog** ([ADR-0025](adr/0025-installed-skill-catalog.md)).
 Run inside a repository it also ensures the tracker carries the **label
 vocabulary** the loop reads — the five triage roles plus `parallel-safe`,
 `priority`, and the seven `task-type:` labels — creating only what is absent and

@@ -247,8 +247,14 @@ uv sync --project git-loopy/python --extra otel
 a fallback. The other prerequisites (`gh` signed in, `git`, `copilot`) are listed in
 [`docs/skills-setup.md`](../../docs/skills-setup.md#prerequisites).
 
-The bootstrap is per-clone; subsequent invocations of `git-loopy` use
-the cached environment under `git-loopy/python/.venv/`.
+The bootstrap above prepares `git-loopy/python/.venv/` for running pytest, ruff,
+`python -m git_loopy.skill_candidate`, and SDK-free CLI flags (`--help`,
+`--version`, `config`). Editable installs deliberately omit
+`git_loopy/_catalog_snapshot/` ([ADR-0109](../../docs/adr/0109-git-loopy-owns-the-skills-project.md)),
+so `init`, `doctor`, `update`, `plan`, and Runs refuse closed on an unbuilt
+editable `.venv` (`Catalog snapshot is invalid or corrupt`). To run
+those commands from a local checkout, install a non-editable wheel/tool build
+(`uv tool install --reinstall ./git-loopy/python`).
 
 The corporate-compatible Runner pins stable `github-copilot-sdk==1.0.35`, which runs
 Copilot CLI `1.0.112` by default. Updating the separate `copilot` command on `PATH`
@@ -385,9 +391,11 @@ label excludes a candidate as `non_execution_task_type`, even when it also
 carries an execution label. Only a human resolves that conflict; the Runner
 does not relabel it.
 
-The same catalog pin installs all seven profiles under
-`<config-home>/git-loopy/profiles/`. They are verified and repaired with the
-Skills; absent or drifted profiles that cannot be repaired refuse preflight.
+The Runner's **Catalog snapshot** installs all seven profiles under
+`<config-home>/git-loopy/profiles/` alongside `<config-home>/git-loopy/skills/`
+and `<config-home>/git-loopy/LICENSE` ([ADR-0109](../../docs/adr/0109-git-loopy-owns-the-skills-project.md)). They are verified and repaired locally from
+that snapshot; absent, stale, drifted, interrupted, or linked/unproven profiles
+that cannot be verified refuse preflight.
 No repository or personal source overrides them. Profiles carry role
 instructions, Required and Permitted Skills, and access, not models or effort:
 Routing remains the sizing authority.
@@ -458,10 +466,11 @@ permission settings. It changes permissions, not the Planner's interactive
 workflow or the requirement for human approval of the proposed graph. Existing
 Copilot denials and Sandbox policy still apply.
 
-Before launch, git-loopy refreshes its installed catalog and verifies that the
-profiles match the pin. A matching install needs no network. An unreachable
-upstream warns; no usable install, or profiles that cannot be repaired to the
-pin, refuse. The model and effort come from Routing's `planning` row, using
+Before launch, git-loopy refreshes and verifies its installed catalog, Agent
+profiles, and dual-MIT notice from its local **Catalog snapshot**. A matching
+install rewrites nothing and needs no network; recognized managed drift or a
+legacy external-pin install is replaced locally, while symlinked, unproven, or
+corrupt snapshot states refuse with recovery guidance. The model and effort come from Routing's `planning` row, using
 the same resolution as Pickup, or the Default pair if no row resolves.
 Dynamic assessment is never elected. Explicit `--model` or
 `--reasoning-effort` (and their `GIT_LOOPY_*` environment equivalents) suppress
@@ -918,7 +927,8 @@ the tracker.
 
 ## First-run setup (`git-loopy init`)
 
-`git-loopy init` is an interactive wizard that installs the pinned Skill catalog
+`git-loopy init` is an interactive wizard that installs this Runner build's
+verified **Catalog snapshot** (`skills/`, `profiles/`, and `LICENSE`)
 and writes a [`config.toml`](#persistent-config-configtoml) (and, by default,
 scaffolds an editable `PROMPT.md` override) into a chosen **scope**, then
 **exits** — it never starts the loop. You rarely run it by hand: the **first**
@@ -962,14 +972,16 @@ The wizard:
   the step you picked, so correcting one answer does not restart setup.
 - **Installs the workflow Skill catalog first**, before collecting anything —
   because the **Skill policy** you are about to choose is a choice among the
-  installed catalog. It clones
-  [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills)
-  at the revision this distribution pins (`git_loopy/skill_source.json`) into
-  `<config-home>/git-loopy/skills/`. That location is **machine-wide and
+  installed catalog. It stages and verifies this Python Runner build's local
+  **Catalog snapshot** (`<release-version>+sha256:<digest>`) into
+  `<config-home>/git-loopy/{skills,profiles,LICENSE}` without fetching a
+  separate Git repository ([ADR-0109](../../docs/adr/0109-git-loopy-owns-the-skills-project.md)). That location is **machine-wide and
   scope-independent**: `--global` and `--project` install to the same place and
-  only decide which Config the rest of setup writes. git-loopy ships no Skills
-  of its own, and every later Run refreshes this install against the pin
-  ([ADR-0025](../../docs/adr/0025-installed-skill-catalog.md)).
+  only decide which Config the rest of setup writes. Every later Run,
+  `git-loopy plan`, `git-loopy update`, and `git-loopy doctor --apply` verifies
+  this managed installation against the Runner's snapshot
+  ([ADR-0025](../../docs/adr/0025-installed-skill-catalog.md),
+  [ADR-0109](../../docs/adr/0109-git-loopy-owns-the-skills-project.md)).
 - **Then offers (default yes)** to scaffold an editable `PROMPT.md` override
   into the scope — project `./git-loopy/PROMPT.md`, global
   `~/.config/git-loopy/PROMPT.md`. Nothing is written into `.copilot/skills/`,
@@ -992,7 +1004,7 @@ The wizard:
   ```text
   git-loopy init cancelled; no Config, prompt override, Skill policy, or
   tracker label was written. The prerequisite Skill catalog install is
-  machine-wide and remains at ~/.config/git-loopy/skills (revision 4f1c2a9e8b03).
+  machine-wide and remains at ~/.config/git-loopy/skills (revision 0.11.3 (4f1c2a9e8b03)).
   ```
 
 ### Explicit routing setup
@@ -1199,59 +1211,61 @@ erased by a screen restore.
 
 ## Invocation
 
+Use an installed `git-loopy` executable (from a published Release or `uv tool install --reinstall ./git-loopy/python` so the **Catalog snapshot** is built; editable `uv run --project git-loopy/python git-loopy` works only for `--version` / `--help` / `config` and refuses Runs without a built snapshot):
+
 ```bash
 # Unlimited iterations, default model (gpt-6.1-sol at `max` reasoning effort).
-uv run --project git-loopy/python git-loopy
+git-loopy
 
 # Cap at 50 iterations.
-uv run --project git-loopy/python git-loopy 50
+git-loopy 50
 
 # Explicit spelling of the Run's existing automatic permission approvals.
-uv run --project git-loopy/python git-loopy --yolo
+git-loopy --yolo
 
 # Pick a different model + reasoning effort for one run. Flags are the top of
 # the chain (flag > env > project config > global config > built-in default).
-uv run --project git-loopy/python git-loopy --model gpt-5.6-sol --reasoning-effort max
+git-loopy --model gpt-5.6-sol --reasoning-effort max
 
 # Explicitly request no reasoning. This is different from omitting the effort,
 # which lets the backend choose when no configured/default effort applies.
-uv run --project git-loopy/python git-loopy --model gpt-5.6-sol --reasoning-effort none
+git-loopy --model gpt-5.6-sol --reasoning-effort none
 
 # Opt into the live model + reasoning-effort picker (ModelSelectionMode) at
 # startup — off by default (equivalently set GIT_LOOPY_MODEL_SELECT=1).
-uv run --project git-loopy/python git-loopy --select-model
+git-loopy --select-model
 
 # Tolerate more no-progress iterations before aborting (default: 3).
-GIT_LOOPY_MAX_NMT_STRIKES=5 uv run --project git-loopy/python git-loopy
+GIT_LOOPY_MAX_NMT_STRIKES=5 git-loopy
 
 # Deprecated: deny a tool or skill at the SDK permission gate (repeatable,
 # additive with GIT_LOOPY_DENY_TOOLS / the deprecated GIT_LOOPY_DENY_SKILLS).
 # `--deny-skill` is deprecated — prefer the closed-world Skill policy below.
-uv run --project git-loopy/python git-loopy --deny-tool bash --deny-skill handoff
+git-loopy --deny-tool bash --deny-skill handoff
 
 # Closed-world **Skill policy** (ADR-0015): temporarily widen or narrow the
 # configured allowlist for one Run. Repeatable; disable wins on a conflict.
-uv run --project git-loopy/python git-loopy --enable-skill handoff
-uv run --project git-loopy/python git-loopy --disable-skill prototype
+git-loopy --enable-skill handoff
+git-loopy --disable-skill prototype
 
 # Replace the configured base Skill policy outright for one Run. An explicitly
 # empty value is a real empty policy, not "unset".
-GIT_LOOPY_ENABLED_SKILLS=tdd,code-review uv run --project git-loopy/python git-loopy
+GIT_LOOPY_ENABLED_SKILLS=tdd,code-review git-loopy
 
 # Every Run uses rolling dispatch. The selected Execution host declares its
 # Lane ceiling; `parallel-safe` still decides which issues can occupy a Lane.
 # A Run with no Lane work uses the serial Iteration driver and reports the
 # existing degraded or serial-fallback Event.
-uv run --project git-loopy/python git-loopy
+git-loopy
 
 # Use the legacy local-markdown mode (prds/<feature>/NNN-*.md).
-GIT_LOOPY_ISSUE_SOURCE=prds uv run --project git-loopy/python git-loopy
+GIT_LOOPY_ISSUE_SOURCE=prds git-loopy
 
 # Report the distribution Release version without starting Run preflight.
-uv run --project git-loopy/python git-loopy --version
+git-loopy --version
 ```
 
-`uv run --project git-loopy/python git-loopy --help` prints the full CLI
+`git-loopy --help` prints the full CLI
 surface including verbosity flags (`-v`, `-vv`, `-vvv`) and
 `--no-reasoning`. `git-loopy --version` prints exactly
 `git-loopy <VERSION>` and does not require a repository, Config, GitHub,
@@ -2853,15 +2867,16 @@ alongside it, on the same telemetry.
 
 ## OpenTelemetry tracing (opt-in)
 
-Install the extra and set either env var:
+Install the `otel` extra with your `git-loopy` build and set either env var:
 
 ```bash
-uv sync --project git-loopy/python --extra otel
+uv tool install "git+https://github.com/bradcstevens/git-loopy@v0.11.3#subdirectory=git-loopy/python[otel]"
+# (or from a local checkout: uv tool install --reinstall "./git-loopy/python[otel]")
 
 # Activate by either of:
-GIT_LOOPY_OTEL_ENABLED=1 uv run --project git-loopy/python git-loopy
+GIT_LOOPY_OTEL_ENABLED=1 git-loopy
 # or
-OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run --project git-loopy/python git-loopy
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 git-loopy
 ```
 
 When enabled, the runner emits the following span tree per invocation:

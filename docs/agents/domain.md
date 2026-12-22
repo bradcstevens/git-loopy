@@ -1,4 +1,4 @@
-<!-- Generated from `bradcstevens/git-loopy-skills/skills/setup-git-loopy-skills/domain.md`; refreshing the skills setup rewrites this file. -->
+<!-- Generated from `skills/setup-git-loopy-skills/domain.md`; refreshing the skills setup rewrites this file. -->
 # Domain Docs
 
 How the engineering skills should consume this repo's domain documentation when exploring the codebase.

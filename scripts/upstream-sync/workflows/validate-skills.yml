@@ -1,0 +1,43 @@
+name: validate-skills
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate skill frontmatter and docs links
+        run: scripts/validate-skills.sh
+
+      - name: Check README skill index is up to date
+        run: node scripts/build-readme.mjs --check
+
+  chain-python39:
+    # Python 3.9 is not available on the Ubuntu 26.04 image.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: '3.9'
+
+      - name: Validate the frozen chain CLI on Python 3.9
+        env:
+          CHAIN_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          scripts/test-chain.sh
+          python3 scripts/test-chain-entry.py
+          python3 scripts/test-target-holders.py
+          bash scripts/test-sweep.sh
+          bash scripts/test-chain-hook.sh

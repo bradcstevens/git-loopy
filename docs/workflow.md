@@ -42,7 +42,7 @@ can execute without inventing product decisions.
 
 ### 1. Capture and shape intent
 
-Use [`/to-questionnaire`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/to-questionnaire)
+Use [`/to-questionnaire`](https://github.com/bradcstevens/git-loopy/tree/main/skills/to-questionnaire)
 when the decision is blocked on knowledge that lives in someone else's head: it
 turns the unresolved decisions into a document that pulls the answers out in
 one pass. When the knowledge is already yours or the repository's, go straight
@@ -50,12 +50,12 @@ to a grill.
 
 Then choose the smallest planning path that can reach shared understanding:
 
-- [`/grill-me`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/grill-me) for a general plan or
+- [`/grill-me`](https://github.com/bradcstevens/git-loopy/tree/main/skills/grill-me) for a general plan or
   decision that does not need repository-backed vocabulary.
-- [`/grill-with-docs`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/grill-with-docs) for
+- [`/grill-with-docs`](https://github.com/bradcstevens/git-loopy/tree/main/skills/grill-with-docs) for
   repository or domain work where terms and architectural decisions must
   persist in `GLOSSARY.md` and `docs/adr/`.
-- [`/wayfinder`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/wayfinder) when planning itself is
+- [`/wayfinder`](https://github.com/bradcstevens/git-loopy/tree/main/skills/wayfinder) when planning itself is
   too large or foggy for one useful context. It creates a shared map of
   decision tickets and works the frontier until the route is clear.
 
@@ -74,11 +74,11 @@ glossary before the domain has a shape only freezes guesses.
 
 Do not settle factual or behavioral questions by confidence alone:
 
-- [`/research`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/research) investigates factual
+- [`/research`](https://github.com/bradcstevens/git-loopy/tree/main/skills/research) investigates factual
   uncertainty against high-trust primary sources and records cited findings.
-- [`/prototype`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/prototype) builds a throwaway logic
+- [`/prototype`](https://github.com/bradcstevens/git-loopy/tree/main/skills/prototype) builds a throwaway logic
   or UI artifact when a runnable answer is cheaper than another round of prose.
-- [`/handoff`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/handoff) preserves a human-driven
+- [`/handoff`](https://github.com/bradcstevens/git-loopy/tree/main/skills/handoff) preserves a human-driven
   planning thread when it must cross sessions.
 
 Feed the result back into the grill or Wayfinder map. Evidence narrows the
@@ -87,7 +87,7 @@ decision tree; it does not bypass human judgment.
 ### 3. Record the destination with `/to-spec`
 
 Once the loop engineer and agent agree on the outcome, run
-[`/to-spec`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/to-spec) in the same planning context.
+[`/to-spec`](https://github.com/bradcstevens/git-loopy/tree/main/skills/to-spec) in the same planning context.
 It synthesizes the discussion into a durable spec on the configured issue
 tracker, including the problem, user stories, implementation decisions, testing
 seams, and explicit exclusions.
@@ -101,7 +101,7 @@ Keep it out of the execution Pool and use its published reference for planning.
 In the current source, run `git-loopy plan <spec>` from the configured repository
 with that reference. It launches the named Planner in your interactive Copilot
 CLI, independently of completion hooks, and invokes
-[`/to-tickets`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/to-tickets)
+[`/to-tickets`](https://github.com/bradcstevens/git-loopy/tree/main/skills/to-tickets)
 to draft a graph for approval before publishing tickets. If the launch fails,
 fix the reported blocker rather than publishing through another path. With
 v0.11.2, invoke `/to-tickets` directly in Copilot. Each ticket should:
@@ -116,7 +116,7 @@ into schema, service, and UI batches that only become useful when recombined.
 
 ### 5. Open the execution gate with `/triage`
 
-[`/triage`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/triage) verifies that an issue is
+[`/triage`](https://github.com/bradcstevens/git-loopy/tree/main/skills/triage) verifies that an issue is
 actionable and applies the repository's `ready-for-agent` label. That label is
 an explicit delegation decision. It means the issue has enough context,
 acceptance criteria, and cleared dependencies for an autonomous Iteration.
@@ -137,11 +137,11 @@ The active Python Orchestrator is the reference path; see the
 [Runner family reference](runners.md) for the status of other paths.
 
 ```bash
-# Unlimited Iterations.
-uv run --project git-loopy/python git-loopy
+# Unlimited Iterations (using an installed `git-loopy` build).
+git-loopy
 
 # Stop after at most 50 Iterations.
-uv run --project git-loopy/python git-loopy 50
+git-loopy 50
 ```
 
 The Runner family is designed around one
@@ -212,7 +212,7 @@ gate again. Autonomous execution does not outsource accountability.
 
 ## Where `/implement` fits
 
-A human invokes [`/implement`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/implement)
+A human invokes [`/implement`](https://github.com/bradcstevens/git-loopy/tree/main/skills/implement)
 on a selected spec or ticket. It uses `/tdd` at agreed seams, validates and
 commits to the current branch, and runs `/code-review` against the starting
 point. An active merge, rebase, or cherry-pick conflict can also be handed to

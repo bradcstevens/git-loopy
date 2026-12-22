@@ -29,8 +29,7 @@ import pytest
 import git_loopy
 from git_loopy import loop as loop_module
 from git_loopy import settings
-from git_loopy.skill_source import read_skill_source_pin
-from tests.pinned_catalog import documented_skill_links, retired_skill_links_at_pin
+from tests.pinned_catalog import documented_skill_links, live_checkout_snapshot
 
 
 def _global_env(global_home: Path) -> dict[str, str]:
@@ -295,22 +294,21 @@ def test_release_assessment_is_explicitly_excluded_from_runs() -> None:
     assert "even if an operator enables" in section
 
 
-def test_the_pinned_catalog_revision_is_the_one_this_repository_pins() -> None:
-    """The name sets above describe *this* pin, so guard the pin they describe."""
-    assert read_skill_source_pin().revision == _PINNED_CATALOG_REVISION, (
-        "the Skill catalog pin moved; re-read the catalog at the new revision "
-        "and update _PINNED_CATALOG_REVISION, _PINNED_CATALOG_SKILLS, and "
-        "review the profiles' Required and Permitted Skills"
+def test_live_root_catalog_skills_match_the_expected_snapshot_inventory() -> None:
+    """Keep the snapshot Skill inventory and front-door table aligned offline."""
+    repo_root = Path(__file__).resolve().parents[3]
+    snapshot = live_checkout_snapshot(repo_root)
+    assert frozenset(snapshot.top_level_skills) == _PINNED_CATALOG_SKILLS, (
+        "the root skills/ catalog changed; update _PINNED_CATALOG_SKILLS, "
+        "README.md, and review the profiles' Required and Permitted Skills"
     )
 
 
 def test_documented_skills_match_the_pinned_catalog_offline() -> None:
-    """Keep the pinned inventory honest even without an acquired catalog."""
+    """Keep the front-door Skill inventory honest offline."""
     repo_root = Path(__file__).resolve().parents[3]
-    routes = documented_skill_links(repo_root / "README.md").keys()
-    retired = retired_skill_links_at_pin(repo_root, read_skill_source_pin())
-    assert not routes & retired, "retired entries must not be front-door routes"
-    assert routes | retired == _PINNED_CATALOG_SKILLS
+    routes = set(documented_skill_links(repo_root / "README.md").keys())
+    assert routes == _PINNED_CATALOG_SKILLS
 
 
 def test_new_catalog_skills_have_bounded_prompt_guidance() -> None:

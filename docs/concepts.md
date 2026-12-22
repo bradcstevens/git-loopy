@@ -99,12 +99,13 @@ task — is fed back into the workflow, not just into the branch
 
 ## What git-loopy provides
 
-- **A loop-engineering workflow.** A pinned catalog of skills — whose source of
-  record is
-  [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills),
-  installed by `git-loopy init` into git-loopy's own config home and refreshed
-  on every Run — shapes intent, gathers evidence, records a spec, slices
-  tickets, triages them, and supports disciplined execution.
+- **A loop-engineering workflow.** The **Skills project** maintained in this
+  repository ([ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md)) —
+  installed from each Python Runner build's verified **Catalog snapshot** into
+  git-loopy's own config home at setup and verified on every Run, or installed
+  directly from `bradcstevens/git-loopy` for standalone agent clients — shapes
+  intent, gathers evidence, records a spec, slices tickets, triages them, and
+  supports disciplined execution.
 - **A Runner family.** The Python reference Orchestrator plus the shell and
   PowerShell members are shippable today; a Rust Orchestrator is planned. All of
   them implement one [Wrapper contract](wrapper-contract.md).

@@ -61,6 +61,13 @@ EXCEPTIONS: dict[Site, str] = {
         "Seed the explicitly requested disposable smoke repository before a Run; "
         "this is a test fixture's initial history, not a contribution Checkpoint."
     ),
+    (
+        "release_installation.py", "_make_disposable_repo",
+        "['git', 'commit', '-qm', 'initial disposable repo']",
+    ): (
+        "ADR-0094/#1082: seed a local disposable Git repository inside the private "
+        "Installation proof workspace; initial fixture history, not a Checkpoint."
+    ),
 }
 
 

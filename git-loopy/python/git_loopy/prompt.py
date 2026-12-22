@@ -7,9 +7,12 @@ from dataclasses import dataclass
 from enum import Enum
 from importlib.resources import files
 from pathlib import Path
-from typing import Mapping
+from typing import TYPE_CHECKING, Mapping
 
 from . import settings
+
+if TYPE_CHECKING:
+    from .catalog_snapshot import CatalogSnapshot
 
 __all__ = [
     "PromptMetadataError",
@@ -180,13 +183,16 @@ def resolve_required_skills(
     prompt_text: str,
     *,
     env: Mapping[str, str] | None = None,
+    expected_target: CatalogSnapshot | None = None,
 ) -> RequiredSkills:
     """Validate Run instructions and read the installed profiles' contract."""
     from .skill_install import installed_required_skills
 
     validate_run_instructions(prompt_text)
     return RequiredSkills(
-        required_skills=installed_required_skills(env),
+        required_skills=installed_required_skills(
+            env, expected_target=expected_target
+        ),
         migration_warning=False,
     )
 

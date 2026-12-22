@@ -112,7 +112,7 @@ jobs:
       - name: Run contribution
         shell: bash
         run: >-
-          uv run --project git-loopy/python --all-extras
+          uv run --no-sync --project git-loopy/python --all-extras
           python -m git_loopy.github_actions_worker
 
       # Split from the push on purpose. The push is the step that can fail for

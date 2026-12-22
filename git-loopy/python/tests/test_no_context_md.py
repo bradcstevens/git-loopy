@@ -53,9 +53,16 @@ _EXEMPT_FILES: frozenset[str] = frozenset(
         # quote ADR-0019 and ADR-0038 verbatim
         "git-loopy/python/tests/test_glossary_calibration_terms.py",
         "git-loopy/python/tests/test_glossary_collapsed_activity_band.py",
-        # narrate the rename: to Agents, and to operators of unmigrated repositories
+        # narrate the rename: to Agents, to operators of unmigrated repositories,
+        # and in the Skills setup/migration workflow and historical comparison
         "AGENTS.md",
         "docs/skill-catalog-source.md",
+        "docs/skills/domain-modeling.md",
+        "docs/skills/mattpocock-skills-comparison.md",
+        "docs/skills/setup-git-loopy-skills.md",
+        "scripts/test-planning-guidance.py",
+        "scripts/upstream-sync/skills/upstream-sync/references/sync-rules.md",
+        "skills/setup-git-loopy-skills/SKILL.md",
     }
 )
 

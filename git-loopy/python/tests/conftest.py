@@ -14,12 +14,9 @@ opts in by writing one there.
 ``monkeypatch.setenv`` mutates the real ``os.environ``, so the isolation is
 inherited by the smoke suite's ``subprocess`` invocations as well.
 
-The second closes the network. Since ADR-0025 git-loopy installs its Skill
-catalog from an external repository at setup and at the start of every Run, so a
-test that drives either one would otherwise clone from GitHub — slow, flaky,
-and silently different depending on who is running it. Acquisition from a
-``file://`` remote stays open, because that is how the acquisition and install
-suites build a real upstream in a temporary directory.
+The second seeds a verified synthetic ``CatalogSnapshot`` inside that isolated
+global config scope, because an unbuilt editable checkout carries no
+``git_loopy/_catalog_snapshot/`` directory (no working-tree fallback).
 """
 
 from __future__ import annotations
@@ -34,8 +31,11 @@ from pathlib import Path
 import pytest
 
 from git_loopy import model_listing, sdk_feed, skill_install
-from git_loopy.skill_source import SkillSourceError, SkillSourcePin
-from tests.profile_fixtures import seed_profile_install
+from tests.profile_fixtures import (
+    bind_expected_snapshot,
+    seed_profile_install,
+    seed_snapshot_install,
+)
 
 
 # The suite's fixtures build many real git repositories and subprocesses across
@@ -162,27 +162,10 @@ def _declare_sandbox_off_for_run_tests(
     )
 
 
-@pytest.fixture(autouse=True)
-def _refuse_remote_skill_acquisition(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fail loudly, rather than clone, if a test reaches for the real upstream."""
-    real = skill_install.acquire_skill_source
-
-    def _guarded(pin: SkillSourcePin, destination: object) -> object:
-        if not pin.url.startswith("file://"):
-            raise SkillSourceError(
-                f"a test tried to acquire {pin.url}; the suite never reaches the "
-                "network. Inject a catalog (`installed_skills=` / a fake "
-                "`refresh_installed_catalog`) or build a `file://` upstream."
-            )
-        return real(pin, destination)  # type: ignore[arg-type]
-
-    monkeypatch.setattr(skill_install, "acquire_skill_source", _guarded)
-
-
 @pytest.fixture
-def installed_execution_profiles() -> Path:
-    """Synthetic installed profiles; no acquisition or edit to the real install."""
-    catalog = seed_profile_install(os.environ, ("tdd",))
+def installed_execution_profiles(monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Synthetic installed snapshot profiles; no edit to the real install."""
+    catalog = seed_profile_install(os.environ, ("tdd",), monkeypatch=monkeypatch)
     assert catalog.profile_root is not None
     return catalog.profile_root
 
@@ -314,31 +297,31 @@ def _close_the_tracker_label_read(
 def installed_skill_catalog(
     _isolate_global_config: None, monkeypatch: pytest.MonkeyPatch
 ) -> "skill_install.InstalledCatalog":
-    """An already-installed Skill catalog, for every test that drives setup or a Run.
-
-    Both call :func:`git_loopy.skill_install.refresh_installed_catalog`, whose
-    real path clones an external repository. This stands in for it: the catalog
-    is written to the location production resolves — inside the isolated
-    ``$XDG_CONFIG_HOME`` the fixture above establishes — and the refresh is
-    stubbed to report it as already current. Everything downstream (path
-    resolution, discovery, preflight, exposure) then runs for real.
-
-    Autouse because *any* Run reaches the install, so opting in per test would
-    only mean discovering the omission as a network call. The install itself is
-    covered against a genuine ``file://`` upstream in ``test_skill_install.py``.
-    Request this fixture by name to inspect the catalog a test runs against.
-    """
-    catalog = seed_profile_install(os.environ)
+    """An already-installed Skill catalog, for every test that drives setup or a Run."""
+    snapshot, catalog = seed_snapshot_install(os.environ, monkeypatch=monkeypatch)
     outcome = skill_install.RefreshOutcome(
         catalog=catalog, action=skill_install.ACTION_CURRENT
     )
 
     def _refresh(*, env=None, **_kwargs: object) -> skill_install.RefreshOutcome:
         environment = os.environ if env is None else env
+        current = skill_install.read_install_record(environment)
+        if current is not None:
+            try:
+                expected = skill_install.read_expected_catalog_target()
+            except skill_install.SkillInstallError:
+                expected = None
+            if expected is not None and skill_install.inspect_installed_catalog(expected, environment).condition == "matching":
+                return skill_install.RefreshOutcome(
+                    catalog=current, action=skill_install.ACTION_CURRENT
+                )
         if skill_install.installed_catalog_dir(environment) != catalog.root:
+            _snap, other_catalog = seed_snapshot_install(environment)
+            bind_expected_snapshot(monkeypatch, _snap)
             return skill_install.RefreshOutcome(
-                catalog=seed_profile_install(environment), action=skill_install.ACTION_CURRENT,
+                catalog=other_catalog, action=skill_install.ACTION_CURRENT,
             )
+        bind_expected_snapshot(monkeypatch, snapshot)
         return outcome
 
     for module_name in ("git_loopy.init", "git_loopy.loop"):

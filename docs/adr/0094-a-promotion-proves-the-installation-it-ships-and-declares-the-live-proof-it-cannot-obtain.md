@@ -3,7 +3,17 @@
 **Status:** accepted. A source-only **Promotion** runs the Rehearsal, then an
 **Installation proof** of that same **Publication input**, and publishes when
 the repository's committed trust policy declares the **Release smoke** an
-**Unavailable proof**.
+**Unavailable proof**. Amended at cutover by
+[ADR-0109](0109-git-loopy-owns-the-skills-project.md) (#1082): the
+**Installation proof** removes the extracted build tree, denies catalog network
+fetches instead of fetching a pinned external repository, and proves ten
+observations — clean install after build-tree removal, command inventory, init
+cancelled and saved, unchanged refresh, legacy migration, read-only inspection,
+update and repair, **Planner** preparation and substitute **Run** session entry,
+and snapshot/ownership/interruption refusals and recovery — with substitute
+external services and no live spend. The historical four-observation and
+network-refresh prose below is preserved as the record of what was decided at
+the time.
 
 **Amends [ADR-0059](0059-verify-the-promoted-snapshot-before-publishing-an-immutable-tag.md):**
 only the unconditional live-smoke condition in "Proof includes a bounded

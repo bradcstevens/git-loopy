@@ -61,7 +61,7 @@ The first git-loopy policy:
 ["bradcstevens/git-loopy"]
 workflows = [
   "Runner family gate",
-  "Cross-repo Skills proof",
+  "Skill authoring gate",
   "Lint the workflows",
   "Promote Release line",
 ]

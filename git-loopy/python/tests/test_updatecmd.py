@@ -1442,3 +1442,263 @@ def test_update_public_maintenance_failure_preserves_previous_helper_and_record(
         env=env,
     )
     assert attached == helper_path
+
+
+def test_update_repairs_drifted_snapshot_removes_retired_content_noops_when_intact_and_preserves_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`update` migrates legacy installs, repairs drifted Skills/profiles/notices together, removes retired content, no-ops when intact, and preserves saved policy."""
+    from git_loopy import settings, skill_install, updatecmd
+    from git_loopy.catalog_snapshot import SNAPSHOT_SOURCE_ID
+    from tests.test_skill_install_upgrade import (
+        _minimal_candidate_snapshot,
+        _seed_v0_11_3_legacy_install,
+        _snapshot_tree,
+    )
+
+    snap = _minimal_candidate_snapshot(
+        tmp_path, name="upd-v2", release_version="0.11.5", extra_skill="prototype"
+    )
+    monkeypatch.setattr(
+        skill_install, "read_expected_catalog_target", lambda *_a, **_kw: snap
+    )
+
+    op_home = tmp_path / "op-home"
+    config_home = tmp_path / "op-xdg"
+    personal_copilot = op_home / ".copilot"
+    (personal_copilot / "skills" / "personal-custom").mkdir(parents=True)
+    (personal_copilot / "skills" / "personal-custom" / "SKILL.md").write_text(
+        "---\nname: personal-custom\ndescription: Personal Skill.\n---\n",
+        encoding="utf-8",
+    )
+    dev_target = tmp_path / "dev-skill-src"
+    dev_target.mkdir()
+    (dev_target / "SKILL.md").write_text(
+        "---\nname: dev-link\ndescription: Linked dev Skill.\n---\n",
+        encoding="utf-8",
+    )
+    (personal_copilot / "skills" / "dev-link").symlink_to(
+        dev_target, target_is_directory=True
+    )
+    env = {
+        "HOME": str(op_home),
+        "XDG_CONFIG_HOME": str(config_home),
+        "COPILOT_HOME": str(personal_copilot),
+    }
+
+    _seed_v0_11_3_legacy_install(env, repo=None, schema_version=2)
+    cfg = settings.global_config_path(env)
+    cfg.write_text(
+        'enabled_skills = ["code-review", "diagnosing-bugs", "tdd", "prototype", "personal-custom"]\n',
+        encoding="utf-8",
+    )
+    cfg_before = _snapshot_tree(cfg)
+    copilot_before = _snapshot_tree(personal_copilot)
+    dev_before = _snapshot_tree(dev_target)
+
+    # 1. Migrate legacy external-pin install: removes retired Skills and installs snapshot roots + notice.
+    out_migrate: list[str] = []
+    assert (
+        updatecmd.run_update(
+            env=env,
+            release_version_reader=lambda: "0.11.5",
+            packaged_prompt=tmp_path / "absent-PROMPT.md",
+            helper_refresh=lambda _v, _e: tmp_path / "git-loopy-tui",
+            output_fn=out_migrate.append,
+        )
+        == 0
+    )
+    assert any(
+        f"Updated the Skill catalog at {snap.short_revision} from {SNAPSHOT_SOURCE_ID}"
+        in line
+        for line in out_migrate
+    )
+    skills_dir = skill_install.installed_catalog_dir(env)
+    profiles_dir = skill_install.installed_profiles_dir(env)
+    license_file = settings.global_dir(env) / "LICENSE"
+    assert not (skills_dir / "set-task-models").exists()
+    assert not (skills_dir / "sync-model-roster").exists()
+    assert (skills_dir / "prototype" / "SKILL.md").is_file()
+    assert skill_install.catalog_digest(skills_dir) == snap.skills_sha256
+    assert skill_install.catalog_digest(profiles_dir) == snap.profiles_sha256
+    assert hashlib.sha256(license_file.read_bytes()).hexdigest() == snap.license_sha256
+    assert _snapshot_tree(cfg) == cfg_before
+    assert _snapshot_tree(personal_copilot) == copilot_before
+    assert _snapshot_tree(dev_target) == dev_before
+
+    # 2. Intact installation is a true zero-rewrite no-op.
+    skills_intact = _snapshot_tree(skills_dir)
+    profiles_intact = _snapshot_tree(profiles_dir)
+    license_intact = _snapshot_tree(license_file)
+    record_intact = _snapshot_tree(skill_install.install_record_path(env))
+    out_noop: list[str] = []
+    assert (
+        updatecmd.run_update(
+            env=env,
+            release_version_reader=lambda: "0.11.5",
+            packaged_prompt=tmp_path / "absent-PROMPT.md",
+            helper_refresh=lambda _v, _e: tmp_path / "git-loopy-tui",
+            output_fn=out_noop.append,
+        )
+        == 0
+    )
+    assert any(
+        f"Skill catalog is current at {snap.short_revision}" in line
+        for line in out_noop
+    )
+    assert _snapshot_tree(skills_dir) == skills_intact
+    assert _snapshot_tree(profiles_dir) == profiles_intact
+    assert _snapshot_tree(license_file) == license_intact
+    assert _snapshot_tree(skill_install.install_record_path(env)) == record_intact
+
+    # 3. Missing/drifted Skills, profiles, helper mode, notice, and planted retired content repair together.
+    import shutil
+
+    shutil.rmtree(skills_dir / "prototype")
+    (skills_dir / "tdd" / "SKILL.md").write_text("corrupted\n", encoding="utf-8")
+    (skills_dir / "retired-extra").mkdir()
+    (skills_dir / "retired-extra" / "SKILL.md").write_text(
+        "---\nname: retired-extra\ndescription: Must not survive.\n---\n",
+        encoding="utf-8",
+    )
+    (profiles_dir / "review.md").write_text("corrupted profile\n", encoding="utf-8")
+    license_file.write_text("tampered notice\n", encoding="utf-8")
+    if os.name != "nt":
+        (skills_dir / "code-review" / "scripts" / "review-clean-record.py").chmod(0o644)
+
+    out_repair: list[str] = []
+    assert (
+        updatecmd.run_update(
+            env=env,
+            release_version_reader=lambda: "0.11.5",
+            packaged_prompt=tmp_path / "absent-PROMPT.md",
+            helper_refresh=lambda _v, _e: tmp_path / "git-loopy-tui",
+            output_fn=out_repair.append,
+        )
+        == 0
+    )
+    assert any(
+        f"Repaired the Skill catalog at {snap.short_revision} from {SNAPSHOT_SOURCE_ID}"
+        in line
+        for line in out_repair
+    )
+    assert not (skills_dir / "retired-extra").exists()
+    assert (skills_dir / "prototype" / "SKILL.md").is_file()
+    assert skill_install.catalog_digest(skills_dir) == snap.skills_sha256
+    assert skill_install.catalog_digest(profiles_dir) == snap.profiles_sha256
+    assert hashlib.sha256(license_file.read_bytes()).hexdigest() == snap.license_sha256
+    assert skill_install.inspect_installed_catalog(snap, env).condition == "matching"
+    assert _snapshot_tree(cfg) == cfg_before
+    assert _snapshot_tree(personal_copilot) == copilot_before
+
+
+def test_update_refuses_corrupt_snapshot_or_unsafe_ownership_without_touching_policy_or_links(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Damaged snapshots and ambiguous/linked managed paths fail closed with recovery guidance."""
+    import shutil
+
+    from git_loopy import settings, skill_install, updatecmd
+    from tests.test_skill_install_upgrade import (
+        _PRODUCTION_READ_EXPECTED_CATALOG_TARGET,
+        _minimal_candidate_snapshot,
+        _snapshot_tree,
+    )
+
+    snap_v1 = _minimal_candidate_snapshot(tmp_path, name="v1", release_version="0.11.4")
+    snap_v2 = _minimal_candidate_snapshot(
+        tmp_path, name="v2", release_version="0.11.5", extra_skill="prototype"
+    )
+
+    # 1. Corrupt snapshot refuses without overwriting existing valid install or pruning policy.
+    xdg = tmp_path / "xdg-corrupt"
+    env = {"XDG_CONFIG_HOME": str(xdg), "HOME": str(tmp_path / "home")}
+    skill_install.refresh_installed_catalog(snap_v1, env=env)
+    cfg = settings.global_config_path(env)
+    cfg.write_text('enabled_skills = ["tdd", "prototype"]\n', encoding="utf-8")
+    corrupt_root = tmp_path / "corrupt-snap"
+    shutil.copytree(snap_v2.root, corrupt_root)
+    (corrupt_root / "skills" / "tdd" / "SKILL.md").write_text(
+        "corrupted snapshot bytes\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(
+        skill_install,
+        "read_expected_catalog_target",
+        lambda *_a, **_kw: _PRODUCTION_READ_EXPECTED_CATALOG_TARGET(
+            corrupt_root, expected_release_version="0.11.5"
+        ),
+    )
+
+    before_corrupt = _snapshot_tree(xdg)
+    out_corrupt: list[str] = []
+    assert (
+        updatecmd.run_update(
+            env=env,
+            release_version_reader=lambda: "0.11.5",
+            packaged_prompt=tmp_path / "absent-PROMPT.md",
+            helper_refresh=lambda _v, _e: tmp_path / "git-loopy-tui",
+            output_fn=out_corrupt.append,
+        )
+        == 1
+    )
+    joined_corrupt = "\n".join(out_corrupt)
+    assert "packaged Catalog snapshot is invalid or corrupt" in joined_corrupt
+    assert "build and install git-loopy from a verified Release build" in joined_corrupt
+    assert _snapshot_tree(xdg) == before_corrupt
+
+    # 2. Ambiguous ownership and symlinked managed directory refuse with actionable guidance.
+    monkeypatch.setattr(
+        skill_install, "read_expected_catalog_target", lambda *_a, **_kw: snap_v2
+    )
+    ambig_xdg = tmp_path / "xdg-ambig"
+    ambig_env = {"XDG_CONFIG_HOME": str(ambig_xdg), "HOME": str(tmp_path / "home")}
+    unowned_skill = skill_install.installed_catalog_dir(ambig_env) / "hand-work"
+    unowned_skill.mkdir(parents=True)
+    (unowned_skill / "SKILL.md").write_text("developer owned\n", encoding="utf-8")
+    settings.global_config_path(ambig_env).write_text(
+        'enabled_skills = ["tdd"]\n', encoding="utf-8"
+    )
+    before_ambig = _snapshot_tree(ambig_xdg)
+    out_ambig: list[str] = []
+    assert (
+        updatecmd.run_update(
+            env=ambig_env,
+            release_version_reader=lambda: "0.11.5",
+            packaged_prompt=tmp_path / "absent-PROMPT.md",
+            helper_refresh=lambda _v, _e: tmp_path / "git-loopy-tui",
+            output_fn=out_ambig.append,
+        )
+        == 1
+    )
+    assert any("ambiguous_ownership" in line and "Inspect" in line for line in out_ambig)
+    assert _snapshot_tree(ambig_xdg) == before_ambig
+
+    link_xdg = tmp_path / "xdg-link"
+    link_env = {"XDG_CONFIG_HOME": str(link_xdg), "HOME": str(tmp_path / "home")}
+    (link_xdg / "git-loopy").mkdir(parents=True)
+    settings.global_config_path(link_env).write_text(
+        'enabled_skills = ["tdd"]\n', encoding="utf-8"
+    )
+    dev_dir = tmp_path / "dev-target"
+    dev_dir.mkdir()
+    (dev_dir / "keep.md").write_text("linked developer file\n", encoding="utf-8")
+    skill_install.installed_catalog_dir(link_env).symlink_to(
+        dev_dir, target_is_directory=True
+    )
+    before_link = _snapshot_tree(link_xdg)
+    before_dev = _snapshot_tree(dev_dir)
+    out_link: list[str] = []
+    assert (
+        updatecmd.run_update(
+            env=link_env,
+            release_version_reader=lambda: "0.11.5",
+            packaged_prompt=tmp_path / "absent-PROMPT.md",
+            helper_refresh=lambda _v, _e: tmp_path / "git-loopy-tui",
+            output_fn=out_link.append,
+        )
+        == 1
+    )
+    assert any("symlinked_path" in line and "Unlink or move" in line for line in out_link)
+    assert _snapshot_tree(link_xdg) == before_link
+    assert _snapshot_tree(dev_dir) == before_dev
+

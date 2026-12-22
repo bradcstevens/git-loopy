@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Sequence
 
 from git_loopy import release_version
+from git_loopy.catalog_snapshot import CatalogSnapshotError, stage_catalog_snapshot
 from git_loopy.gate import (
     AgentsMdGateRunner,
     GateError,
@@ -56,7 +57,12 @@ from git_loopy.release_version import (
     is_prerelease,
     python_distribution_version,
 )
-from git_loopy.source_release import SourceReleaseError, verify_tagged_source_release
+from git_loopy.skill_candidate import CandidateCheckoutError, verify_candidate
+from git_loopy.source_release import (
+    SourceReleaseError,
+    source_archive_name,
+    verify_tagged_source_release,
+)
 
 
 SOURCE_ONLY = "source-only"
@@ -586,6 +592,76 @@ def _replay_the_release_writer(candidate: PromotionCandidate) -> None:
         )
 
 
+def _verify_archive_catalog_snapshot(archive_path: Path, version: str) -> None:
+    """Prove the generated Git-free archive stages a valid Catalog snapshot."""
+    root_name = source_archive_name(version)
+    with tempfile.TemporaryDirectory(prefix="git-loopy-rehearsal-snapshot-") as scratch:
+        scratch_dir = Path(scratch)
+        extracted = scratch_dir / "extracted"
+        extracted.mkdir()
+        try:
+            with tarfile.open(archive_path, mode="r:") as archive:
+                for member in archive.getmembers():
+                    parts = Path(member.name).parts
+                    if (
+                        not parts
+                        or parts[0] != root_name
+                        or ".." in parts
+                        or Path(member.name).is_absolute()
+                        or member.issym()
+                        or member.islnk()
+                        or member.isdev()
+                    ):
+                        raise ReleaseRehearsalError(
+                            f"generated source archive carries unsafe member {member.name!r}"
+                        )
+                if hasattr(tarfile, "data_filter"):
+                    archive.extractall(extracted, filter="data")
+                else:  # pragma: no cover
+                    archive.extractall(extracted)  # noqa: S202
+        except (tarfile.TarError, OSError) as exc:
+            raise ReleaseRehearsalError(
+                f"cannot unpack generated source archive {archive_path}: {exc}"
+            ) from exc
+
+        source_root = extracted / root_name
+        if (source_root / ".git").exists():
+            raise ReleaseRehearsalError(
+                f"generated source archive {archive_path} retained .git metadata"
+            )
+        retired_pin = source_root / "git-loopy" / "python" / "git_loopy" / "skill_source.json"
+        if retired_pin.exists():
+            raise ReleaseRehearsalError(
+                f"generated source archive retained retired external pin {retired_pin}"
+            )
+        try:
+            verdict = verify_candidate(source_root, repo_root=source_root)
+        except CandidateCheckoutError as exc:
+            raise ReleaseRehearsalError(
+                f"generated source archive fails Skill candidate verification: {exc}"
+            ) from exc
+        if verdict.breaches:
+            joined = "; ".join(str(breach) for breach in verdict.breaches)
+            raise ReleaseRehearsalError(
+                f"generated source archive fails Skill candidate verification: {joined}"
+            )
+        try:
+            snapshot = stage_catalog_snapshot(
+                source_root,
+                scratch_dir / "snapshot",
+                python_project_dir=source_root / "git-loopy" / "python",
+            )
+        except CatalogSnapshotError as exc:
+            raise ReleaseRehearsalError(
+                f"generated source archive cannot stage a verified Catalog snapshot: {exc}"
+            ) from exc
+        if snapshot.release_version != version:
+            raise ReleaseRehearsalError(
+                f"generated source archive staged snapshot Release version "
+                f"{snapshot.release_version!r}, not {version!r}"
+            )
+
+
 def verify_promotion_candidate(
     candidate: PromotionCandidate,
     *,
@@ -630,6 +706,7 @@ def verify_promotion_candidate(
             f"candidate {candidate.commit} publishes prerelease {release.version}; "
             "a rehearsal prepares the stable snapshot a Promotion cuts"
         )
+    _verify_archive_catalog_snapshot(archive_output, release.version)
 
     try:
         gate = gate_runner.run(candidate.workspace)

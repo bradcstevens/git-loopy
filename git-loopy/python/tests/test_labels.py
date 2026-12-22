@@ -22,17 +22,12 @@ import pytest
 from git_loopy import labels as labels_module
 from git_loopy.issue_order import LABEL_PRIORITY
 from git_loopy.release_version import is_release_target_label
-from git_loopy.skill_source import (
-    ACQUIRE_COMMAND,
-    DEFAULT_CHECKOUT,
-    read_skill_source_pin,
-)
 from git_loopy.sources import (
     LABEL_PARALLEL_SAFE,
     LABEL_READY_FOR_AGENT,
     is_planning_document,
 )
-from tests.pinned_catalog import local_pinned_catalog
+from tests.pinned_catalog import live_checkout_snapshot
 
 
 def _write_mapping(repo_root: Path, rows: str) -> None:
@@ -707,12 +702,11 @@ def test_subprocess_label_client_satisfies_the_bootstrap_seam() -> None:
     assert isinstance(gh.SubprocessLabelClient(), labels_module.LabelBootstrapClient)
 
 
-def _pinned_skill_file(skill: str, name: str) -> Path:
-    """A file from the pinned Skill catalog, from an acquired checkout.
+def _live_skill_file(skill: str, name: str) -> Path:
+    """An authoritative file under root `skills/` in the combined checkout (#1076).
 
-    git-loopy ships no Skills (ADR-0025), so a template a consumer repository
-    receives lives upstream. This reads it from a local acquisition and skips
-    when there is none at the pin — the suite never reaches the network.
+    Never skips when an external acquisition is absent; fails closed if the
+    authoritative input is missing or unsafe.
     """
     for parent in Path(__file__).resolve().parents:
         if (parent / "docs" / "adr").is_dir() and (parent / "GLOSSARY.md").is_file():
@@ -720,15 +714,12 @@ def _pinned_skill_file(skill: str, name: str) -> Path:
             break
     else:  # pragma: no cover - installed wheel, no source checkout
         pytest.skip("no source checkout")
-    pin = read_skill_source_pin()
-    checkout = root / DEFAULT_CHECKOUT
-    local_pinned_catalog(
-        pin, checkout, missing_reason=(
-            f"the pinned catalog is not acquired at {DEFAULT_CHECKOUT}; "
-            f"run `{ACQUIRE_COMMAND}`"
-        ),
+    snapshot = live_checkout_snapshot(root)
+    target = snapshot.skills_dir / skill / name
+    assert target.is_file() and not target.is_symlink(), (
+        f"missing authoritative Skill input at {target}"
     )
-    return checkout / pin.skills_directory / skill / name
+    return target
 
 
 def test_the_template_setup_writes_into_a_consumer_repo_parses(tmp_path: Path) -> None:
@@ -738,7 +729,7 @@ def test_the_template_setup_writes_into_a_consumer_repo_parses(tmp_path: Path) -
     backticked cells rather than the header — otherwise every consumer repo would
     silently fall back to the canonical defaults.
     """
-    template = _pinned_skill_file("setup-git-loopy-skills", "triage-labels.md")
+    template = _live_skill_file("setup-git-loopy-skills", "triage-labels.md")
     doc = tmp_path / "docs" / "agents"
     doc.mkdir(parents=True)
     (doc / "triage-labels.md").write_text(
@@ -1333,7 +1324,7 @@ def test_the_declared_wayfinder_taxonomy_matches_the_skill_that_writes_it() -> N
     reports `matched` because it compares the tracker against the stale
     declaration rather than against the Skill.
     """
-    skill = _pinned_skill_file("wayfinder", "SKILL.md")
+    skill = _live_skill_file("wayfinder", "SKILL.md")
 
     _assert_wayfinder_labels_match_skill(skill.read_text(encoding="utf-8"))
 
@@ -1398,7 +1389,7 @@ def test_the_pool_refuses_the_map_label_the_skill_writes() -> None:
     the Pool kept refusing the old name, and renamed maps would re-enter the
     Pool as executable work (#630).
     """
-    skill = _pinned_skill_file("wayfinder", "SKILL.md")
+    skill = _live_skill_file("wayfinder", "SKILL.md")
 
     _assert_the_pool_refuses_the_skill_map_label(skill.read_text(encoding="utf-8"))
 

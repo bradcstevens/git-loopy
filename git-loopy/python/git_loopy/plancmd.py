@@ -15,7 +15,6 @@ from pathlib import Path
 from . import settings, skill_install
 from .agent_profiles import AgentProfile, load_planning_profile
 from .config import resolve_iteration_model
-from .skill_source import read_skill_source_pin
 
 _AGENT_FILE = "git-loopy-planner.agent.md"
 _REFUSED_ARGUMENTS = frozenset({
@@ -46,13 +45,8 @@ def run_plan(args: argparse.Namespace, *, passthrough: list[str]) -> int:
         outcome = skill_install.refresh_installed_catalog(env=os.environ)
         if outcome.warning:
             warn(outcome.warning)
-        status = skill_install.inspect_installed_catalog(read_skill_source_pin(), os.environ)
-        if status.state != "matching" or status.profiles_state != "matching":
-            raise skill_install.SkillInstallError(
-                f"Agent profiles at {status.profile_root} are not matching the pin "
-                f"({status.profiles_state}); repair with `git-loopy doctor --apply`."
-            )
-        profile = load_planning_profile(status.profile_root, skills=outcome.catalog.root)
+        roots = skill_install.require_matching_installed_catalog(os.environ)
+        profile = load_planning_profile(roots.profiles, skills=roots.skills)
         repo = resolve_repo_root()
         tables = settings.load_configs(repo, os.environ)
         flags = build_parser().parse_args([])
@@ -74,7 +68,7 @@ def run_plan(args: argparse.Namespace, *, passthrough: list[str]) -> int:
         )
         _refuse_shadowing(repo)
         executable = _checked_harness(warn)
-        root = _build_root(profile, skills=outcome.catalog.root)
+        root = _build_root(profile, skills=roots.skills)
         argv = [executable, "--add-dir", str(root), "--agent", "git-loopy-planner"]
         for flag, value in (
             ("--model", route.model),

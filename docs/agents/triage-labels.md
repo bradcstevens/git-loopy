@@ -1,4 +1,4 @@
-<!-- Generated from `bradcstevens/git-loopy-skills/skills/setup-git-loopy-skills/triage-labels.md`; refreshing the skills setup rewrites this file. -->
+<!-- Generated from `skills/setup-git-loopy-skills/triage-labels.md`; refreshing the skills setup rewrites this file. -->
 # Triage Labels
 
 The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker.
@@ -91,9 +91,9 @@ each ticket. The four ticket types are a closed set — the Skill names those an
 
 They are in the vocabulary for exactly the reason `parallel-safe` is: nothing created them,
 so the Skill's first write on a fresh clone (`gh issue create --label wayfinder:map`)
-failed on a label that did not exist. They are **not renameable** — the Skill is authored
-upstream ([ADR-0034](../adr/0034-contract-carrying-skills-are-authored-upstream.md)), so
-the strings it writes cannot follow this repository's mapping table.
+failed on a label that did not exist. They are **not renameable** — the Skill is maintained
+in `skills/wayfinder/` ([ADR-0109](../adr/0109-git-loopy-owns-the-skills-project.md)), so
+the strings it writes cannot follow a consumer repository's mapping table.
 
 What makes them unlike every other row here is that a Run reads only `wayfinder:map`,
 and only to refuse the map at Pickup. The four decision-ticket labels do not affect

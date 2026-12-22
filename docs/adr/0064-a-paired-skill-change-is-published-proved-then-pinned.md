@@ -1,6 +1,9 @@
 # A paired Skill change is published, proved, then pinned
 
-**Status:** accepted
+**Status:** superseded at cutover by [ADR-0109](0109-git-loopy-owns-the-skills-project.md)
+(`bradcstevens/git-loopy` owns the **Skills project**, so Skill, profile, and
+Runner changes land together in one pull request without an external repository
+or pin); the **Contract-carrying Skill** retirement recorded below remains in force.
 
 **Extends** [ADR-0023](0023-pinned-external-skill-catalog.md) and
 [ADR-0025](0025-installed-skill-catalog.md).

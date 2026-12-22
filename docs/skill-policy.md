@@ -24,20 +24,23 @@ maintains. Your catalog can also include personal and plugin Skills.
 
 Discovery asks the same Copilot CLI runtime the Run will use, under the same
 `COPILOT_HOME`, and adds
-git-loopy's **installed catalog**: the pinned external Skill catalog it keeps in
-its own config home (`$XDG_CONFIG_HOME/git-loopy/skills/`, else
-`~/.config/git-loopy/skills/`), installed at setup and refreshed at the start of
-every Run. That install is git-loopy's own Skill source; the consuming
-repository's `<repo>/.copilot/skills` is **not** read
-([ADR-0025](adr/0025-installed-skill-catalog.md)). Discovery reads **metadata
+git-loopy's **installed catalog**: the verified set of public Skills and dual-MIT
+notice installed from this Python Runner build's **Catalog snapshot** into its
+own config home (`$XDG_CONFIG_HOME/git-loopy/skills/`, else
+`~/.config/git-loopy/skills/`), staged at setup and verified at the start of
+every Run without fetching an external repository
+([ADR-0025](adr/0025-installed-skill-catalog.md),
+[ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md)). That install is
+git-loopy's own Skill source; neither a checkout's `skills/` nor the consuming
+repository's `<repo>/.copilot/skills` is read by git-loopy directly. Discovery reads **metadata
 only** through the SDK's global discovery RPC, without opening an agent session:
 a name, a description, a source, and Copilot's own enabled flag. A reported load
 error refuses discovery instead of returning a partial catalog. Being
 in the catalog does **not** make a Skill loadable — no instructions, scripts, or
 resources are read for a Skill the policy leaves out. Inspect it with `git-loopy
-skills list`. Where the installed catalog comes from — one external source of
-record, pinned to an immutable revision — is
-[`docs/skill-catalog-source.md`](skill-catalog-source.md).
+skills list`. Where the installed catalog comes from — one reviewed **Catalog
+snapshot** per Python Runner build, alongside **Standalone installations** from
+published `main` — is [`docs/skill-catalog-source.md`](skill-catalog-source.md).
 
 **Skill policy** — the closed-world set of canonical names one *scope* persists.
 This is the thing you edit and commit. It is an **allowlist**: a Skill that
@@ -70,8 +73,8 @@ and `tdd`. The Planner works outside Runs and contributes no requirements.
 A Run whose effective set omits one is **invalid** and stops before its first
 work session; it never silently restores a disabled Skill.
 
-Profiles must match the active catalog pin. Preflight refuses an absent,
-drifted, or unrepairable profile root. `required-skills` in custom `PROMPT.md`
+Profiles must match the Runner's expected **Catalog snapshot**. Preflight refuses an absent,
+stale, drifted, interrupted, linked, or unproven profile root. `required-skills` in custom `PROMPT.md`
 frontmatter is retired: both preflight and `doctor` name the key to remove,
 including an explicitly empty declaration. A prompt without that key needs
 no migration warning.
@@ -85,13 +88,27 @@ the whole Run policy. A policy-enabled Skill outside its profile is refused as
 absent profile root is a preflight failure, not a Run-wide fallback.
 See [contract §18](wrapper-contract.md#18-agent-profiles-and-session-isolation-contract-228-must).
 
-Skill prompts are authored upstream and mirrored nowhere; the former
-Contract-carrying Skill category is retired
+Skill prompts and Agent profiles are maintained in `skills/` and `profiles/` of
+this repository and captured into each Python Runner build's **Catalog snapshot**;
+a **Standalone installation** installs a single public Skill directly for an
+agent client without a Runner ([ADR-0109](adr/0109-git-loopy-owns-the-skills-project.md)).
+The former Contract-carrying Skill category stays retired
 ([ADR-0064](adr/0064-a-paired-skill-change-is-published-proved-then-pinned.md)).
+
+**Standalone installation** — a single public Skill installed for an agent
+client (for example `npx skills add bradcstevens/git-loopy --skill tdd`), usable
+in every supported mode without a Runner or any other installed Skill. Tools,
+permissions, and project configuration remain explicit prerequisites.
+
+**Catalog snapshot** — the immutable set of public Skills, Agent profiles, and
+license notices captured at build time inside one Python Runner build
+(`<release-version>+sha256:<digest>`). It determines what `init`, `update`,
+`doctor --apply`, `plan`, and Run preflight install and verify locally, not
+which Skills a Run may load.
 
 ### Profiles and exposure
 
-The pinned catalog supplies these profiles; repository and personal agents
+The Runner's **Catalog snapshot** supplies these profiles; repository and personal agents
 cannot override them. The Orchestrator selects an execution profile from the
 issue's Task type, falling back to `implementation` when no single execution
 type resolves. Exact `task-type:planning` or `task-type:review` labels exclude
@@ -446,10 +463,10 @@ On **first** setup, a Skill from git-loopy's installed catalog that Copilot's
 inventory does not know about starts **enabled** — matching Copilot's own
 behaviour for a newly added Skill. Once a policy exists, that grace period is
 over: every later catalog addition, installed or not, starts **disabled** until
-you enable it by name. This matters more now that a Run refreshes the install on
-every start: moving the pin can add Skills, and none of them widen an existing
-policy. This is the closed-world rule doing its job — an upgrade must never
-widen a Run behind your back.
+you enable it by name. Upgrading to a newer Runner build can add Skills to the
+installed catalog, and none of them widen an existing policy. This is the
+closed-world rule doing its job — an upgrade must never widen a Run behind your
+back.
 
 ### Unattended setup and unavailable inventory
 
@@ -521,7 +538,7 @@ environment, routing readiness, and Skill policy a Run preflight resolves, witho
 opening a picker, spending AI Credits, changing Copilot settings, or installing
 anything. It never refreshes the **installed catalog** either; only
 `doctor --apply` does (see
-[Refresh a stale installed catalog](#refresh-a-stale-installed-catalog)).
+[Refresh a stale or drifted installed catalog](#refresh-a-stale-or-drifted-installed-catalog)).
 
 ```bash
 git-loopy doctor
@@ -609,55 +626,73 @@ the base policy, which already lists the Skill and would be a dead end. A
 blocker under the **Minimal Skill policy** names the project Config, the scope
 `git-loopy skills edit` writes by default inside a repository.
 
-### Refresh a stale installed catalog
+### Refresh a stale or drifted installed catalog
 
-Before doctor judges any Skill name it judges the install those names resolve
-against, because "missing from the catalog" has two causes that are repaired in
-opposite directions. The first Skill row of the report is that verdict, printed
-ahead of every policy row:
+Before doctor judges any Skill name it judges the managed installation those
+names and profiles resolve against, because "missing from the catalog" has two
+causes that are repaired in opposite directions. Ahead of every policy row,
+doctor prints separate verdicts for `Skill catalog` and `Agent profiles`:
 
 ```
-Skill catalog | matching | installed revision <sha> matches the pinned revision.
-Skill catalog | absent | no catalog is installed for pinned revision <sha>; refresh with `git-loopy doctor --apply`.
-Skill catalog | drifted | installed revision <sha> does not match pinned <sha>; refresh with `git-loopy doctor --apply`.
+Skill catalog | matching | installed snapshot <ver>+sha256:<hex> matches expected <ver>+sha256:<hex>.
+Agent profiles | matching | <config-home>/git-loopy/profiles | installed snapshot <ver>+sha256:<hex> matches expected <ver>+sha256:<hex>
+Skill catalog | absent | no catalog is installed (observed none, expected <ver>+sha256:<hex>); refresh with `git-loopy doctor --apply` or `git-loopy init`.
+Skill catalog | stale | stale_snapshot: installed snapshot <old> does not match expected <new>; refresh with `git-loopy doctor --apply` or `git-loopy update`.
+Skill catalog | drifted | drifted_managed: installed Skills drifted from recorded snapshot <id> (expected <id>); refresh with `git-loopy doctor --apply` or `git-loopy update`.
+Skill catalog | interrupted | interrupted_replacement: ...; repair with `git-loopy doctor --apply` or `git-loopy update`.
+Skill catalog | unsafe | symlinked_path: ... Unlink or move ...
 ```
 
-A `matching` install is the pinned revision *and* still holds exactly what its
-own record claims. `absent` means no usable install is recorded at all — never
-installed here, or an install whose record or Skill root has since been lost.
-`drifted` means a usable install that is not the pinned one: either an older
-revision, or the pinned revision whose contents were edited after it was
-written, and the row says which. Both non-matching verdicts exit non-zero on
-their own, because a Run resolves its Skills from that directory. The
-comparison is a read of the install record against the pinned revision, so
-plain `git-loopy doctor` reaches no network to make it and installs nothing.
+Internally `CatalogInstallStatus.state` summarizes the install as `matching`,
+`absent`, or `drifted` while `condition` distinguishes the exact cause:
+
+- `matching`: both `skills/` and `profiles/`, executable helper modes, and the
+  dual-MIT `LICENSE` match this Runner's expected **Catalog snapshot**.
+- `absent`: no managed installation exists yet (`observed none`).
+- `stale`: a recognized earlier snapshot (`stale_snapshot`) or pre-cutover
+  `bradcstevens/git-loopy-skills` managed record (`legacy_migratable`) is
+  installed and ready for safe local migration.
+- `drifted`: a recognized managed root or `LICENSE` was modified or lost files
+  (`drifted_managed`).
+- `interrupted`: an uncommitted `.skill-catalog.json.incoming` or staging path
+  from an interrupted replacement remains (`interrupted_replacement`); Runs
+  refuse mixed state until `doctor --apply` or `update` completes replacement.
+- `unsafe`: a managed path or ancestor is a symlink (`symlinked_path`), holds
+  unrecorded files (`ambiguous_ownership`), or has non-regular/unreadable
+  permissions (`unsafe_path`). Both `doctor` and `doctor --apply` refuse
+  without following links or overwriting unowned work, and print the exact
+  manual recovery step (unlink developer links or move unowned directories out
+  of `<config-home>/git-loopy/`, then run `git-loopy doctor --apply`).
+
+Plain `git-loopy doctor` is strictly read-only: it compares the local install
+against the Runner's packaged snapshot and writes nothing.
 
 While the install is not `matching`, an enabled name with no catalog winner is
 attributed to the install rather than to the operator, and its remedy changes
 accordingly:
 
 ```
-tdd | enabled Skill has no catalog winner; the installed catalog is drifted | project policy | Fix: refresh the pinned Skill catalog with `git-loopy doctor --apply`; do not prune this policy name.
+tdd | enabled Skill has no catalog winner; the installed catalog is drifted | project policy | Fix: refresh the installed Skill catalog from the local Catalog snapshot with `git-loopy doctor --apply` or `git-loopy update`; do not prune this policy name.
 ```
 
 Pruning that name would delete a valid selection to work around a stale install,
-so `doctor --apply` refreshes the pinned catalog **first** and re-resolves
-against the refreshed one before deciding any policy edit. A name the refreshed
-catalog carries is never removed, and if the refresh leaves the install still
-`absent` or `drifted` the repair is refused outright rather than contradicting
-the rows that just said not to prune.
+so `doctor --apply` refreshes a recognized managed installation from the local
+**Catalog snapshot** **first** (without network fetches) and re-resolves against
+the refreshed roots before deciding any policy edit. A name the refreshed
+catalog carries is never removed, and if the refresh cannot reach `matching`
+the repair is refused outright rather than pruning policy names.
 
-That refresh is the one part of doctor that reaches the pinned Skill source, and
-it refuses to guess when it cannot. An unreachable or failing upstream is
-reported as unverified — a warning, not a verdict — and doctor stops there:
+When the Runner's own `_catalog_snapshot` directory is missing or corrupt,
+doctor reports both `Skill catalog` and `Agent profiles` as `could not verify`
+(naming any observed local catalog as unused while the expected snapshot is
+unverified) and stops without pruning or modifying your Config:
 
 ```
-Skill catalog | could not verify | Warning: could not refresh the Skill catalog from <repository>: <reason>
+Skill catalog | could not verify | Warning: ...; build and install git-loopy from a verified Release build. (observed local catalog: ...)
+Agent profiles | could not verify | <config-home>/git-loopy/profiles | ...; build and install git-loopy from a verified Release build.
 ```
 
-No Skill name is called missing from that state and no policy is written, which
-is what stops an offline laptop from being read as a Config full of Skills that
-no longer exist. Restore access to the pinned source and re-run.
+Reinstall git-loopy from a verified Release build, then re-run `git-loopy doctor --apply`.
 
 ### Repair a saved policy
 
@@ -665,8 +700,9 @@ no longer exist. Restore access to the pinned source and re-run.
 git-loopy doctor --apply
 ```
 
-`--apply` refreshes the pinned Skill catalog first (see
-[Refresh a stale installed catalog](#refresh-a-stale-installed-catalog)), then
+`--apply` refreshes the installed catalog and Agent profiles from the local
+**Catalog snapshot** first (see
+[Refresh a stale or drifted installed catalog](#refresh-a-stale-or-drifted-installed-catalog)), then
 prints its exact `Add:` and `Remove:` delta before it atomically writes the
 saved policy that carries every repairable blocker. It removes enabled names
 with no catalog winner and adds a catalog-backed **Required Skill** that the
@@ -700,7 +736,7 @@ the Skill policy` line rather than mislabelled as a policy blocker.
 | `Enabled Skills are missing from the catalog` | a configured name resolves to nothing — a personal Skill you never installed here, a plugin you removed, or a typo | `git-loopy skills list` to see the real names, then `git-loopy skills edit` to drop or correct it |
 | `Required Skills are disabled` | the effective set omits a name required by an installed in-Run profile — a `--disable-skill` overlay, a legacy deny guard, or an incomplete enabled set | correct the policy, overlay, or deny guard; `git-loopy skills edit` shows the Required names |
 | `Remove 'required-skills' from PROMPT.md` | custom Run instructions still declare the retired frontmatter key | remove that key; profiles are the only Required-Skill authority |
-| `Agent profiles ... are not matching` | the installed profiles are absent, drifted, or from another pin | `git-loopy doctor --apply` repairs the install; an unsuccessful repair blocks the Run |
+| `Agent profiles ... are not matching` | the installed profiles are absent, stale, drifted, interrupted, or linked/unproven | `git-loopy doctor --apply` or `git-loopy update` repairs a recognized managed install from the local Catalog snapshot; unlink or move unproven paths first |
 | `Enabled project Skills are not git-tracked` | a policy enables a Skill whose winning source is `project` and that is not committed, so it would not exist for a collaborator. No current Run can reach this: [ADR-0025](adr/0025-installed-skill-catalog.md) removed the project Skill source, and the check is kept only so a Runner that still exposes one fails closed | `git add` and commit the Skill, or `git-loopy skills edit` to disable it |
 | `Skill inventory is unavailable for explicit policy names` | you supplied an explicit policy but the Copilot inventory could not be resolved — Copilot missing, unauthenticated, or failing to start | restore Copilot CLI access, then re-run `git-loopy doctor`; `git-loopy skills list` reports the same discovery failure in isolation |
 

@@ -370,13 +370,27 @@ evidence from refused proofs. No smoke verdict is synthesized.
 ### The Installation proof
 
 `git_loopy.release_installation` proves the installation a source-only Release
-ships, without a smoke credential, sandbox repository, Run, or spend
-([ADR-0094](../adr/0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md)).
+ships, without a smoke credential, sandbox repository, live model call, or
+spend ([ADR-0094](../adr/0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md),
+[ADR-0109](../adr/0109-git-loopy-owns-the-skills-project.md)).
 It takes a Rehearsal's Publication input, recomputes its proof and archive
-digest, and installs that archive in a private `uv tool` installation. Of the
-installed candidate it observes the matching Release version, `init`, `runs`,
-`attach` and `stop` in `commands --json`, cancelled `init --global` saving no
-Config in a real terminal, and `init --yes --global` saving Config.
+digest, installs that Git-free archive in a private `uv tool` installation
+constrained to `uv.lock`, removes the extracted build tree before running any
+candidate command, and denies catalog Git fetches (`fetch`, `pull`,
+`ls-remote`, remote `clone`, and `git-loopy-skills` URLs) across disposable
+homes using substitute local `copilot` and `gh` harnesses. Of the installed
+candidate it observes:
+
+- `clean-install`: matching Release version, build tree removed, catalog fetches denied
+- `command-inventory`: `init`, `runs`, `attach` and `stop` in `commands --json`
+- `init-cancelled`: cancelled `init --global` saving no Config in a real terminal
+- `init-saved`: `init --yes --global` installing the verified `packaged-snapshot` catalog, seven Agent profiles, dual-MIT `LICENSE`, executable helper scripts, `skill-catalog.json` identity, and Minimal Skill policy
+- `refresh-unchanged`: matching refresh reporting `Skill catalog is current` with zero file rewrites
+- `legacy-upgrade`: offline migration from schema-1 and schema-2 `bradcstevens/git-loopy-skills` managed state removing retired Skills while preserving saved Config, customized `PROMPT.md`, old `skill-catalog/` cache, and personal `~/.copilot` links
+- `inspection-readonly`: read-only `info --json`, `doctor`, `skills list`, and cancelled `skills sync` reporting expected versus observed identities and canonical `packaged` precedence without mutating disk
+- `update-and-repair`: `update` and `doctor --apply` migrating, skipping unchanged rewrites, and repairing drifted `skills/`, `profiles/`, `LICENSE`, and helper modes without pruning personal policy
+- `planner-and-preflight`: `plan`, local Run preflight, `github_actions_worker`, and read-only `Reviewer` session boundaries enforcing the verified snapshot and profile/policy rules while ignoring live source and personal Skill overrides
+- `refusals-and-recovery`: fail-closed refusal of symlinked developer roots/entries, ambiguous unrecorded ownership, and tampered/wrong-version/missing `_catalog_snapshot/`, plus clean recovery from interrupted `.skill-catalog.json.incoming` mixed roots
 
 ```bash
 python -m git_loopy.release_installation \
@@ -386,11 +400,10 @@ python -m git_loopy.release_installation \
 ```
 
 The workspace must not exist; evidence belongs outside it. The proof reclaims
-its private installation, home, Config and extracted source on every verdict.
-It preserves package-feed environment settings and the installer's configured
-index rather than selecting a public fallback. The observations have fixed
-timeouts (installation 900 seconds, version and inventory 60 each, terminal
-setup 180, saved setup 300); no smoke limits are needed.
+its private installation, disposable homes, Config and extracted source on
+every verdict (including `SIGINT`/`SIGTERM` interruption). It preserves
+package-feed environment settings and `uv`'s configured index rather than
+selecting a public fallback.
 
 On macOS, a cancelled terminal's exiting process group can briefly report
 `EPERM`. After reaping the terminal leader, cleanup inspects group IDs and
@@ -401,25 +414,25 @@ process arguments or environment. There is no polling or repeated `SIGKILL`;
 the terminal descriptor closes before group cleanup, even when cleanup fails.
 
 The verdict vocabulary and exit codes match the Release smoke: `passed` (0),
-`failed` (1), `blocked` (2), `inconclusive` (3). A candidate defect fails;
-unavailable services, including an unreachable pinned Skill catalog during
-`init`, block. An unavailable pseudo-terminal makes cancelled setup
-inconclusive. Failed observations outrank blocked ones, which outrank
-inconclusive ones. Only all four observed boundaries and successful cleanup
-pass. Local version and inventory timeouts fail, and an inventory timeout
-does not skip the setup observations. A terminal that opens but never shows
-the wizard fails unless diagnostics establish a service outage. Diagnostics
-distinguish an upstream outage from invalid catalog content.
+`failed` (1), `blocked` (2), `inconclusive` (3). A candidate defect, invalid
+packaged snapshot, or attempted catalog Git fetch fails (`failed`, exit 1);
+unavailable package-installer services during `clean-install` block (`blocked`,
+exit 2). An unavailable pseudo-terminal makes cancelled setup inconclusive.
+Failed observations outrank blocked ones, which outrank inconclusive ones. Only
+all ten observed boundaries and successful cleanup pass. Local version and
+inventory timeouts fail, and an inventory timeout does not skip the setup
+observations. A terminal that opens but never shows the wizard fails unless
+diagnostics establish a service outage.
 
 Every verdict writes evidence of kind `git-loopy.release-installation/1`,
-carrying the candidate's proof, each observation, cleanup residue and a content
-digest. `confirm_installation_evidence` refuses non-passed, edited, incomplete
-or borrowed evidence. This is **not** Release smoke evidence:
-`confirm_smoke_evidence` still accepts only a full passed smoke on every
-Execution host. Nothing composes a smoke verdict from this proof. Promotion
-consumes it unconditionally; the Installation entry point itself publishes
-nothing and is not an Integration feedback loop. Its offline coverage is
-`tests/test_release_installation.py`.
+carrying the candidate's proof, `catalog_snapshot` identity, each observation,
+cleanup residue and a content digest. `confirm_installation_evidence` refuses
+non-passed, edited, incomplete or borrowed evidence. This is **not** Release
+smoke evidence: `confirm_smoke_evidence` still accepts only a full passed smoke
+on every Execution host. Nothing composes a smoke verdict from this proof.
+Promotion consumes it unconditionally; the Installation entry point itself
+publishes nothing and is not an Integration feedback loop. Its offline coverage
+is `tests/test_release_installation.py`.
 
 ### The release smoke
 

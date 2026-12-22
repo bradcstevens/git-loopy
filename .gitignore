@@ -50,8 +50,8 @@ git-loopy/.tmp/
 prds/
 issues/
 
-# Copilot CLI's own working tree. git-loopy reads Skills from the catalog it
-# installs from the pin and from nowhere else (ADR-0025), so this repository
+# Copilot CLI's own working tree. git-loopy reads Skills for a Run only from
+# its verified installed catalog (ADR-0025, ADR-0109), so this repository
 # tracks no `.copilot/` catalog (#340) -- only whatever a local Copilot CLI
 # session happens to leave here, which is never committed.
 .copilot/
@@ -93,11 +93,15 @@ docs/feature-requests/
 # `Cargo.lock` is tracked because git-loopy-tui ships as a binary.
 /git-loopy/tui/target/
 
-# Acquisitions of the pinned external Skill catalog (ADR-0023). `python -m
-# git_loopy.skill_source` checks the pinned revision out here; it is a
-# reproducible copy of an upstream commit, so committing it would only vendor
-# the same content a third time.
+# Legacy pre-cutover checkout cache from retired `python -m git_loopy.skill_source`
+# (ADR-0023, retired at cutover by ADR-0109; duplicate of `.git-loopy/` above,
+# retained so older checkouts or pre-cutover local artifacts stay ignored).
 .git-loopy/
+
+# Imported Skills maintainer scratch and local-only skill directories.
+skills/azure-mcaps-resource-deployment/
+git-loopy.env
+.references/
 
 WAYFINDER-MAP.md
 OPERATIONAL-SURFACES.md

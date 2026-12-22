@@ -88,8 +88,28 @@ git-loopy-assessment = "git_loopy.assessment:main"
 requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["git_loopy"]
+exclude = [
+    "git_loopy/prototypes",
+    "git_loopy/*.prototype.html",
+]
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "pyproject.toml",
+    "README.md",
+    "hatch_build.py",
+    "git_loopy",
+]
+exclude = [
+    "git_loopy/prototypes",
+    "git_loopy/*.prototype.html",
+    "git_loopy/_catalog_snapshot",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

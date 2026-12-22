@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -27,17 +26,20 @@ def planning_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "GIT_LOOPY_ROUTE_POLICY",
     ):
         monkeypatch.delenv(name, raising=False)
-    catalog = seed_profile_install(os.environ, ("to-tickets", "research", "tdd"))
-    assert catalog.profile_root is not None
-    (catalog.profile_root / "planning.md").write_text(
-        "---\nrequired-skills:\n  - to-tickets\npermitted-skills:\n  - research\n"
-        "access: full\n---\n\nDraft a complete graph for human approval.\n",
-        encoding="utf-8",
+    catalog = seed_profile_install(
+        os.environ,
+        ("to-tickets", "research", "tdd"),
+        role_overrides={
+            "planning": (
+                ("to-tickets",),
+                ("research",),
+                "full",
+                "Draft a complete graph for human approval.",
+            ),
+        },
+        monkeypatch=monkeypatch,
     )
-    record_path = skill_install.install_record_path(os.environ)
-    record = json.loads(record_path.read_text(encoding="utf-8"))
-    record["profiles_sha256"] = skill_install.catalog_digest(catalog.profile_root)
-    record_path.write_text(json.dumps(record), encoding="utf-8")
+    assert catalog.profile_root is not None
     repo = tmp_path / "repo"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
@@ -93,7 +95,9 @@ def test_plan_execs_routed_planner_with_a_private_copy(
     ]]
     assert sorted(str(path.relative_to(root)) for path in root.rglob("*") if path.is_file()) == [
         ".github/agents/git-loopy-planner.agent.md",
+        ".github/skills/research/LICENSE",
         ".github/skills/research/SKILL.md",
+        ".github/skills/to-tickets/LICENSE",
         ".github/skills/to-tickets/SKILL.md",
     ]
     agent = (root / ".github/agents/git-loopy-planner.agent.md").read_text(encoding="utf-8")
@@ -317,38 +321,87 @@ def test_dynamic_without_a_planning_row_uses_default_pair_without_assessment(
     ]
 
 
-def test_plan_refuses_no_install_without_reachable_upstream(
-    planning_home: Path, harness: list[list[str]], capsys: pytest.CaptureFixture[str],
+def test_plan_refuses_no_install_when_packaged_snapshot_is_unavailable(
+    planning_home: Path,
+    harness: list[list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
+    import shutil
+    from tests.profile_fixtures import _PRODUCTION_READ_EXPECTED_CATALOG_TARGET
+
     skill_install.install_record_path(os.environ).unlink()
+    shutil.rmtree(skill_install.installed_catalog_dir(os.environ))
+    shutil.rmtree(skill_install.installed_profiles_dir(os.environ))
+    (planning_home / ".config/git-loopy/LICENSE").unlink(missing_ok=True)
+    monkeypatch.setattr(
+        skill_install,
+        "read_expected_catalog_target",
+        lambda *_a, **_kw: _PRODUCTION_READ_EXPECTED_CATALOG_TARGET(tmp_path / "missing-snapshot"),
+    )
     assert cli.main(["plan"]) == 1
     error = capsys.readouterr().err
-    assert "no Skill catalog is installed" in error
-    assert "could not be reached" in error
+    assert "packaged Catalog snapshot is invalid or corrupt" in error or "unavailable" in error
     assert harness == []
 
 
-def test_plan_warns_on_failed_refresh_then_refuses_outdated_profiles(
-    planning_home: Path, harness: list[list[str]], capsys: pytest.CaptureFixture[str],
+def test_plan_refuses_stale_install_when_refresh_leaves_mismatched_snapshot(
+    planning_home: Path,
+    harness: list[list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    path = skill_install.install_record_path(os.environ)
-    record = json.loads(path.read_text(encoding="utf-8"))
-    record["revision"] = "a" * 40
-    path.write_text(json.dumps(record), encoding="utf-8")
+    from tests.profile_fixtures import build_synthetic_snapshot, bind_expected_snapshot
+
+    newer = build_synthetic_snapshot(
+        required=("to-tickets", "research", "tdd"),
+        extra_skills=("extra-new",),
+    )
+    bind_expected_snapshot(monkeypatch, newer)
+    stale_catalog = skill_install.read_install_record(os.environ)
+    assert stale_catalog is not None
+    monkeypatch.setattr(
+        skill_install,
+        "refresh_installed_catalog",
+        lambda **_kw: skill_install.RefreshOutcome(
+            catalog=stale_catalog,
+            action=skill_install.ACTION_KEPT,
+            warning="simulated skipped refresh",
+        ),
+    )
     assert cli.main(["plan"]) == 1
     error = capsys.readouterr().err
-    assert "warning: could not refresh" in error
-    assert "Agent profiles" in error and "not matching the pin" in error
+    assert "warning: simulated skipped refresh" in error
+    assert "Agent profiles" in error and "not matching expected snapshot" in error
     assert harness == []
 
 
-def test_plan_refuses_profile_drift_that_cannot_be_repaired(
-    planning_home: Path, harness: list[list[str]], capsys: pytest.CaptureFixture[str],
+def test_plan_refuses_profile_drift_when_packaged_snapshot_is_corrupted(
+    planning_home: Path,
+    harness: list[list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
+    import shutil
+    from tests.profile_fixtures import _PRODUCTION_READ_EXPECTED_CATALOG_TARGET
+
+    expected = skill_install.read_expected_catalog_target()
+    corrupt_root = tmp_path / "corrupt-snapshot"
+    shutil.copytree(expected.root, corrupt_root)
+    (corrupt_root / "profiles/planning.md").write_text("corrupted\n", encoding="utf-8")
+    monkeypatch.setattr(
+        skill_install,
+        "read_expected_catalog_target",
+        lambda *_a, **_kw: _PRODUCTION_READ_EXPECTED_CATALOG_TARGET(
+            corrupt_root, expected_release_version=expected.release_version
+        ),
+    )
     profile = skill_install.installed_profiles_dir(os.environ) / "planning.md"
     profile.write_text("Unrecorded replacement", encoding="utf-8")
     assert cli.main(["plan"]) == 1
-    assert "could not be reached to repair" in capsys.readouterr().err
+    assert "packaged Catalog snapshot is invalid or corrupt" in capsys.readouterr().err
     assert harness == []
 
 

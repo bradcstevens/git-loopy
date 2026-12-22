@@ -210,75 +210,83 @@ These skills are small, composable disciplines rather than one monolithic
 process. Use only the skills the work needs; run `/setup-git-loopy-skills` once
 before the rest.
 
-The catalog's source of record is
-[`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills)
-— every skill below links there. `git-loopy init` installs that catalog from a
-pinned revision into git-loopy's own config home and every Run refreshes the
-install, so a git-loopy installation carries no skills of its own and reads
-none from your repository
-([ADR-0025](docs/adr/0025-installed-skill-catalog.md)). To type these as slash
-commands yourself, install them into your agent with the catalog's own `skills`
+`bradcstevens/git-loopy` is the sole authoring home of the **Skills project**
+([ADR-0109](docs/adr/0109-git-loopy-owns-the-skills-project.md)) — every skill
+below links to its source directory under [`skills/`](skills), and the full
+Skill reference index lives in [`docs/skills/README.md`](docs/skills/README.md).
+Each Python Runner build captures one verified **Catalog snapshot**
+(`<release-version>+sha256:<digest>`) of these public Skills, the seven Agent
+profiles, and both MIT notices; `git-loopy init`, `git-loopy update`,
+`git-loopy doctor --apply`, `git-loopy plan`, and every Run install and verify
+that snapshot in git-loopy's own config home without fetching a separate
+catalog repository. That **installed catalog** is the only Skill source
+git-loopy reads directly for a Run and wins any name clash, while other
+Copilot-discovered personal or plugin names remain selectable when permitted by
+the **Skill policy** and profile ([ADR-0025](docs/adr/0025-installed-skill-catalog.md),
+[ADR-0109](docs/adr/0109-git-loopy-owns-the-skills-project.md)). For a
+**Standalone installation** in Copilot CLI or another agent client without
+installing git-loopy, install directly from published `main` with the `skills`
 CLI — see [`docs/skills-setup.md`](docs/skills-setup.md#13-also-give-copilot-cli-the-slash-commands).
 
 ### Shape intent and gather evidence
 
 | Skill | Purpose |
 | --- | --- |
-| [`/ask`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/ask) | Choose a Skill or workflow for the work you want to do. |
-| [`/grill-me`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/grill-me) | Interview a human until a general plan or design has no hidden decision branches. |
-| [`/grill-with-docs`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/grill-with-docs) | Grill a repository change while sharpening `GLOSSARY.md` and recording non-obvious decisions in ADRs. |
-| [`/grilling`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/grilling) | Supply the reusable interview discipline behind the grilling workflows. |
-| [`/wayfinder`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/wayfinder) | Map work too large or unclear for one planning session into linked investigation tickets. |
-| [`/research`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/research) | Resolve factual uncertainty from high-trust primary sources and save cited findings in the repository. |
-| [`/prototype`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/prototype) | Build a throwaway logic or UI artifact when a runnable answer is cheaper than more discussion. |
-| [`/domain-modeling`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/domain-modeling) | Sharpen the project's shared language and capture architectural decisions. |
-| [`/handoff`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/handoff) | Write a portable context document for a different session; it does not launch that session. |
-| [`/ghcp-handoff`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/ghcp-handoff) | Hand the conversation to a fresh background agent that can continue the work. |
-| [`/loop-me`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/loop-me) | Grill an operator into workflow specs for the automation they want this workspace to run. |
-| [`/wait-what`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/wait-what) | Ask for a re-pitch, in plain language and the project's own vocabulary, when an explanation did not land. |
-| [`/to-questionnaire`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/to-questionnaire) | Turn unresolved decisions into a questionnaire for the person who can answer them. |
-| [`/mermaid-diagrams`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/mermaid-diagrams) | Draw software diagrams — flow, sequence, class, ERD, C4, state — in Mermaid syntax. |
-| [`/show-me`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/show-me) | Explain the current topic with concise diagrams, code-shape sketches, or focused HTML artifacts. |
-| [`/model-roster`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/model-roster) | Audit or repair the SDK-pinned roster and its mirrors. Change Config only for explicitly requested values in one scope. |
+| [`/ask`](https://github.com/bradcstevens/git-loopy/tree/main/skills/ask) | Choose a Skill or workflow for the work you want to do. |
+| [`/grill-me`](https://github.com/bradcstevens/git-loopy/tree/main/skills/grill-me) | Interview a human until a general plan or design has no hidden decision branches. |
+| [`/grill-with-docs`](https://github.com/bradcstevens/git-loopy/tree/main/skills/grill-with-docs) | Grill a repository change while sharpening `GLOSSARY.md` and recording non-obvious decisions in ADRs. |
+| [`/grilling`](https://github.com/bradcstevens/git-loopy/tree/main/skills/grilling) | Supply the reusable interview discipline behind the grilling workflows. |
+| [`/wayfinder`](https://github.com/bradcstevens/git-loopy/tree/main/skills/wayfinder) | Map work too large or unclear for one planning session into linked investigation tickets. |
+| [`/research`](https://github.com/bradcstevens/git-loopy/tree/main/skills/research) | Resolve factual uncertainty from high-trust primary sources and save cited findings in the repository. |
+| [`/prototype`](https://github.com/bradcstevens/git-loopy/tree/main/skills/prototype) | Build a throwaway logic or UI artifact when a runnable answer is cheaper than more discussion. |
+| [`/domain-modeling`](https://github.com/bradcstevens/git-loopy/tree/main/skills/domain-modeling) | Sharpen the project's shared language and capture architectural decisions. |
+| [`/handoff`](https://github.com/bradcstevens/git-loopy/tree/main/skills/handoff) | Write a portable context document for a different session; it does not launch that session. |
+| [`/ghcp-handoff`](https://github.com/bradcstevens/git-loopy/tree/main/skills/ghcp-handoff) | Hand the conversation to a fresh background agent that can continue the work. |
+| [`/loop-me`](https://github.com/bradcstevens/git-loopy/tree/main/skills/loop-me) | Grill an operator into workflow specs for the automation they want this workspace to run. |
+| [`/wait-what`](https://github.com/bradcstevens/git-loopy/tree/main/skills/wait-what) | Ask for a re-pitch, in plain language and the project's own vocabulary, when an explanation did not land. |
+| [`/to-questionnaire`](https://github.com/bradcstevens/git-loopy/tree/main/skills/to-questionnaire) | Turn unresolved decisions into a questionnaire for the person who can answer them. |
+| [`/mermaid-diagrams`](https://github.com/bradcstevens/git-loopy/tree/main/skills/mermaid-diagrams) | Draw software diagrams — flow, sequence, class, ERD, C4, state — in Mermaid syntax. |
+| [`/show-me`](https://github.com/bradcstevens/git-loopy/tree/main/skills/show-me) | Explain the current topic with concise diagrams, code-shape sketches, or focused HTML artifacts. |
+| [`/model-roster`](https://github.com/bradcstevens/git-loopy/tree/main/skills/model-roster) | Audit or repair the SDK-pinned roster and its mirrors. Change Config only for explicitly requested values in one scope. |
 
 ### Turn intent into delivered work
 
 | Skill | Purpose |
 | --- | --- |
-| [`/to-spec`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/to-spec) | Synthesize the agreed destination into a durable spec on the configured issue tracker. |
-| [`/to-tickets`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/to-tickets) | Slice a plan or spec into dependency-aware tracer-bullet tickets sized for focused execution. |
-| [`/triage`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/triage) | Verify issue readiness and move executable work into the `ready-for-agent` Pool. |
-| [`/implement`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/implement) | Implement a human-selected spec or ticket, or resolve an active Git conflict. Commit and review the resulting change. |
-| [`/implement-spec`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/implement-spec) | Coordinate a spec's ticket graph through worktree-isolated implementers onto one integration branch. |
-| [`/chief-of-staff`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/chief-of-staff) | Delegate work to fresh agents and record dated findings in a wiki. |
-| [`/tdd`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/tdd) | Build one behavior at a time with a red-to-green vertical slice at a public seam. |
-| [`/diagnosing-bugs`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/diagnosing-bugs) | Reproduce, minimize, hypothesize, instrument, fix, and regression-test a difficult bug. |
-| [`/codebase-design`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/codebase-design) | Design deep modules with small interfaces at clean, testable seams. |
-| [`/improve-codebase-architecture`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/improve-codebase-architecture) | Find module-deepening opportunities and grill through a selected architectural change. |
-| [`/code-review`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/code-review) | Review a diff in fresh contexts against both repository standards and the originating spec. |
-| [`/pr`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/pr) | Write a pull-request body that explains the change and its review context. |
-| [`/push`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/push) | Publish finished work: stage the intended changes, commit, push, and open a pull request when one is needed. |
-| [`/sync-branch`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/sync-branch) | Interactively synchronize the current branch with its upstream, preserving local changes and commits. |
-| [`/git-workflow-and-versioning`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/git-workflow-and-versioning) | Manage branches, commits, pull requests, and Release versions. |
+| [`/to-spec`](https://github.com/bradcstevens/git-loopy/tree/main/skills/to-spec) | Synthesize the agreed destination into a durable spec on the configured issue tracker. |
+| [`/to-tickets`](https://github.com/bradcstevens/git-loopy/tree/main/skills/to-tickets) | Slice a plan or spec into dependency-aware tracer-bullet tickets sized for focused execution. |
+| [`/triage`](https://github.com/bradcstevens/git-loopy/tree/main/skills/triage) | Verify issue readiness and move executable work into the `ready-for-agent` Pool. |
+| [`/implement`](https://github.com/bradcstevens/git-loopy/tree/main/skills/implement) | Implement a human-selected spec or ticket, or resolve an active Git conflict. Commit and review the resulting change. |
+| [`/implement-spec`](https://github.com/bradcstevens/git-loopy/tree/main/skills/implement-spec) | Coordinate a spec's ticket graph through worktree-isolated implementers onto one integration branch. |
+| [`/chief-of-staff`](https://github.com/bradcstevens/git-loopy/tree/main/skills/chief-of-staff) | Delegate work to fresh agents and record dated findings in a wiki. |
+| [`/tdd`](https://github.com/bradcstevens/git-loopy/tree/main/skills/tdd) | Build one behavior at a time with a red-to-green vertical slice at a public seam. |
+| [`/diagnosing-bugs`](https://github.com/bradcstevens/git-loopy/tree/main/skills/diagnosing-bugs) | Reproduce, minimize, hypothesize, instrument, fix, and regression-test a difficult bug. |
+| [`/codebase-design`](https://github.com/bradcstevens/git-loopy/tree/main/skills/codebase-design) | Design deep modules with small interfaces at clean, testable seams. |
+| [`/improve-codebase-architecture`](https://github.com/bradcstevens/git-loopy/tree/main/skills/improve-codebase-architecture) | Find module-deepening opportunities and grill through a selected architectural change. |
+| [`/code-review`](https://github.com/bradcstevens/git-loopy/tree/main/skills/code-review) | Review a diff in fresh contexts against both repository standards and the originating spec. |
+| [`/pr`](https://github.com/bradcstevens/git-loopy/tree/main/skills/pr) | Write a pull-request body that explains the change and its review context. |
+| [`/push`](https://github.com/bradcstevens/git-loopy/tree/main/skills/push) | Publish finished work: stage the intended changes, commit, push, and open a pull request when one is needed. |
+| [`/sync-branch`](https://github.com/bradcstevens/git-loopy/tree/main/skills/sync-branch) | Interactively synchronize the current branch with its upstream, preserving local changes and commits. |
+| [`/git-workflow-and-versioning`](https://github.com/bradcstevens/git-loopy/tree/main/skills/git-workflow-and-versioning) | Manage branches, commits, pull requests, and Release versions. |
 
 ### Set up and extend the workflow
 
 | Skill | Purpose |
 | --- | --- |
-| [`/setup-git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/setup-git-loopy-skills) | Configure the repository's issue tracker, triage labels, and domain-document layout. |
-| [`/github-repo-setup`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/github-repo-setup) | Scaffold a project and publish its initial GitHub repository. |
-| [`/software-factory`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/software-factory) | Design the work an automated development system handles and the services it needs. |
-| [`/perfect-docs`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/perfect-docs) | Structure and validate a library's documentation site. |
-| [`/model-routing`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/model-routing) | Set the git-loopy run-wide default, seven Task routes and Copilot built-in choices. Use `refresh` to update the roster, scorecard, Skill headers, agents and runtime settings together. |
-| [`/model-scorecard`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/model-scorecard) | Match authenticated Copilot listings to public measurements. Recommend a run-wide default per context tier, rank supported choices by role and report gaps. |
-| [`/wizard`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/wizard) | Generate an interactive bash wizard for a manual procedure only a human can carry out. |
-| [`/teach`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/teach) | Teach a concept over multiple sessions using the repository as a stateful workspace. |
-| [`/writing-for-agents`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/writing-for-agents) | Write documents agents read — skills, `AGENTS.md`, and their siblings. |
-| [`/retro`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/retro) | Review a coding session with the user and suggest improvements to the agent's environment. |
-| [`/playwright-cli`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/playwright-cli) | Exercise browser behavior, capture screenshots, and automate web interactions. |
-| [`/microsoft-docs`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/microsoft-docs) | Ground Microsoft technology questions in official documentation. |
-| [`/microsoft-code-reference`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/microsoft-code-reference) | Look up Microsoft API references and verify SDK code against working samples. |
-| [`/microsoft-foundry`](https://github.com/bradcstevens/git-loopy-skills/tree/main/skills/microsoft-foundry) | Deploy, evaluate, optimize, and operate Microsoft Foundry agents. |
+| [`/setup-git-loopy-skills`](https://github.com/bradcstevens/git-loopy/tree/main/skills/setup-git-loopy-skills) | Configure the repository's issue tracker, triage labels, and domain-document layout. |
+| [`/github-repo-setup`](https://github.com/bradcstevens/git-loopy/tree/main/skills/github-repo-setup) | Scaffold a project and publish its initial GitHub repository. |
+| [`/software-factory`](https://github.com/bradcstevens/git-loopy/tree/main/skills/software-factory) | Design the work an automated development system handles and the services it needs. |
+| [`/perfect-docs`](https://github.com/bradcstevens/git-loopy/tree/main/skills/perfect-docs) | Structure and validate a library's documentation site. |
+| [`/model-routing`](https://github.com/bradcstevens/git-loopy/tree/main/skills/model-routing) | Set the git-loopy run-wide default, seven Task routes and Copilot built-in choices. Use `refresh` to update the roster, scorecard, Skill headers, agents and runtime settings together. |
+| [`/model-scorecard`](https://github.com/bradcstevens/git-loopy/tree/main/skills/model-scorecard) | Match authenticated Copilot listings to public measurements. Recommend a run-wide default per context tier, rank supported choices by role and report gaps. |
+| [`/wizard`](https://github.com/bradcstevens/git-loopy/tree/main/skills/wizard) | Generate an interactive bash wizard for a manual procedure only a human can carry out. |
+| [`/teach`](https://github.com/bradcstevens/git-loopy/tree/main/skills/teach) | Teach a concept over multiple sessions using the repository as a stateful workspace. |
+| [`/writing-for-agents`](https://github.com/bradcstevens/git-loopy/tree/main/skills/writing-for-agents) | Write documents agents read — skills, `AGENTS.md`, and their siblings. |
+| [`/retro`](https://github.com/bradcstevens/git-loopy/tree/main/skills/retro) | Review a coding session with the user and suggest improvements to the agent's environment. |
+| [`/playwright-cli`](https://github.com/bradcstevens/git-loopy/tree/main/skills/playwright-cli) | Exercise browser behavior, capture screenshots, and automate web interactions. |
+| [`/microsoft-docs`](https://github.com/bradcstevens/git-loopy/tree/main/skills/microsoft-docs) | Ground Microsoft technology questions in official documentation. |
+| [`/microsoft-code-reference`](https://github.com/bradcstevens/git-loopy/tree/main/skills/microsoft-code-reference) | Look up Microsoft API references and verify SDK code against working samples. |
+| [`/microsoft-foundry`](https://github.com/bradcstevens/git-loopy/tree/main/skills/microsoft-foundry) | Deploy, evaluate, optimize, and operate Microsoft Foundry agents. |
 
 The GitHub Copilot CLI marketplace carries additional skills for work outside
 this catalog; `npx skills find <query>` searches it.
@@ -379,14 +387,16 @@ flowchart TD
 | [Parallel mode](docs/parallel-mode.md) | Lanes, `parallel-safe`, and the Integration stage |
 | [Skill policy](docs/skill-policy.md) | The closed world of Skills a Run may load |
 | [Skills setup](docs/skills-setup.md) | Prerequisites and installing the skill catalog |
+| [Skills guides](docs/skills/README.md) | Per-Skill guides, standalone installation, and contributor tooling |
 | [Customization](docs/customization.md) | Prompt, config, routing, and repository-specific defaults |
-| [Decision records](docs/adr/) | Why the system is built the way it is |
+| [Decision records](docs/adr/) | Why the system is built the way it is (archived Skills history in [`docs/skills/adr/`](docs/skills/adr/)) |
 
 ## Acknowledgments
 
 git-loopy's skill-driven workflow was inspired by [Matt Pocock's work on agent
-skills](https://github.com/mattpocock). Several of his skills form the foundation
+skills](https://github.com/mattpocock/skills). Several of his skills form the foundation
 of the shape, slice, implement, and review workflow that this project builds into
 a repeatable loop.
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE), which retains both copyright notices
+and the attribution to [`mattpocock/skills`](https://github.com/mattpocock/skills).

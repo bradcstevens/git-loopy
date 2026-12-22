@@ -117,13 +117,26 @@ def _installation_wheel(directory: Path, version: str) -> Path:
             records.append((name, "sha256=" + digest.decode(), str(len(content))))
 
         for path in sorted(package.rglob("*")):
-            if "__pycache__" in path.parts or not path.is_file():
+            if "__pycache__" in path.parts or path.suffix in {".pyc", ".pyo", ".pyd"} or not path.is_file():
                 continue
             if path.is_symlink():
                 raise RemoteLaunchError("The launching installation contains a symlink.")
-            if path.suffix not in {".py", ".json", ".md", ".txt", ".html"} and path.name != "VERSION":
+            rel_parts = path.relative_to(package).parts
+            in_snapshot = bool(rel_parts) and rel_parts[0] == "_catalog_snapshot"
+            if (
+                not in_snapshot
+                and path.suffix not in {".py", ".json", ".md", ".txt", ".html"}
+                and path.name != "VERSION"
+            ):
                 continue
-            add("git_loopy/" + path.relative_to(package).as_posix(), path.read_bytes())
+            add_info = zipfile.ZipInfo("git_loopy/" + path.relative_to(package).as_posix())
+            add_info.compress_type = zipfile.ZIP_DEFLATED
+            mode = 0o755 if (os.name != "nt" and (path.stat().st_mode & 0o111)) else 0o644
+            add_info.external_attr = (0o100000 | mode) << 16
+            content = path.read_bytes()
+            archive.writestr(add_info, content)
+            digest = base64.urlsafe_b64encode(hashlib.sha256(content).digest()).rstrip(b"=")
+            records.append((add_info.filename, "sha256=" + digest.decode(), str(len(content))))
         add(f"{info}/METADATA", metadata.encode())
         add(f"{info}/WHEEL", b"Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
         add(f"{info}/entry_points.txt", b"[console_scripts]\ngit-loopy = git_loopy.cli:main\n")

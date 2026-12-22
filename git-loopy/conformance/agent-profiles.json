@@ -1,7 +1,18 @@
 {
-  "schema_version": 2,
-  "contract_version": "2.33",
-  "description": "Agent isolation (ADR-0076), Python profile selection, registration and Skill exposure (ADR-0078), and Reviewer read-only access (ADR-0086).",
+  "schema_version": 3,
+  "contract_version": "2.45",
+  "description": "Agent isolation (ADR-0076), Python profile selection, registration and Skill exposure (ADR-0078), Reviewer read-only access (ADR-0086), and verified Catalog snapshot binding for Planner, local Run preflight/sessions, and remote execution (§17.1, §18.4).",
+  "snapshot_binding_cases": [
+    {"id": "matching-snapshot", "distributions": ["python"], "condition": "matching", "refresh_outcome": "current", "entry_allowed": true},
+    {"id": "absent-install", "distributions": ["python"], "condition": "absent", "refresh_outcome": "installed", "entry_allowed": false},
+    {"id": "legacy-managed-install", "distributions": ["python"], "condition": "legacy_migratable", "refresh_outcome": "updated", "entry_allowed": false},
+    {"id": "stale-snapshot-install", "distributions": ["python"], "condition": "stale_snapshot", "refresh_outcome": "updated", "entry_allowed": false},
+    {"id": "drifted-skills-or-profiles", "distributions": ["python"], "condition": "drifted_managed", "refresh_outcome": "repaired", "entry_allowed": false},
+    {"id": "interrupted-replacement", "distributions": ["python"], "condition": "interrupted_replacement", "refresh_outcome": "updated", "entry_allowed": false},
+    {"id": "symlinked-managed-path", "distributions": ["python"], "condition": "symlinked_path", "refresh_outcome": "refused", "entry_allowed": false},
+    {"id": "ambiguous-ownership", "distributions": ["python"], "condition": "ambiguous_ownership", "refresh_outcome": "refused", "entry_allowed": false},
+    {"id": "corrupt-packaged-snapshot", "distributions": ["python"], "condition": "corrupt_snapshot", "refresh_outcome": "refused", "entry_allowed": false}
+  ],
   "preflight_cases": [
     {"id": "minimal-profile-union", "distributions": ["python"], "enabled": null, "required": ["code-review", "diagnosing-bugs", "tdd"], "missing": null},
     {"id": "review-required", "distributions": ["python"], "enabled": ["diagnosing-bugs", "tdd"], "required": ["code-review", "diagnosing-bugs", "tdd"], "missing": "code-review"},

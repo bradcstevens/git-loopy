@@ -38,15 +38,38 @@ def test_committed_paths_declare_identity_and_carried_debt() -> None:
             str(path) for path in RELEASE_VERSION_PATHS if str(path) != "VERSION"
         ],
     }
+    assert python["owned_files"] == [
+        "VERSION",
+        "LICENSE",
+        "skills/**",
+        "profiles/**",
+        "git-loopy/PROMPT.md",
+        "git-loopy/python/**",
+        "git-loopy/tui/**",
+        "git-loopy/paths/python.json",
+    ]
     assert python["gate_rows"] == ["Python suite", "Rust Dashboard core"]
-    for key, attempt, ending, gates in [
-        ("shell", 553, 834, ["Shell syntax", "Shell Orchestrator suites"]),
-        ("powershell", 554, 835, ["PowerShell Orchestrator suites"]),
+    for key, attempt, ending, gates, owned in [
+        (
+            "shell",
+            553,
+            834,
+            ["Shell syntax", "Shell Orchestrator suites"],
+            ["git-loopy/shell/**", "git-loopy/paths/shell.json"],
+        ),
+        (
+            "powershell",
+            554,
+            835,
+            ["PowerShell Orchestrator suites"],
+            ["git-loopy/powershell/**", "git-loopy/paths/powershell.json"],
+        ),
     ]:
         manifest = paths[key]
         assert manifest["state"] == "dormant"
         assert manifest["tag_namespace"] == f"{key}/vX.Y.Z"
         assert manifest["members"] == [key]
+        assert manifest["owned_files"] == owned
         assert manifest["gate_rows"] == gates
         assert manifest["contract_support"] == "2.26"
         assert manifest["release_authority"] == {

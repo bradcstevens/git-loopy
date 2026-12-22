@@ -39,12 +39,11 @@ import pytest
 
 from tests.pinned_catalog import (
     documented_skill_links,
-    local_pinned_catalog,
-    retired_skill_links_at_pin,
+    live_checkout_snapshot,
 )
 
-#: The external catalog: the one source of record for git-loopy's Skills.
-SKILL_CATALOG_REPOSITORY = "bradcstevens/git-loopy-skills"
+#: The combined repository: the sole authoring source of record for the Skills project (ADR-0109).
+SKILL_CATALOG_REPOSITORY = "bradcstevens/git-loopy"
 
 #: A Markdown inline link's target, e.g. ``[text](target)``.
 _MARKDOWN_LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -171,44 +170,24 @@ def test_every_documented_skill_links_to_the_external_catalog(
 def test_every_documented_skill_exists_in_the_pinned_catalog(
     repo_root: Path,
 ) -> None:
-    """A route that names a Skill the catalog does not carry is a dead end.
+    """Every front-door Skill reference resolves against the live root `skills/` tree (#1076).
 
-    This is the guard that has teeth about *content* rather than about link
-    shape, and it can only run where the pinned revision is actually on disk:
-    acquiring it reaches the network, which AGENTS.md keeps out of the gate on
-    purpose. On a developer machine that has run ``python -m
-    git_loopy.skill_source`` it is a real tripwire; in CI it stands down rather
-    than making the suite depend on an upstream nobody here controls.
+    Runs offline in every Python Integration run without acquiring an external
+    repository or consulting an installed catalog.
     """
-    from git_loopy.skill_source import (
-        DEFAULT_CHECKOUT,
-        read_skill_source_pin,
-    )
+    snapshot = live_checkout_snapshot(repo_root)
+    catalog = set(snapshot.top_level_skills)
+    assert catalog, "the live root catalog carries no Skills"
 
-    checkout = repo_root / DEFAULT_CHECKOUT
-    pin = read_skill_source_pin()
-    catalog = set(local_pinned_catalog(
-        pin, checkout, missing_reason=(
-            "no acquisition of the pinned catalog on disk -- run "
-            "`uv run --project git-loopy/python python -m git_loopy.skill_source`"
-        ),
-    ).skills)
-    assert catalog, "the acquired catalog carries no Skills"
-
-    routes = documented_skill_links(repo_root / "README.md").keys()
-    retired = retired_skill_links_at_pin(repo_root, pin)
-    assert not routes & retired, "retired entries must not be front-door routes"
-    documented = routes | retired
-    unknown = sorted(documented - catalog)
+    routes = set(documented_skill_links(repo_root / "README.md").keys())
+    unknown = sorted(routes - catalog)
     assert not unknown, (
-        f"documented but absent from {pin.repository} @ {pin.short_revision}, so "
-        f"no supported install provides them: {unknown}"
+        f"documented in README.md but absent from root skills/: {unknown}"
     )
 
-    undocumented = sorted(catalog - documented)
+    undocumented = sorted(catalog - routes)
     assert not undocumented, (
-        f"carried by {pin.repository} @ {pin.short_revision} but missing from the "
-        f"front door's table and the historical inventory for this pin: {undocumented}"
+        f"carried by root skills/ but missing from the front door's table: {undocumented}"
     )
 
 
@@ -217,6 +196,8 @@ _SKILL_DOCUMENTS: tuple[str, ...] = (
     "README.md",
     "docs/skills-setup.md",
     "docs/skill-catalog-source.md",
+    "docs/skills/README.md",
+    "docs/agents/skills-repository.md",
     "docs/customization.md",
     "docs/workflow.md",
     "git-loopy/shell/README.md",
@@ -234,12 +215,17 @@ def _heading_slug(title: str) -> str:
 def test_the_supported_install_flow_is_the_external_catalogs_own(
     repo_root: Path,
 ) -> None:
-    """Typing a slash command yourself means installing from the source of record."""
+    """Typing a slash command yourself means installing from the combined source of record."""
     setup = (repo_root / "docs" / "skills-setup.md").read_text(encoding="utf-8")
 
     assert f"npx skills add {SKILL_CATALOG_REPOSITORY}" in setup, (
-        "setup guidance must use the external catalog's own documented `skills` "
-        "CLI install flow"
+        "setup guidance must use the `skills` CLI install flow against "
+        f"{SKILL_CATALOG_REPOSITORY}"
+    )
+    assert "--skill tdd" in setup
+    assert "--full-depth" in setup
+    assert "npx skills add bradcstevens/git-loopy-skills" not in setup, (
+        "active setup guidance must not point `npx skills add` at the former repository"
     )
     assert "npx skills update" in setup, (
         "an operator who installed the catalog needs the documented way to "
@@ -250,7 +236,7 @@ def test_the_supported_install_flow_is_the_external_catalogs_own(
         "presented as an alternative to it"
     )
     assert "cp -R ~/.config/git-loopy/skills" not in setup, (
-        "copying git-loopy's installed catalog sideways forks it from the pin; "
+        "copying git-loopy's installed catalog sideways forks it from the snapshot; "
         "install from the source of record instead"
     )
 
@@ -477,13 +463,13 @@ def test_every_orchestrator_onboarding_names_the_supported_install(
     for rel in ("git-loopy/shell/README.md", "git-loopy/powershell/README.md"):
         text = (repo_root / rel).read_text(encoding="utf-8")
         assert f"npx skills add {SKILL_CATALOG_REPOSITORY}" in text, (
-            f"{rel} must route its Skills onboarding through the external "
-            "catalog's own install, which is what a `copilot` session this "
-            "Orchestrator starts can actually resolve"
+            f"{rel} must route its Skills onboarding through the combined "
+            "repository's `skills` CLI install, which is what a `copilot` session "
+            "this Orchestrator starts can actually resolve"
         )
+        assert "npx skills add bradcstevens/git-loopy-skills" not in text
         assert "git-loopy init" in text, (
-            f"{rel} must relate that install to `git-loopy init`, which writes "
-            "the Config this Orchestrator reads"
+            f"{rel} must relate that install to `git-loopy init`"
         )
         assert "serves this Orchestrator too" not in text, (
             f"{rel} claims git-loopy's installed catalog serves this port; only "
@@ -507,11 +493,13 @@ def test_the_skills_reference_distinguishes_all_three_sources(
     reference = reference[: reference.index("\n## ", 1)]
 
     for phrase, why in (
-        (SKILL_CATALOG_REPOSITORY, "the external source of record"),
+        (SKILL_CATALOG_REPOSITORY, "the Skills project source of record"),
+        ("Catalog snapshot", "the Runner's build-time snapshot"),
         ("<config-home>/git-loopy/skills/", "the installed catalog a Run reads"),
         ("~/.copilot/skills/", "Copilot CLI's own personal source"),
         ("skill-policy.md", "the closed-world policy that bounds Copilot's sources"),
         ("0025-installed-skill-catalog", "the decision that says a Run reads one source"),
+        ("0109-git-loopy-owns-the-skills-project", "the decision making git-loopy the sole authoring home"),
     ):
         assert phrase in reference, (
             f"the Skills reference must name {why} ({phrase!r}) so the three "

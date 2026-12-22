@@ -614,20 +614,25 @@ def test_remote_lane_opens_only_its_named_installed_profile(
     missing: str,
 ) -> None:
     from copilot.generated.session_events import PermissionRequestCustomTool
-    from git_loopy.skill_install import installed_catalog_dir
+    from tests.profile_fixtures import seed_snapshot_install
 
-    skill = installed_catalog_dir(os.environ) / "prototype"
-    skill.mkdir()
-    (skill / "SKILL.md").write_text(
-        "---\nname: prototype\ndescription: An optional Skill.\n---\n",
-        encoding="utf-8",
+    snapshot, _catalog = seed_snapshot_install(
+        os.environ,
+        ("tdd",),
+        extra_skills=("prototype",),
+        monkeypatch=monkeypatch,
     )
+    installed_profiles = _catalog.profile_root
+    assert installed_profiles is not None
 
     recorded: dict[str, Any] = {}
     if missing == "profile":
-        (installed_execution_profiles / "bugfix.md").unlink()
+        monkeypatch.setattr("git_loopy.skill_install.refresh_installed_catalog", lambda **_kw: None)
+        (installed_profiles / "bugfix.md").unlink()
     elif missing == "root":
-        installed_execution_profiles.rename(tmp_path / "uninstalled-profiles")
+        monkeypatch.setattr("git_loopy.skill_install.refresh_installed_catalog", lambda **_kw: None)
+        installed_profiles.rename(tmp_path / "uninstalled-profiles")
+    assert snapshot is not None
 
     class Session:
         async def disconnect(self) -> None: ...

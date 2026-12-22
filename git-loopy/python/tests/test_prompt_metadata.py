@@ -11,19 +11,15 @@ from git_loopy.prompt import (
     parse_required_skills,
     resolve_required_skills,
 )
-from git_loopy.skill_source import (
-    ACQUIRE_COMMAND,
-    DEFAULT_CHECKOUT,
-    read_skill_source_pin,
-)
 from git_loopy.agent_profiles import (
+    load_planning_profile,
     load_session_profile,
     required_profile_skills,
     validate_profiles,
 )
 from git_loopy.config import EXECUTION_TASK_TYPE_KEYS
 from git_loopy.skill_install import installed_required_skills
-from tests.pinned_catalog import local_pinned_catalog
+from tests.pinned_catalog import live_checkout_snapshot
 
 EXPECTED_PROFILE_REQUIRED_SKILLS = (
     "code-review",
@@ -158,56 +154,54 @@ def _repo_root() -> Path | None:
     return None
 
 def test_every_required_skill_exists_at_the_pinned_revision() -> None:
-    """The profiles may only require Skills the pin actually carries.
+    """The seven Agent profiles resolve against the live combined checkout offline (#1076).
 
-    git-loopy ships no Skills, so "does this Required Skill exist?" is a
-    question about the pinned external catalog (ADR-0025). A Run answers it at
-    preflight against the installed catalog and fails closed; this guard answers
-    it earlier, while the prompt is being edited, so a Required Skill that no
-    upstream revision provides is caught here rather than on an operator's
-    machine.
-
-    Skipped when the pinned revision has not been acquired locally: the check
-    reads a checkout, never the network.
+    Validates all seven profiles (`planning`, `review`, `implementation`,
+    `bugfix`, `test`, `docs`, `chore`), their Required and Permitted Skills,
+    access levels, the read-only Reviewer, and the outside-Run exclusions directly
+    from the authoritative root `profiles/` and `skills/` directories without
+    any external acquisition, network call, or skip.
     """
     root = _repo_root()
     if root is None:  # pragma: no cover - installed wheel, no source checkout
         pytest.skip("no source checkout")
-    pin = read_skill_source_pin()
-    checkout = root / DEFAULT_CHECKOUT
-    local_pinned_catalog(
-        pin, checkout, missing_reason=(
-            f"the pinned catalog is not acquired at {DEFAULT_CHECKOUT}; "
-            f"run `{ACQUIRE_COMMAND}`"
-        ),
-    )
-    skills_root = checkout / pin.skills_directory
-    assert pin.profiles_directory is not None
+    snapshot = live_checkout_snapshot(root)
+    skills_root = snapshot.skills_dir
+    profiles_root = snapshot.profiles_dir
     assert validate_profiles(
-        checkout, profiles_directory=pin.profiles_directory,
-        skills_directory=pin.skills_directory,
+        root,
+        profiles_directory="profiles",
+        skills_directory="skills",
     ) == ()
 
+    planner = load_planning_profile(profiles_root, skills=skills_root)
+    assert planner.access == "full"
+    assert "to-tickets" in planner.required
+
+    required_union = required_profile_skills(profiles_root, skills=skills_root)
+    assert required_union == EXPECTED_PROFILE_REQUIRED_SKILLS
     missing = [
         name
-        for name in required_profile_skills(
-            checkout / pin.profiles_directory, skills=skills_root,
-        )
+        for name in required_union
         if not (skills_root / name / "SKILL.md").is_file()
     ]
-
     assert missing == [], (
-        f"the profiles require Skills the pinned revision "
-        f"{pin.short_revision} of {pin.repository} does not carry: {missing}"
+        f"the profiles require Skills missing from root skills/: {missing}"
     )
+
+    reviewer = load_session_profile(profiles_root, "review", skills=skills_root)
+    assert reviewer.access == "read-only"
+    assert "code-review" in reviewer.required
 
     # Catalog membership and even an operator enable do not expose these
     # outside-Run Skills through any in-Run Agent profile (#767).
     outside_run = ("release-assessment", "release", "next")
     for key in (*EXECUTION_TASK_TYPE_KEYS, "review"):
         profile = load_session_profile(
-            checkout / pin.profiles_directory, key, skills=skills_root,
+            profiles_root, key, skills=skills_root,
         )
+        if key != "review":
+            assert profile.access == "full", key
         assert not set(outside_run) & set(profile.required), key
         assert not set(outside_run) & set(profile.permitted), key
         assert not set(outside_run) & profile.exposure(outside_run), key

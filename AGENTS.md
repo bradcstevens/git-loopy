@@ -57,18 +57,12 @@ Single-context layout: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `
 
 ## Repository workflow
 
-When writing an ADR, run `uv run --project git-loopy/python --all-extras python -m git_loopy.adr_number` from the repository root for the next free number and its remote evidence.
+When writing an ADR, run `uv run --project git-loopy/python --all-extras python -m git_loopy.adr_number` from the repository root for the next free number and its remote evidence. New ADRs continue one numbered series in `docs/adr/`; the former Skills repository's ten decisions stay archived as historical records under `docs/skills/adr/`.
 
-Agent skills come from
-[`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills),
-the source of record. `git-loopy init` installs it at the revision this
-repository pins (`git-loopy/python/git_loopy/skill_source.json`) into
-`<config-home>/git-loopy/skills/`, and every Run refreshes that install — which
-is the only Skill source a Run reads (ADR-0025). To type the same commands
-yourself in `copilot`, install them into Copilot CLI as well:
-`npx skills add bradcstevens/git-loopy-skills -g -a github-copilot`.
+Agent skills come from this repository, the sole source of record for the **Skills project** (`skills/`, `profiles/`, `scripts/`, `docs/skills/`, and `LICENSE`, ADR-0109). Each built Python Runner distribution captures one verified **Catalog snapshot** (`<release-version>+sha256:<digest>`), which `git-loopy init`, `git-loopy update`, `git-loopy doctor --apply`, `git-loopy plan`, and every Run install and verify locally under `<config-home>/git-loopy/{skills,profiles,LICENSE}` — the only Skill source git-loopy reads directly for a Run (ADR-0025, ADR-0109). Copilot CLI's own personal, plugin, built-in, and custom sources remain discoverable in the **Skill catalog** for names the **Skill policy** and profile permit, while the **installed catalog** always wins on a name clash so neither live edits in `skills/` nor personal copies can replace managed winners without rebuilding the Runner. For a **Standalone installation** in Copilot CLI or another supported agent client, install directly from published `main`:
+`npx skills add bradcstevens/git-loopy -g -a github-copilot` (or `--skill <name>` for one Skill; add `--full-depth` with `--list` to inspect nested Foundry Skills).
 
-The same pin supplies seven **Agent profiles**, installed and repaired with
+The same Catalog snapshot supplies seven **Agent profiles** (`profiles/*.md`), installed and repaired with
 the catalog. Task type selects one of five execution profiles
 (`implementation`, `bugfix`, `test`, `docs`, `chore`); unresolved types fall
 back to `implementation`. The read-only Reviewer profile supplies the separate
@@ -80,7 +74,7 @@ For exposure rules, the three-Skill Minimal policy, and isolation, read
 [`docs/skill-policy.md`](docs/skill-policy.md#profiles-and-exposure).
 
 For human-led planning, use `git-loopy plan [planning document]`. It launches
-the pinned Planner in your interactive Copilot CLI with `/to-tickets`, outside
+the verified Planner in your interactive Copilot CLI with `/to-tickets`, outside
 every Run; the graph remains a proposal until the Loop engineer approves it.
 For Routing overrides, harness requirements, and launch refusals, read the
 [Planner reference](git-loopy/python/README.md#planning-git-loopy-plan).

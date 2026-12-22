@@ -19,6 +19,15 @@ from pathlib import Path
 
 
 REPOSITORY_ROOT = Path(__file__).parents[3]
+_SKILL_NAMES = ("code-review", "diagnosing-bugs", "tdd", "to-tickets")
+_README_MD = """# git-loopy
+
+| Skill | Purpose |
+| --- | --- |
+| [`/tdd`](skills/tdd/SKILL.md) | Test-driven slices |
+| [`/code-review`](skills/code-review/SKILL.md) | Two-axis review |
+| [`/to-tickets`](skills/to-tickets/SKILL.md) | Plan tickets |
+"""
 
 #: A gate table with one loop that is green on any tree carrying a `VERSION`.
 AGENTS_MD = """# Agents
@@ -66,26 +75,27 @@ def write_release_metadata(root: Path, version: str) -> None:
         f'"""git-loopy."""\n\n__version__ = "{version}"\n',
         encoding="utf-8",
     )
+    pyproject_template = (
+        REPOSITORY_ROOT / "git-loopy/python/pyproject.toml"
+    ).read_text(encoding="utf-8")
+    current_version = (REPOSITORY_ROOT / "VERSION").read_text(encoding="utf-8").strip()
     (root / "git-loopy/python/pyproject.toml").write_text(
-        "\n".join(
-            (
-                "[project]",
-                'name = "git-loopy"',
-                f'version = "{version}"',
-                "",
-            )
+        pyproject_template.replace(
+            f'version = "{current_version}"',
+            f'version = "{version}"',
+            1,
         ),
         encoding="utf-8",
     )
+    lock_template = (REPOSITORY_ROOT / "git-loopy/python/uv.lock").read_text(
+        encoding="utf-8"
+    )
+    current_python_version = python_distribution_version(current_version)
     (root / "git-loopy/python/uv.lock").write_text(
-        "\n".join(
-            (
-                "[[package]]",
-                'name = "git-loopy"',
-                f'version = "{python_version}"',
-                'source = { editable = "." }',
-                "",
-            )
+        lock_template.replace(
+            f'name = "git-loopy"\nversion = "{current_python_version}"',
+            f'name = "git-loopy"\nversion = "{python_version}"',
+            1,
         ),
         encoding="utf-8",
     )
@@ -209,6 +219,59 @@ def trunk_repository(
             REPOSITORY_ROOT / tree,
             root / tree,
             ignore=shutil.ignore_patterns("__pycache__"),
+        )
+    license_bytes = (REPOSITORY_ROOT / "LICENSE").read_bytes()
+    (root / "LICENSE").write_bytes(license_bytes)
+    (root / "README.md").write_text(_README_MD, encoding="utf-8")
+    shutil.copy2(
+        REPOSITORY_ROOT / "git-loopy/python/README.md",
+        root / "git-loopy/python/README.md",
+    )
+    shutil.copy2(
+        REPOSITORY_ROOT / "git-loopy/python/hatch_build.py",
+        root / "git-loopy/python/hatch_build.py",
+    )
+    for skill_name in _SKILL_NAMES:
+        skill_dir = root / "skills" / skill_name
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "LICENSE").write_bytes(license_bytes)
+        (skill_dir / "SKILL.md").write_text(
+            f"---\nname: {skill_name}\ndescription: {skill_name} skill.\n---\n\n# {skill_name}\n",
+            encoding="utf-8",
+        )
+        if skill_name == "code-review":
+            scripts_dir = skill_dir / "scripts"
+            scripts_dir.mkdir()
+            helper = scripts_dir / "review-clean-record.py"
+            helper.write_text("#!/usr/bin/env python3\nprint('ok')\n", encoding="utf-8")
+            helper.chmod(0o755)
+    setup_skill = root / "skills" / "setup-git-loopy-skills"
+    setup_skill.mkdir(parents=True)
+    (setup_skill / "LICENSE").write_bytes(license_bytes)
+    (setup_skill / "SKILL.md").write_text(
+        "---\nname: setup-git-loopy-skills\ndescription: Setup.\n---\n\n# Setup\n",
+        encoding="utf-8",
+    )
+    shutil.copy2(
+        REPOSITORY_ROOT / "skills/setup-git-loopy-skills/triage-labels.md",
+        setup_skill / "triage-labels.md",
+    )
+    profiles_dir = root / "profiles"
+    profiles_dir.mkdir(parents=True)
+    for key in ("planning", "review", "implementation", "bugfix", "test", "docs", "chore"):
+        required = (
+            "to-tickets"
+            if key == "planning"
+            else "code-review"
+            if key == "review"
+            else "diagnosing-bugs"
+            if key == "bugfix"
+            else "tdd"
+        )
+        access = "read-only" if key == "review" else "full"
+        (profiles_dir / f"{key}.md").write_text(
+            f"---\nrequired-skills:\n  - {required}\npermitted-skills: []\naccess: {access}\n---\n\n# {key}\n",
+            encoding="utf-8",
         )
     (root / "git-loopy/conformance/event-schema.json").write_text(
         '{"contract_version": "2.8"}\n', encoding="utf-8"

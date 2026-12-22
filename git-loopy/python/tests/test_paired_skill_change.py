@@ -1,15 +1,15 @@
-"""A ticket may carry its paired Skill change (#634).
+"""Single-repository Skills project guidance replaces cross-repo publish-then-pin (#634, #1083).
 
-A Skill prompt is authored in ``bradcstevens/git-loopy-skills`` and mirrored
-nowhere. Until this repository said that checkout was a working surface, an
-Iteration whose fix lived upstream either stalled or moved the pin with nothing
-behind it. These guards pin the documents an Iteration and a reviewer actually
-read: ``AGENTS.md``, the Run instructions, and the ADR that records how that
-relates to the decisions already made about where a Skill is authored.
+Under ADR-0109, ``bradcstevens/git-loopy`` is the sole authoring home of the
+**Skills project** (`skills/`, `profiles/`, `scripts/`, `docs/skills/`,
+`LICENSE`), replacing ADR-0064's two-repository publish-prove-pin sequence while
+keeping ``bradcstevens/git-loopy-skills`` strictly read-only for pre-cutover
+Releases and historical links.
 
-They are about this repository's files, and skip on an installed-wheel run the
-way the other static prose guards do. Expected phrases are literals from the
-issue, not values derived from the documents under test.
+These guards pin the active documents an Iteration, contributor, and operator
+actually read — ``AGENTS.md``, ``docs/agents/skills-repository.md``, both
+``PROMPT.md`` copies, ``docs/skill-catalog-source.md``, and the ADR relationship
+— so the retired sibling-clone and pin-bump instructions cannot come back.
 """
 
 from __future__ import annotations
@@ -55,22 +55,12 @@ def test_agents_md_points_skill_changes_to_the_reference(agents_md: str) -> None
         "guidance](docs/agents/skills-repository.md)."
         in agents_md
     )
-
-
-def test_skills_repository_reference_describes_its_working_surface(
-    skills_repository_reference: str,
-) -> None:
-    """The Skills repository is changed here, not merely consumed (#634)."""
-    section = _section(skills_repository_reference, "# Skills repository")
-    assert "bradcstevens/git-loopy-skills" in section
-    assert "working surface" in section
-    assert "../git-loopy-skills" in section
-    assert (
-        "git clone https://github.com/bradcstevens/git-loopy-skills.git"
-        in section
-    )
-    assert "authored" in section
-    assert "mirrored nowhere" in section
+    assert "skill_source.json" not in agents_md
+    assert "npx skills add bradcstevens/git-loopy-skills" not in agents_md
+    assert "npx skills add bradcstevens/git-loopy" in agents_md
+    assert "--skill <name>" in agents_md
+    assert "--full-depth" in agents_md
+    assert "wins on a name clash" in agents_md
 
 
 def _section(text: str, heading: str) -> str:
@@ -93,22 +83,34 @@ def _section(text: str, heading: str) -> str:
     return "\n".join(lines[start:end])
 
 
-def test_skills_repository_reference_requires_publish_then_prove_then_pin(
+def test_skills_repository_reference_describes_combined_authoring_home(
     skills_repository_reference: str,
 ) -> None:
-    """The pin moves last. A pin that moves before the proof is the failure."""
-    section = " ".join(
-        _section(skills_repository_reference, "# Skills repository").lower().split()
-    )
-    publish = section.find("publish")
-    prove = section.find("prove")
-    pin_last = section.find("pin last")
-    assert publish != -1 and prove != -1 and pin_last != -1, section
-    assert publish < prove < pin_last, (
-        "publish, prove, then pin — the pin is last, and the order is a "
-        f"requirement (publish={publish}, prove={prove}, pin last={pin_last})"
-    )
-    assert "before the proof" in section
+    """`bradcstevens/git-loopy` is the sole authoring home; sibling clone and pin-last are gone (#1083)."""
+    collapsed = " ".join(skills_repository_reference.split())
+    for required in (
+        "bradcstevens/git-loopy",
+        "sole authoring home",
+        "skills/<name>/SKILL.md",
+        "profiles/*.md",
+        "Catalog snapshot",
+        "sync-shared-skill-resources.py --write",
+        "sync-model-inventory.py --write",
+        "sync_skill_headers.py --skills-repo . --write",
+        "build-readme.mjs",
+        "python -m git_loopy.skill_candidate",
+        "bash scripts/validate-skills.sh",
+        "scripts/link-skills.sh",
+        "read-only",
+    ):
+        assert required in collapsed, required
+    for retired in (
+        "git clone https://github.com/bradcstevens/git-loopy-skills.git",
+        "../git-loopy-skills",
+        "skill_source.json",
+        "Pin last",
+    ):
+        assert retired not in collapsed, retired
 
 
 @pytest.fixture(scope="module")
@@ -117,79 +119,83 @@ def run_instructions(repo_root: Path) -> str:
     return (repo_root / "git-loopy" / "PROMPT.md").read_text(encoding="utf-8")
 
 
-def test_run_instructions_authorize_a_paired_skill_change(
+def test_run_instructions_authorize_in_repo_skill_changes_and_forbid_former_repo(
     run_instructions: str,
 ) -> None:
-    """An unattended Iteration may make the paired change the issue calls for.
-
-    The authorization says what it costs: the Skills repository is what every
-    installation refreshes from, so the change reaches every operator.
-    """
-    text = " ".join(_section(run_instructions, "# PAIRED SKILL CHANGE").split())
-    assert "paired" in text
-    assert "bradcstevens/git-loopy-skills" in text
-    assert "unattended Iteration" in text
-    assert "the issue" in text
-    assert "every installation" in text
-
-
-def test_an_incomplete_upstream_half_does_not_move_the_pin(
-    run_instructions: str,
-) -> None:
-    """No clone, no publish, or a failed proof is not a pin bump."""
-    text = " ".join(_section(run_instructions, "# PAIRED SKILL CHANGE").split())
-    assert "does not move the pin" in text
-    assert "upstream half" in text
-    assert "reports why" in text
-
-
-def test_a_paired_change_names_the_revision_and_the_skill_edit(
-    skills_repository_reference: str, run_instructions: str
-) -> None:
-    """A reviewer can see both halves without inferring which edit a pin bump carries."""
-    for label, text in (
-        (
-            "docs/agents/skills-repository.md",
-            _section(skills_repository_reference, "# Skills repository"),
-        ),
-        ("PROMPT.md", _section(run_instructions, "# PAIRED SKILL CHANGE")),
+    """An Iteration edits `skills/` or `profiles/` here and never touches the former repo (#1083)."""
+    assert "# PAIRED SKILL CHANGE" not in run_instructions
+    text = " ".join(_section(run_instructions, "# SKILL AND PROFILE CHANGES").split())
+    for required in (
+        "edit `skills/` or `profiles/` directly in this checkout",
+        "bound issue only",
+        "do not touch the historical read-only `bradcstevens/git-loopy-skills` repository",
+        "python -m git_loopy.skill_candidate",
+        "Catalog snapshot",
+        "until that Runner is rebuilt",
     ):
-        collapsed = " ".join(text.split())
-        assert "upstream revision" in collapsed, label
-        assert "Skill edit" in collapsed, label
+        assert required in text, required
+    for retired in ("does not move the pin", "upstream revision", "sibling clone", "pin bump"):
+        assert retired not in text, retired
 
 
-def test_the_authoring_adr_relationship_is_recorded(repo_root: Path) -> None:
-    """ADR-0046 retired the mirror. It did not open a second authoring surface.
-
-    The relationship is recorded on the new decision and on the decisions it
-    extends or whose supersession it clarifies, not left for a reader to infer.
-    """
-    adr = repo_root / "docs" / "adr" / (
-        "0064-a-paired-skill-change-is-published-proved-then-pinned.md"
+def test_adr_cutover_relationships_and_preserved_history_are_recorded(repo_root: Path) -> None:
+    """ADR-0109 and the amended ADRs record what changed at cutover and preserve historical text."""
+    adr_109 = (repo_root / "docs/adr/0109-git-loopy-owns-the-skills-project.md").read_text(
+        encoding="utf-8"
     )
-    assert adr.is_file(), "the paired-change decision is unrecorded"
-    text = " ".join(adr.read_text(encoding="utf-8").split())
-    assert "ADR-0023" in text
-    assert "ADR-0025" in text
-    assert "ADR-0034" in text
-    assert "ADR-0046" in text
-    assert "mirrored nowhere" in text
-    assert "Contract-carrying Skill" in text
+    for ref in ("ADR-0023", "ADR-0025", "ADR-0064", "ADR-0086"):
+        assert ref in adr_109, ref
+
+    adr_64 = " ".join(
+        (repo_root / "docs/adr/0064-a-paired-skill-change-is-published-proved-then-pinned.md")
+        .read_text(encoding="utf-8")
+        .split()
+    )
+    assert "ADR-0109" in adr_64
+    assert "Contract-carrying Skill" in adr_64
+
     for earlier in (
         "0023-pinned-external-skill-catalog.md",
         "0025-installed-skill-catalog.md",
-        "0034-contract-carrying-skills-are-authored-upstream.md",
-        "0046-continuation-is-decommissioned.md",
+        "0086-agent-profiles-are-markdown-beside-the-skills-proved-and-installed-with-the-catalog.md",
+        "0087-the-planner-is-generated-from-the-pin-and-launched-into-the-loop-engineers-harness.md",
+        "0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md",
     ):
         earlier_text = (repo_root / "docs" / "adr" / earlier).read_text(encoding="utf-8")
-        assert "ADR-0064" in earlier_text, earlier
+        assert "ADR-0109" in earlier_text, earlier
+
+    adr_94 = " ".join(
+        (
+            repo_root
+            / "docs"
+            / "adr"
+            / "0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md"
+        )
+        .read_text(encoding="utf-8")
+        .split()
+    )
+    assert "ten observations" in adr_94
+    assert "denies catalog network fetches" in adr_94
+    assert "no live spend" in adr_94
+
+    glossary = " ".join((repo_root / "GLOSSARY.md").read_text(encoding="utf-8").split())
+    assert "ten observations with substitute external services and no live spend" in glossary
+    assert "denies catalog network fetches" in glossary
+
+    gitignore_comments = "\n".join(
+        line
+        for line in (repo_root / ".gitignore").read_text(encoding="utf-8").splitlines()
+        if line.lstrip().startswith("#")
+    )
+    assert "checks the pinned revision out here" not in gitignore_comments
+    assert "installs from the pin" not in gitignore_comments
+    assert "ADR-0109" in gitignore_comments
 
 
 def test_the_gate_still_runs_from_this_repository_alone(
     agents_md: str, skills_repository_reference: str
 ) -> None:
-    """A working surface is not a feedback-loop row. A row would reach the network."""
+    """Gate rows reach no network and require neither Node nor Ruby on every Integration host."""
     commands = [
         loop.command
         for loop in parse_feedback_loops(agents_md)
@@ -205,6 +211,7 @@ def test_the_gate_still_runs_from_this_repository_alone(
                 "git-loopy-skills",
                 "skill_source",
                 "skill_candidate",
+                "validate-skills.sh",
                 "https://",
                 "git clone",
             )
@@ -219,16 +226,38 @@ def test_the_gate_still_runs_from_this_repository_alone(
     assert "this repository alone" in surface
 
 
-def test_the_operator_refresh_pins_last(repo_root: Path) -> None:
-    """The procedure an operator already has must not contradict the requirement."""
+def test_catalog_source_guidance_explains_cutover_and_retires_pin_last(repo_root: Path) -> None:
+    """Operator/maintainer catalog guidance removes publish-then-pin and explains ADR-0023/0025/0064 cutover."""
     guidance = (
         repo_root / "docs" / "skill-catalog-source.md"
     ).read_text(encoding="utf-8")
-    section = " ".join(_section(guidance, "## Refreshing the catalog").split())
-    publish = section.lower().find("publish")
-    prove = section.lower().find("prove the published")
-    pin_last = section.lower().find("pin last")
-    assert publish != -1 and prove != -1 and pin_last != -1, section
-    assert publish < prove < pin_last
-    assert "not a promise about the pin" in section
-    assert "uncommitted" in section
+    cutover = " ".join(
+        _section(guidance, "## What changed at cutover, and what stays true").split()
+    )
+    for required in (
+        "ADR-0023",
+        "ADR-0025",
+        "ADR-0064",
+        "ADR-0086",
+        "ADR-0087",
+        "Existing Releases",
+        "Personal installs",
+        "Minimal Skill policy",
+        "Planner",
+    ):
+        assert required in cutover, required
+    authoring = " ".join(
+        _section(guidance, "## Authoring, validating and rebuilding in one repository").split()
+    )
+    assert "no external pin to bump last" in authoring
+    assert "python -m git_loopy.skill_candidate" in authoring
+    assert "bash scripts/validate-skills.sh" in authoring
+    assert "Rebuild to update an installed Runner" in authoring
+    assert "unbuilt editable checkout" in authoring
+    when_installed = " ".join(
+        _section(guidance, "## When it installs, and how upgrade and recovery work").split()
+    )
+    assert "catalog setup and repair open no network connection" in when_installed
+    assert "no network connection is opened" not in guidance
+    assert "## Acquiring it by hand" not in guidance
+    assert "## Refreshing the catalog" not in guidance

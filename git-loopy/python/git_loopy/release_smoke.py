@@ -1943,14 +1943,82 @@ class UvToolInstaller:
             raise SmokeBlocked("uv is not on PATH, so the candidate cannot be installed")
         bin_dir = destination / "bin"
         tool_dir = destination / "tools"
-        bin_dir.mkdir(parents=True, exist_ok=True)
-        tool_dir.mkdir(parents=True, exist_ok=True)
-        install_env = dict(env)
+        uv_home = destination / "uv-home"
+        uv_xdg = destination / "uv-xdg"
+        for directory in (bin_dir, tool_dir, uv_home, uv_xdg):
+            directory.mkdir(parents=True, exist_ok=True)
+        install_env = {
+            key: value
+            for key, value in env.items()
+            if key not in {"CARGO_HOME", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
+        }
+        if "UV_CACHE_DIR" not in install_env:
+            try:
+                cache_probe = run_installation_command(
+                    [uv, "cache", "dir"],
+                    env=install_env,
+                    timeout=30,
+                )
+            except subprocess.TimeoutExpired:
+                cache_probe = None
+            if cache_probe is not None and cache_probe.returncode == 0 and cache_probe.stdout.strip():
+                install_env["UV_CACHE_DIR"] = cache_probe.stdout.strip()
+        install_env["HOME"] = str(uv_home)
+        install_env["USERPROFILE"] = str(uv_home)
+        install_env["XDG_CONFIG_HOME"] = str(uv_xdg)
         install_env["UV_TOOL_DIR"] = str(tool_dir)
         install_env["UV_TOOL_BIN_DIR"] = str(bin_dir)
+        install_env["UV_LINK_MODE"] = "copy"
+        install_env.setdefault("UV_PYTHON", sys.executable)
+
+        constraints_args: list[str] = []
+        lock_file = source / "uv.lock"
+        if lock_file.is_file():
+            try:
+                exported = run_installation_command(
+                    [
+                        uv,
+                        "export",
+                        "--frozen",
+                        "--no-hashes",
+                        "--no-emit-project",
+                        "--project",
+                        str(source),
+                    ],
+                    env=install_env,
+                    timeout=60,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise SmokeBlocked(f"exporting pinned runtime constraints timed out: {exc}") from exc
+            if exported.returncode != 0:
+                raise RuntimeError(
+                    f"uv export --frozen exited {exported.returncode}: {_tail(exported.stderr)}"
+                )
+            for line in exported.stdout.splitlines():
+                stripped = line.strip()
+                if stripped and not stripped.startswith("#"):
+                    if " @ " in stripped or "://" in stripped:
+                        raise RuntimeError(
+                            f"direct-URL requirement refused in uv.lock export: {stripped}"
+                        )
+            constraints_path = destination / "constraints.txt"
+            constraints_path.write_text(exported.stdout, encoding="utf-8")
+            constraints_args = ["--constraints", str(constraints_path)]
+
         try:
             result = run_installation_command(
-                [uv, "tool", "install", "--force", str(source)],
+                [
+                    uv,
+                    "tool",
+                    "install",
+                    "--link-mode",
+                    "copy",
+                    *constraints_args,
+                    "--python",
+                    install_env["UV_PYTHON"],
+                    "--force",
+                    str(source),
+                ],
                 env=install_env,
                 timeout=900,
             )

@@ -22,6 +22,9 @@
   "artifacts": ["git-loopy", "git-loopy-tui"],
   "owned_files": [
     "VERSION",
+    "LICENSE",
+    "skills/**",
+    "profiles/**",
     "git-loopy/PROMPT.md",
     "git-loopy/python/**",
     "git-loopy/tui/**",

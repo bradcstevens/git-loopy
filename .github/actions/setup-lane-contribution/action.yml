@@ -27,11 +27,13 @@ runs:
 
     - name: Install the Python Runner
       shell: bash
-      run: uv sync --project git-loopy/python --all-extras
+      run: >-
+        uv build --wheel --project git-loopy/python --out-dir "${RUNNER_TEMP}/git-loopy-wheel" &&
+        uv sync --project git-loopy/python --all-extras &&
+        uv pip install --python git-loopy/python/.venv/bin/python --no-deps --force-reinstall "${RUNNER_TEMP}"/git-loopy-wheel/*.whl
 
-    # ADR-0025: a Run reads Skills only from the install `git-loopy init`
-    # refreshes. Without this the job would run every contribution against an
-    # empty catalog and never say so.
-    - name: Install the pinned Skill catalog
+    # ADR-0025 / ADR-0109: a Run reads Skills and Agent profiles only from the
+    # managed install `git-loopy init` verifies from the packaged Catalog snapshot.
+    - name: Install the verified Skill catalog and Agent profiles
       shell: bash
-      run: uv run --project git-loopy/python --all-extras git-loopy init --global --yes
+      run: uv run --no-sync --project git-loopy/python --all-extras git-loopy init --global --yes

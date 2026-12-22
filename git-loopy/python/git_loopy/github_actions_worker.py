@@ -345,17 +345,31 @@ async def _run_agent_session(
     from git_loopy.session import IterationSession
     from git_loopy.sinks import SinkFanout
     from git_loopy.skill_catalog import build_skill_catalog
-    from git_loopy.skill_install import installed_catalog_dir
+    from git_loopy.skill_install import (
+        refresh_installed_catalog,
+        require_matching_installed_catalog,
+    )
 
     working_directory = Path.cwd()
-    client = make_copilot_client(working_directory=working_directory)
     disabled = tuple(request.get("disabled_skills") or ())
     profile_key = request["profile_key"]
     config = _JobSessionConfig(deny_skills=frozenset())
-    root = installed_catalog_dir(os.environ)
     termination = SessionTermination.COMPLETED
     raised: SessionError | None = None
     watch = SessionOutcomeWatch()
+    try:
+        refresh_installed_catalog(env=os.environ)
+        verified_roots = require_matching_installed_catalog(os.environ)
+    except Exception as exc:
+        return SessionObservation(
+            termination=SessionTermination.CRASHED,
+            error=SessionError.from_exception(
+                RuntimeError(f"Installed profile {profile_key!r} is unavailable: {exc}"),
+                origin="session_lifecycle",
+            ),
+        )
+    root = verified_roots.skills
+    client = make_copilot_client(working_directory=working_directory)
     await client.start()
     try:
         catalog = build_skill_catalog(

@@ -56,18 +56,19 @@ Copilot skills, is in [`docs/skills-setup.md`](../../docs/skills-setup.md).
 git-loopy runs on top of a configured issue tracker. Before your first Run, do
 the one-time setup from [`docs/skills-setup.md`](../../docs/skills-setup.md):
 
-1. **Install the Skill catalog into Copilot CLI** with
-   `npx skills add bradcstevens/git-loopy-skills -g -a github-copilot`, which
-   installs
-   [`bradcstevens/git-loopy-skills`](https://github.com/bradcstevens/git-loopy-skills).
+1. **Install the public Skills into Copilot CLI** with
+   `npx skills add bradcstevens/git-loopy -g -a github-copilot` (or
+   `--skill <name>` for one **Standalone installation**), which installs from
+   [`bradcstevens/git-loopy`](https://github.com/bradcstevens/git-loopy) on
+   published `main` ([ADR-0109](../../docs/adr/0109-git-loopy-owns-the-skills-project.md)).
    This Orchestrator starts `copilot`, which resolves Skills from its own
-   sources — so this is the install its Runs read. Update it later with
-   `npx skills update`.
-2. **Run `git-loopy init`** to write the Config this Orchestrator reads. It also
-   installs the same pinned catalog into `<config-home>/git-loopy/skills/`, but
-   that copy is the **Python Runner's** Skill source: this port reports
-   `enabled_skills` as an unsupported Config surface and passes no Skill
-   directory to `copilot`.
+   sources — so this is the install its Runs read, without changing this
+   dormant port's runtime behavior. Update it later with `npx skills update`.
+2. **Optionally run `git-loopy init`** if you also use the Python Runner. It
+   installs Python's built **Catalog snapshot** into
+   `<config-home>/git-loopy/skills/`, which is the **Python Runner's** Skill
+   source alone: this port reports `enabled_skills` as an unsupported Config
+   surface and passes no Skill directory to `copilot`.
 3. **Configure this repo** by running `/setup-git-loopy-skills` inside `copilot`,
    which writes `docs/agents/issue-tracker.md`.
 

@@ -39,6 +39,7 @@ def _isolate_empty_pool_subprocess() -> None:
 
     from git_loopy import loop, model_listing, skill_install
     from git_loopy.skill_catalog import build_skill_catalog
+    from tests.profile_fixtures import seed_snapshot_install
     from tests.test_run_sandbox import Runtime
 
     class EmptyPoolClient(Runtime):
@@ -58,15 +59,8 @@ def _isolate_empty_pool_subprocess() -> None:
             installed_skills_dir=Path(str(kwargs["installed_skills_dir"])),
         )
 
-    root = skill_install.installed_catalog_dir(os.environ)
-    catalog = skill_install.InstalledCatalog(
-        root=root,
-        repository="bradcstevens/git-loopy-skills",
-        revision="a" * 40,
-        skills=tuple(sorted(path.parent.name for path in root.glob("*/SKILL.md"))),
-        sha256=skill_install.catalog_digest(root),
-    )
     patch = pytest.MonkeyPatch()
+    _snapshot, catalog = seed_snapshot_install(os.environ, monkeypatch=patch)
     patch.setattr(model_listing, "fetch_live_models", models)
     patch.setattr(loop, "_make_client", EmptyPoolClient)
     patch.setattr(loop, "_discover_skill_catalog", discover)

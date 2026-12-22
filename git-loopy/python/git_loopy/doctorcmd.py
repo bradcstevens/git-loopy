@@ -14,7 +14,12 @@ from typing import Any, Callable, Iterable, Mapping
 from .config import RunConfig, SkillPolicyInput, SkillPolicyInputs
 from .copilot_client import make_copilot_client
 from .git import GitClient, SubprocessGitClient
-from .prompt import PromptMetadataError, load_prompt, validate_run_instructions
+from .prompt import (
+    PromptMetadataError,
+    load_prompt,
+    resolve_required_skills,
+    validate_run_instructions,
+)
 from .settings import global_config_path, project_config_path
 from .skill_catalog import (
     SdkSkillSurfaceError,
@@ -22,10 +27,17 @@ from .skill_catalog import (
     discover_skill_catalog,
 )
 from .skill_install import (
+    CONDITION_ABSENT,
+    CONDITION_LEGACY_MIGRATABLE,
+    CONDITION_STALE_SNAPSHOT,
     CatalogInstallStatus,
+    CatalogTarget,
     SkillInstallError,
     inspect_installed_catalog,
+    inspect_managed_ownership,
     installed_catalog_dir,
+    installed_profiles_dir,
+    read_expected_catalog_target,
     refresh_installed_catalog,
 )
 from .skill_policy import (
@@ -40,7 +52,6 @@ from .skill_policy import (
     UntrackedProjectSkills,
     attribute_subtracted_skill,
 )
-from .skill_source import SkillSourceError, read_skill_source_pin
 from .skill_run_preflight import (
     CatalogDiscoverer,
     RunSkillPolicyPreflight,
@@ -117,67 +128,113 @@ class SkillPolicyRepairPlan:
         }
 
 
+def _join_detail_and_recovery(
+    detail: str | None, recovery_step: str | None
+) -> str:
+    base = (detail or "").strip()
+    remedy = (recovery_step or "").strip()
+    if not remedy:
+        return base
+    if not base:
+        return remedy
+    if base.endswith("."):
+        return f"{base} {remedy}"
+    return f"{base}; {remedy}"
+
+
 def _render_catalog_install_status(
     status: CatalogInstallStatus, *, output_fn: Callable[[str], None]
 ) -> None:
-    """Render each installed root's own verdict, not the aggregate state twice."""
+    """Render each installed root's own verdict from `inspect_installed_catalog`."""
     _render_skill_install_status(status, output_fn=output_fn)
-    if status.profiles_state == "not pinned":
-        output_fn("Agent profiles | not pinned | current pin names no profile directory.")
-    else:
-        remedy = (
-            ""
-            if status.profiles_state == "matching"
-            else "; refresh with `git-loopy doctor --apply`."
-        )
+    if status.is_unsafe:
+        body = _join_detail_and_recovery(status.profiles_detail, status.recovery_step)
+        output_fn(f"Agent profiles | unsafe | {status.roots.profiles} | {body}")
+    elif status.is_interrupted:
+        body = _join_detail_and_recovery(status.profiles_detail, status.recovery_step)
+        output_fn(f"Agent profiles | interrupted | {status.roots.profiles} | {body}")
+    elif status.condition == CONDITION_ABSENT:
+        body = _join_detail_and_recovery(status.profiles_detail, status.recovery_step)
+        output_fn(f"Agent profiles | absent | {status.roots.profiles} | {body}")
+    elif status.profiles_state == "matching":
         output_fn(
-            f"Agent profiles | {status.profiles_state} | {status.profile_root} | "
-            f"pinned revision {status.pin.revision}{remedy}"
+            f"Agent profiles | matching | {status.roots.profiles} | {status.profiles_detail}"
         )
+    elif status.condition in {CONDITION_LEGACY_MIGRATABLE, CONDITION_STALE_SNAPSHOT}:
+        body = _join_detail_and_recovery(status.profiles_detail, status.recovery_step)
+        output_fn(f"Agent profiles | stale | {status.roots.profiles} | {body}")
+    else:
+        body = _join_detail_and_recovery(status.profiles_detail, status.recovery_step)
+        output_fn(f"Agent profiles | drifted | {status.roots.profiles} | {body}")
 
 
 def _render_skill_install_status(
     status: CatalogInstallStatus, *, output_fn: Callable[[str], None]
 ) -> None:
     """Report the local install before using it to judge any policy name."""
-    if status.skills_state == "matching":
-        output_fn(
-            "Skill catalog | matching | "
-            f"installed revision {status.pin.revision} matches the pinned revision."
-        )
-        return
-    if status.skills_state == "absent":
-        output_fn(
-            "Skill catalog | absent | "
-            f"no catalog is installed for pinned revision {status.pin.revision}; "
-            "refresh with `git-loopy doctor --apply`."
-        )
-        return
-    if status.installed is None:
-        output_fn(
-            "Skill catalog | drifted | interrupted install without a committed record; "
-            "refresh with `git-loopy doctor --apply`."
-        )
-        return
-    if status.installed.revision == status.pin.revision:
-        output_fn(
-            "Skill catalog | drifted | "
-            "installed contents no longer match the record for pinned revision "
-            f"{status.pin.revision}; refresh with `git-loopy doctor --apply`."
-        )
-        return
-    output_fn(
-        "Skill catalog | drifted | "
-        f"installed revision {status.installed.revision} does not match pinned "
-        f"{status.pin.revision}; refresh with `git-loopy doctor --apply`."
+    if status.is_unsafe:
+        verdict = "unsafe"
+        needs_remedy = True
+    elif status.is_interrupted:
+        verdict = "interrupted"
+        needs_remedy = True
+    elif status.condition == CONDITION_ABSENT:
+        verdict = "absent"
+        needs_remedy = True
+    elif status.condition in {CONDITION_LEGACY_MIGRATABLE, CONDITION_STALE_SNAPSHOT}:
+        verdict = "stale"
+        needs_remedy = True
+    elif status.skills_state == "matching" and status.license_state == "matching":
+        verdict = "matching"
+        needs_remedy = False
+    else:
+        verdict = "drifted"
+        needs_remedy = True
+    detail = status.skills_detail or status.detail or ""
+    body = (
+        _join_detail_and_recovery(detail, status.recovery_step)
+        if needs_remedy
+        else detail
     )
+    output_fn(f"Skill catalog | {verdict} | {body}")
 
 
 def _render_catalog_unverified(
     detail: str, *, output_fn: Callable[[str], None]
 ) -> None:
-    """Keep failed acquisition separate from a missing-Skill verdict."""
+    """Keep failed acquisition or snapshot verification separate from a missing-Skill verdict."""
     output_fn(f"Skill catalog | could not verify | Warning: {detail}")
+
+
+def _render_unverified_expected_snapshot(
+    error_detail: str,
+    *,
+    env: Mapping[str, str],
+    output_fn: Callable[[str], None],
+) -> None:
+    """Report a corrupt/missing packaged snapshot alongside shared local ownership facts."""
+    ownership = inspect_managed_ownership(env)
+    if ownership.is_unsafe or ownership.is_interrupted:
+        local_note = (
+            f"local state {ownership.condition}: "
+            f"{_join_detail_and_recovery(ownership.detail, ownership.recovery_step)}"
+        )
+    elif ownership.condition == CONDITION_ABSENT:
+        local_note = "observed local catalog: none"
+    elif ownership.committed_record is not None:
+        local_note = (
+            f"observed local catalog: {ownership.committed_record.identity} "
+            "(not used while expected snapshot is unverified)"
+        )
+    else:
+        local_note = "observed local catalog: unproven"
+    _render_catalog_unverified(
+        f"{error_detail} ({local_note})", output_fn=output_fn
+    )
+    output_fn(
+        f"Agent profiles | could not verify | {installed_profiles_dir(env)} | "
+        f"{error_detail}"
+    )
 
 
 def run_doctor(
@@ -250,7 +307,14 @@ def run_doctor(
         # another could silently switch off the whole stale-install guard and
         # prune a policy name a refresh would have restored (#518).
         catalog_dir = installed_catalog_dir(environment)
-        install_status = inspect_installed_catalog(read_skill_source_pin(), environment)
+        try:
+            expected_target = read_expected_catalog_target()
+        except SkillInstallError as exc:
+            _render_unverified_expected_snapshot(
+                str(exc), env=environment, output_fn=output_fn
+            )
+            return 1
+        install_status = inspect_installed_catalog(expected_target, environment)
         _render_catalog_install_status(install_status, output_fn=output_fn)
         if apply:
             try:
@@ -267,16 +331,23 @@ def run_doctor(
                 install_status.pin, environment
             )
             if (
+                refreshed_status.condition,
                 refreshed_status.state,
                 refreshed_status.skills_state,
                 refreshed_status.profiles_state,
+                refreshed_status.license_state,
             ) != (
+                install_status.condition,
                 install_status.state,
                 install_status.skills_state,
                 install_status.profiles_state,
+                install_status.license_state,
             ):
                 _render_catalog_install_status(refreshed_status, output_fn=output_fn)
             install_status = refreshed_status
+        resolve_required_skills(
+            prompt, env=environment, expected_target=install_status.pin
+        )
         bound_git = git or SubprocessGitClient(repo_root)
         factory = client_factory or (
             lambda: make_copilot_client(working_directory=repo_root, env=environment)
@@ -291,6 +362,7 @@ def run_doctor(
                 installed_skills_dir=catalog_dir,
                 env=environment,
                 discoverer=discoverer,
+                expected_target=install_status.pin,
             )
         )
     except (
@@ -299,7 +371,7 @@ def run_doctor(
         RuntimeError,
         SdkSkillSurfaceError,
         SkillCatalogError,
-        SkillSourceError,
+        SkillInstallError,
         TimeoutError,
     ) as exc:
         output_fn(f"git-loopy: doctor could not resolve the Skill policy: {exc}")
@@ -338,8 +410,9 @@ def run_doctor(
             ):
                 description += f"; the installed catalog is {install_status.state}"
                 remedy = (
-                    "Fix: refresh the pinned Skill catalog with "
-                    "`git-loopy doctor --apply`; do not prune this policy name."
+                    "Fix: refresh the installed Skill catalog from the local "
+                    "Catalog snapshot with `git-loopy doctor --apply` or "
+                    "`git-loopy update`; do not prune this policy name."
                 )
             output_fn(
                 f"{name} | {description} | {_surface_label(surface)} | {remedy}"
@@ -477,6 +550,7 @@ async def _resolve(
     installed_skills_dir: Path,
     env: Mapping[str, str],
     discoverer: CatalogDiscoverer,
+    expected_target: CatalogTarget | None = None,
 ) -> RunSkillPolicyPreflight:
     """Open only a catalog-discovery session and close it before reporting."""
     with TemporaryDirectory(prefix="git-loopy-doctor-") as temporary:
@@ -498,6 +572,7 @@ async def _resolve(
                 env=env,
                 workspace=workspace,
                 discoverer=discovery,
+                expected_target=expected_target,
             )
     raise AssertionError("unreachable: the exit stack never suppresses")
 

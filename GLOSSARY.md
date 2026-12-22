@@ -1043,12 +1043,17 @@ _Avoid_: smoke test (unqualified), live CI, e2e run, **Rehearsal** (which proves
 not the operator path).
 
 **Installation proof**:
-The bounded live check of one **Publication input** that installs its proved archive
-into a clean installation and proves the candidate's reported **Release version**,
-its shipped command inventory, and init cancelled and saved. It needs no credential,
-sandbox repository, **Run** or spend, and does not prove the live operator path
-covered by the **Release smoke**
-([ADR-0094](docs/adr/0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md)).
+The bounded check of one **Publication input** that installs its proved archive
+into a clean installation, removes the build tree, denies catalog network fetches,
+and proves ten observations with substitute external services and no live spend:
+the reported **Release version** after build-tree removal, shipped command
+inventory, init cancelled and saved, unchanged refresh, legacy migration,
+read-only inspection, update and repair, **Planner** launch preparation and
+**Run** preflight/session entry, and snapshot, ownership and interruption
+refusals and recovery. It needs no credential, sandbox repository, live model or
+spend, and does not prove the live operator path covered by the **Release smoke**
+([ADR-0094](docs/adr/0094-a-promotion-proves-the-installation-it-ships-and-declares-the-live-proof-it-cannot-obtain.md),
+amended at cutover by [ADR-0109](docs/adr/0109-git-loopy-owns-the-skills-project.md)).
 _Avoid_: install smoke, partial smoke, **Release smoke**.
 
 **Unavailable proof**:
@@ -2338,9 +2343,9 @@ and the path's issues stay out of every **Run** until it merges.
 _Avoid_: resumption (the whole effort that ends in Path activation), reactivation, and bare
 "activation" where an issue's activation at **Pickup** could be meant.
 
-### Skills project (accepted design)
+### Skills project
 
-These terms describe the design in
+These terms define the **Skills project** structure implemented under
 [ADR-0109](docs/adr/0109-git-loopy-owns-the-skills-project.md).
 
 **Standalone installation**:

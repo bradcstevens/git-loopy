@@ -1,6 +1,10 @@
 # Agent profiles are Markdown beside the Skills, proved and installed with the catalog
 
-**Status:** accepted design; implementation acceptance is tracked by the delivery issues.
+**Status:** accepted; external catalog pin replaced at cutover by
+[ADR-0109](0109-git-loopy-owns-the-skills-project.md), which retains `profiles/`
+beside `skills/` at the repository root, the seven-profile validation contract,
+and sibling `<config-home>/git-loopy/profiles/` installation from the verified
+**Catalog snapshot**.
 
 **Amended by [ADR-0087](0087-the-planner-is-generated-from-the-pin-and-launched-into-the-loop-engineers-harness.md):**
 the `planning` profile's body stands alone and is never layered on `PROMPT.md`, and the

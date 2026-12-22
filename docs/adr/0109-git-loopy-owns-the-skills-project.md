@@ -1,7 +1,6 @@
 # git-loopy owns the Skills project
 
-**Status:** accepted design, not yet implemented. The existing authoring and
-installation rules apply until the cutover.
+**Status:** accepted; cutover implemented in [#1068](https://github.com/bradcstevens/git-loopy/issues/1068) (final rehearsal and story acceptance in [#1084](https://github.com/bradcstevens/git-loopy/issues/1084) and [#1085](https://github.com/bradcstevens/git-loopy/issues/1085)). Originally recorded at `af5e9076` before the history-preserving import and snapshot cutover landed; the future-tense text below is preserved as the decision record written for that cutover. Pre-cutover Releases (`v0.11.3` and earlier) retain their original external-pin behavior.
 
 `bradcstevens/git-loopy` will be the sole place to maintain the **Skills project**.
 Today a change to a Skill and the Runner that uses it crosses two repositories.

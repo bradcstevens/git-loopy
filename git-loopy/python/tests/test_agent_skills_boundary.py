@@ -49,7 +49,7 @@ def test_tracked_agent_skills_docs_keep_the_setup_boundary() -> None:
 
     for rel, template in templates.items():
         marker = (
-            "<!-- Generated from `bradcstevens/git-loopy-skills/skills/"
+            "<!-- Generated from `skills/"
             f"setup-git-loopy-skills/{template}`; refreshing the skills setup "
             "rewrites this file. -->"
         )
